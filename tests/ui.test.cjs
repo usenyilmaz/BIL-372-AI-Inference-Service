@@ -1,0 +1,353 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+
+const root = resolve(__dirname, '..');
+
+function fixture(t, { storedTheme, storageUnavailable = false } = {}) {
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', error => errors.push(error));
+  const dom = new JSDOM(readFileSync(resolve(root, 'index.html'), 'utf8'), {
+    url: 'http://localhost:3000/', runScripts: 'outside-only', virtualConsole
+  });
+  const w = dom.window;
+  if (storedTheme) w.localStorage.setItem('ukus-ai-theme', storedTheme);
+  if (storageUnavailable) Object.defineProperty(w, 'localStorage', { get() { throw new Error('Storage unavailable'); } });
+  const intervals = new Map();
+  let nextId = 0, copied = '', download = null;
+  w.setInterval = fn => { intervals.set(++nextId, fn); return nextId; };
+  w.clearInterval = id => intervals.delete(id);
+  w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async s => { copied = s; } } });
+  w.URL.createObjectURL = () => 'blob:demo-test';
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = function () { download = this.download; };
+  w.eval(readFileSync(resolve(root, 'data.js'), 'utf8'));
+  w.eval(readFileSync(resolve(root, 'app.js'), 'utf8'));
+  t.after(() => { dom.window.close(); assert.deepEqual(errors, [], 'No DOM runtime errors'); });
+  const q = selector => {
+    const element = w.document.querySelector(selector);
+    assert.ok(element, `Expected element: ${selector}`);
+    return element;
+  };
+  const click = selector => q(selector).click();
+  const fill = (selector, value, event = 'input') => {
+    const element = q(selector); element.value = value;
+    element.dispatchEvent(new w.Event(event, { bubbles: true }));
+  };
+  const submit = selector => {
+    const f = q(selector); assert.equal(f.checkValidity(), true, 'Form is valid');
+    f.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  };
+  const finishStream = () => {
+    let ticks = 0;
+    while (intervals.size && ticks++ < 500) for (const fn of [...intervals.values()]) fn();
+    assert.ok(ticks < 500, 'Stream finishes');
+  };
+  return { w, q, click, fill, submit, finishStream, copied: () => copied, download: () => download };
+}
+
+test('all report screens render and navigation has no runtime errors', t => {
+  const { q, click } = fixture(t);
+  assert.match(q('main').textContent, /Bir fikirle başla/);
+  for (const page of ['overview', 'models', 'logs', 'keys', 'mcp', 'projects', 'organization', 'billing', 'provider']) {
+    click(`.sidebar [data-page="${page}"]`);
+    assert.ok(q('h1').textContent.length > 5);
+    assert.match(q('.demo-indicator').textContent, /Demo çalışma alanı/);
+    assert.ok(q('.nav-item.active').dataset.page === page);
+  }
+});
+
+test('model search, provider filter, comparison and selection work together', t => {
+  const { q, click, fill, w } = fixture(t);
+  click('[data-page="models"]');
+  assert.equal(w.document.querySelectorAll('.model-card').length, 6);
+  fill('#model-search', 'görsel');
+  assert.equal(w.document.querySelectorAll('.model-card').length, 3);
+  fill('#provider-filter', 'Google', 'change');
+  assert.equal(w.document.querySelectorAll('.model-card').length, 1);
+  fill('#model-search', '<script>');
+  assert.match(q('#model-results').textContent, /bulunamadı/);
+  fill('#provider-filter', 'all', 'change'); fill('#model-search', '');
+  click('[data-compare="claude-sonnet"]'); click('[data-compare="gpt-4o"]');
+  click('[data-action="compare"]');
+  assert.match(q('#modal').textContent, /Claude Sonnet/);
+  assert.match(q('#modal').textContent, /GPT-4o/);
+  assert.equal(q('#modal').hasAttribute('open'), true);
+  click('[data-action="close-modal"]');
+  click('[data-use-model="gpt-4o"]');
+  assert.match(q('.composer-model').textContent, /GPT-4o/);
+  fill('#prompt', 'Taslağımı koru.');
+  click('[data-action="select-model"]'); click('[data-select-model="gemini-flash"]');
+  assert.equal(q('#prompt').value, 'Taslağımı koru.');
+  assert.match(q('.composer-model').textContent, /Gemini Flash/);
+});
+
+test('project, API key and MCP lifecycle are scoped to the selected project', async t => {
+  const { q, click, fill, submit, copied } = fixture(t);
+  click('[data-action="new-project"]');
+  fill('[name="name"]', 'test-project'); fill('[name="desc"]', 'UI akışını test et');
+  submit('[data-form="project"]');
+  const open = [...q('.project-grid').querySelectorAll('[data-project]')].at(-1);
+  open.click();
+  assert.match(q('.breadcrumbs').textContent, /test-project/);
+  click('[data-page="keys"]'); click('[data-action="new-key"]');
+  fill('[name="name"]', 'test-key'); submit('[data-form="key"]');
+  assert.match(q('#modal').textContent, /uk_demo_/);
+  click('#copy-new-key'); await Promise.resolve();
+  assert.match(copied(), /^uk_demo_[\da-f]+$/);
+  click('[data-action="close-modal"]');
+  const row = q('tbody tr'); assert.match(row.textContent, /test-key/); assert.match(row.textContent, /test-project/);
+  row.querySelector('[data-revoke]').click();
+  click('[data-confirm-revoke]');
+  assert.match(q('tbody tr').textContent, /İptal edildi/);
+  assert.equal(q('tbody tr [data-revoke]').disabled, true);
+  click('[data-page="mcp"]'); click('[data-action="new-mcp"]');
+  fill('[name="name"]', 'Demo tools'); fill('[name="url"]', 'https://example.com/mcp');
+  submit('[data-form="mcp"]');
+  assert.equal(q('[role="switch"]').getAttribute('aria-checked'), 'true');
+  click('[role="switch"]');
+  assert.equal(q('[role="switch"]').getAttribute('aria-checked'), 'false');
+  click('[role="switch"]'); click('[data-page="playground"]');
+  assert.match(q('.context').textContent, /Demo tools/);
+});
+
+test('streaming adds a request with cost and exports filtered logs', t => {
+  const { q, click, fill, submit, finishStream, download, w } = fixture(t);
+  fill('#prompt', '<img src=x onerror="alert(1)"> Python örneği göster'); submit('#chat-form');
+  assert.ok(q('[data-action="stop"]'));
+  assert.equal(w.document.querySelectorAll('.conversation img').length, 0);
+  finishStream();
+  assert.equal(w.document.querySelectorAll('.message').length, 2);
+  assert.match(q('.message-footer').textContent, /giriş/);
+  assert.match(q('.context').textContent, /1/);
+  click('[data-tab="trace"]');
+  assert.equal(w.document.querySelectorAll('tbody tr').length, 1);
+  const requestId = q('[data-log]').dataset.log;
+  click('[data-log]'); assert.match(q('#modal').textContent, /Toplam maliyet/);
+  click('[data-action="close-modal"]'); click('[data-page="logs"]');
+  fill('#log-search', requestId);
+  assert.equal(w.document.querySelectorAll('tbody tr').length, 1);
+  assert.match(q('tbody tr').textContent, new RegExp(requestId));
+  click('[data-action="export-logs"]');
+  assert.equal(download(), 'ukus-demo-inference-kayitlari.csv');
+  fill('#log-status', 'error', 'change');
+  assert.match(q('#log-results').textContent, /Sonuç bulunamadı/);
+});
+
+test('cancelled responses do not create completed or billed requests', t => {
+  const { q, click, fill, submit, w } = fixture(t);
+  fill('#prompt', 'Merhaba'); submit('#chat-form');
+  click('[data-action="stop"]');
+  assert.match(q('.conversation').textContent, /Demo yanıt durduruldu/);
+  click('[data-tab="trace"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length, 0);
+  click('[data-page="logs"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length, 7);
+});
+
+test('price changes preserve historical request costs and apply to new requests', t => {
+  const { q, click, fill, submit, finishStream } = fixture(t);
+  click('[data-page="logs"]'); click('[data-log="req_8f2a91"]');
+  const previousCost = q('#modal pre').textContent;
+  assert.match(previousCost, /\$0\.008960/);
+  click('[data-action="close-modal"]'); click('[data-page="provider"]'); click('[data-edit-price="claude-sonnet"]');
+  fill('[name="input"]', '30'); fill('[name="output"]', '150'); fill('[name="cache"]', '3');
+  submit('[data-form="price"]');
+  click('[data-page="logs"]'); click('[data-log="req_8f2a91"]');
+  assert.equal(q('#modal pre').textContent, previousCost);
+  click('[data-action="close-modal"]'); click('[data-page="playground"]');
+  fill('#prompt', 'Merhaba'); submit('#chat-form'); finishStream();
+  click('[data-tab="trace"]'); click('[data-log]');
+  assert.match(q('#modal pre').textContent, /× 30/);
+  assert.match(q('#modal pre').textContent, /× 150/);
+});
+
+test('account and billing demo actions never claim actual payment or invitation', t => {
+  const { q, click, fill, submit, w } = fixture(t);
+  click('[data-page="organization"]'); click('[data-action="new-member"]');
+  fill('[name="name"]', 'Yeni Demo Üye'); fill('[name="email"]', 'new@example.com');
+  submit('[data-form="member"]');
+  assert.match(q('tbody').textContent, /Yeni Demo Üye/);
+  assert.match(q('#toast').textContent, /Davet gönderilmedi/);
+  click('[data-page="billing"]'); click('[data-invoice="INV-2026-10"]');
+  click('[data-action="preview-payment"]');
+  assert.match(q('#toast').textContent, /Gerçek ödeme yapılmadı/);
+  assert.match(q('tbody tr').textContent, /Bekliyor/);
+  click('[data-action="account"]'); click('[data-account="individual"]');
+  assert.equal(w.document.querySelector('.sidebar [data-page="organization"]'), null);
+  assert.match(q('.breadcrumbs').textContent, /personal-sandbox/);
+  assert.equal(w.document.querySelectorAll('.project-item').length, 1);
+  click('[data-page="keys"]');
+  assert.equal(w.document.querySelectorAll('[data-revoke]').length, 0);
+  click('[data-page="logs"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length, 1);
+  assert.match(q('tbody').textContent, /personal-sandbox/);
+});
+
+test('command menu, keyboard controls, no-result state and API sample work', t => {
+  const { q, click, fill, w } = fixture(t);
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key:'k', ctrlKey:true, bubbles:true }));
+  fill('#command-search', 'kayıt');
+  assert.equal(w.document.querySelectorAll('.command-result').length, 1);
+  click('.command-result'); assert.match(q('h1').textContent, /Inference kayıtları/);
+  click('[data-page="playground"]'); click('[data-tab="code"]');
+  assert.match(q('#api-code').textContent, /api\.example\.com/);
+  assert.match(q('#api-code').textContent, /os\.environ/);
+  click('[data-tab="chat"]'); fill('#prompt', 'Test');
+  q('#prompt').dispatchEvent(new w.KeyboardEvent('keydown', { key:'Enter', shiftKey:true, bubbles:true, cancelable:true }));
+  assert.equal(w.document.querySelectorAll('.message').length, 0);
+});
+
+test('theme switching preserves the draft and stays selected across page navigation', t => {
+  const { w, q, click, fill } = fixture(t);
+  assert.equal(w.document.documentElement.dataset.theme, 'obsidian');
+  fill('#prompt', 'Tema değiştirirken bu taslak korunmalı.');
+  const prompt = q('#prompt');
+  click('[data-action="toggle-theme"]');
+  assert.equal(w.document.documentElement.dataset.theme, 'light');
+  assert.equal(w.localStorage.getItem('ukus-ai-theme'), 'light');
+  assert.equal(q('#prompt'), prompt, 'Theme switching does not replace the composer');
+  assert.equal(prompt.value, 'Tema değiştirirken bu taslak korunmalı.');
+  assert.equal(q('meta[name="theme-color"]').content, '#ffffff');
+  click('[data-page="models"]');
+  assert.equal(q('.theme-toggle').getAttribute('aria-pressed'), 'false');
+  click('[data-page="playground"]');
+  assert.equal(q('#prompt').value, 'Tema değiştirirken bu taslak korunmalı.');
+  click('[data-action="toggle-theme"]');
+  assert.equal(w.localStorage.getItem('ukus-ai-theme'), 'obsidian');
+  assert.equal(q('meta[name="theme-color"]').content, '#151517');
+});
+
+test('saved light preference is restored at startup', t => {
+  const { w, q } = fixture(t, { storedTheme:'light' });
+  assert.equal(w.document.documentElement.dataset.theme, 'light');
+  assert.equal(q('.theme-toggle').getAttribute('aria-label'), 'Obsidian koyu temaya geç');
+});
+
+test('themes still work when browser storage is unavailable', t => {
+  const { w, click } = fixture(t, { storageUnavailable:true });
+  assert.equal(w.document.documentElement.dataset.theme, 'obsidian');
+  click('[data-action="toggle-theme"]');
+  assert.equal(w.document.documentElement.dataset.theme, 'light');
+});
+
+test('provider capacity and model ownership stay linked across the panel and catalog', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="provider"]');
+  assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'4');
+  click('[data-edit-capacity="anthropic"]');
+  fill('[name="maxInstances"]','2');submit('[data-form="capacity"]');
+  assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'2');
+  fill('#managed-provider','openai','change');
+  assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'6');
+  assert.match(q('tbody').textContent,/GPT-4o/);
+  assert.doesNotMatch(q('tbody').textContent,/Claude Sonnet/);
+  fill('#managed-provider','anthropic','change');
+  click('[data-action="provider-add"]');
+  fill('[name="name"]','Claude Mini');submit('[data-form="provider-model"]');
+  assert.equal(q('[data-provider-stat="models"] .stat-value').textContent,'2');
+  const added=w.UKUS_DEMO.models.find(m=>m.name==='Claude Mini');
+  assert.equal(added.providerId,'anthropic');
+  assert.equal(Object.hasOwn(added,'maxInstances'),false,'Limit belongs to the shared provider, not each model');
+  click('[data-page="models"]');fill('#provider-filter','Anthropic','change');
+  assert.equal(w.document.querySelectorAll('.model-card').length,2);
+  for(const card of w.document.querySelectorAll('.model-card')){
+    const limit=[...card.querySelectorAll('.detail-row')].find(row=>row.textContent.includes('Sağlayıcı instance limiti'));
+    assert.equal(limit.querySelector('dd').textContent,'2');
+  }
+  click('[data-compare="claude-sonnet"]');click(`[data-compare="${added.id}"]`);click('[data-action="compare"]');
+  const row=[...q('#modal').querySelectorAll('tbody tr')].find(row=>row.textContent.includes('Maks. eşzamanlı instance'));
+  assert.deepEqual([...row.querySelectorAll('td')].slice(1).map(el=>el.textContent),['2','2']);
+});
+
+test('parallel sessions share provider capacity across projects while other providers remain independent', t => {
+  const {w,q,click,fill,submit,finishStream}=fixture(t);
+  click('[data-page="provider"]');click('[data-edit-capacity="anthropic"]');
+  fill('[name="maxInstances"]','1');submit('[data-form="capacity"]');
+  click('[data-action="provider-add"]');fill('[name="name"]','Claude Mini');submit('[data-form="provider-model"]');
+  const added=w.UKUS_DEMO.models.find(m=>m.name==='Claude Mini');
+  click('[data-page="playground"]');fill('#prompt','İlk Anthropic isteği');submit('#chat-form');
+  const firstSession=q('[data-session]').dataset.session;
+  assert.match(q('.composer .capacity-chip').textContent,/1 \/ 1/);
+  click('[data-project="research"]');click('[data-action="select-model"]');click(`[data-select-model="${added.id}"]`);
+  fill('#prompt','Aynı sağlayıcıya ikinci istek');submit('#chat-form');
+  assert.match(q('#toast').textContent,/Anthropic kapasitesi dolu/);
+  assert.equal(w.document.querySelectorAll('.message').length,0,'Rejected request does not create messages');
+  assert.equal(w.document.querySelectorAll('[data-session]').length,0,'Rejected request does not create a session in the other project');
+  assert.equal(q('#prompt').value,'Aynı sağlayıcıya ikinci istek');
+  click('[data-action="select-model"]');click('[data-select-model="gpt-4o"]');submit('#chat-form');
+  assert.match(q('.composer .capacity-chip').textContent,/1 \/ 6/);
+  click('[data-page="provider"]');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'1');
+  fill('#managed-provider','openai','change');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'1');
+  click('[data-project="inference"]');click(`[data-session="${firstSession}"]`);click('[data-action="stop"]');
+  click('[data-page="provider"]');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'1','Cancelling Anthropic does not release OpenAI');
+  fill('#managed-provider','anthropic','change');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'0');
+  click('[data-action="new-chat"]');click('[data-action="select-model"]');click(`[data-select-model="${added.id}"]`);
+  fill('#prompt','Boşalan kapasiteyi tekrar kullan');submit('#chat-form');
+  assert.match(q('.composer .capacity-chip').textContent,/1 \/ 1/);
+  finishStream();
+  click('[data-page="provider"]');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'0');
+  fill('#managed-provider','openai','change');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'0');
+  fill('#managed-provider','anthropic','change');click('[data-edit-capacity="anthropic"]');
+  fill('[name="maxInstances"]','3');submit('[data-form="capacity"]');
+  click('[data-page="logs"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length,9,'Only two completed requests are added; rejection and cancellation are not billed');
+  click('[data-log]');
+  assert.match(q('#modal').textContent,/Anthropic/);
+  assert.match(q('#modal').textContent,/İstekte eşzamanlı limit/);
+  const snapshot=[...q('#modal').querySelectorAll('.detail-row')].find(row=>row.textContent.includes('İstekte eşzamanlı limit'));
+  assert.equal(snapshot.querySelector('dd').textContent,'1','Historical limit stays at request-time value after a capacity change');
+});
+
+test('capacity cannot be fractional, zero or lower than active instances', t => {
+  const {w,q,click,fill,submit,finishStream}=fixture(t);
+  fill('#prompt','İstek bir');submit('#chat-form');click('[data-action="new-chat"]');
+  fill('#prompt','İstek iki');submit('#chat-form');
+  click('[data-page="provider"]');
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'2');
+  click('[data-edit-capacity="anthropic"]');
+  for(const value of ['0','1.5']){
+    fill('[name="maxInstances"]',value);
+    assert.equal(q('[data-form="capacity"]').checkValidity(),false);
+    q('[data-form="capacity"]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    assert.match(q('#toast').textContent,/pozitif bir tam sayı/);
+    assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'4');
+  }
+  fill('[name="maxInstances"]','1');submit('[data-form="capacity"]');
+  assert.match(q('#toast').textContent,/aktif instance sayısının altına/);
+  assert.equal(q('#modal').open,true);
+  assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'4');
+  fill('[name="maxInstances"]','2');submit('[data-form="capacity"]');
+  assert.equal(q('[data-provider-stat="max"] .stat-value').textContent,'2');
+  finishStream();
+  assert.equal(q('[data-provider-stat="active"] .stat-value').textContent,'0');
+  assert.equal(q('[data-provider-stat="available"] .stat-value').textContent,'2');
+});
+
+test('an interrupted demo failure releases the provider instance without a charge', t => {
+  const {w,q,click,fill,submit,finishStream}=fixture(t);
+  const formatTime=w.Date.prototype.toLocaleTimeString;
+  w.Date.prototype.toLocaleTimeString=()=>{throw new Error('Simulated request failure');};
+  fill('#prompt','Hata senaryosu');submit('#chat-form');finishStream();
+  assert.match(q('.conversation').textContent,/Instance serbest bırakıldı/);
+  assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
+  click('[data-page="logs"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length,7);
+  w.Date.prototype.toLocaleTimeString=formatTime;
+  click('[data-page="playground"]');
+  fill('#prompt','Yeni istek');submit('#chat-form');finishStream();
+  assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
+  click('[data-page="logs"]');
+  assert.equal(w.document.querySelectorAll('[data-log]').length,8);
+});

@@ -1,2 +1,98 @@
-# BIL-372-AI-Inference-Service
-This project consists of a simulation of a database system in an AI inference hardware service.
+# UKUŞ AI Console
+
+BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe, mobil uyumlu ve etkileşimli **ön yüz prototipi**.
+
+Veritabanı, kimlik doğrulama, gerçek inference, MCP sunucusu veya ödeme entegrasyonu içermez. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
+
+## Temalar
+
+Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** arasında geçiş yap. İlk açılışta Obsidian seçilir; sonraki açılışlarda tercih hatırlanır. Tema değiştirmek sohbeti, yazılan mesajı veya sayfa durumunu sıfırlamaz. Tarayıcı depolaması kapalı olduğunda geçiş yine çalışır; tercih kaydedilmez.
+
+Geçici alternatif prototipler ve tasarım galerileri kaldırılmıştır.
+
+## MySQL görev planı
+
+Veritabanı için MySQL kullanılacak. Ara rapordaki 19 tablonun oluşturulması Anıl Serdar Ünal (8), Ural Şenyılmaz (6) ve Yavuz Selim Oktar (5) arasında paylaştırılmıştır. Görev kapsamları, bağımlılık sırası, sağlayıcı instance kapasitesi ve kabul ölçütleri aşağıdaki belgelerde açıklanır:
+
+- [Görev dağılımı PDF](output/pdf/ukus-mysql-is-dagilimi.pdf)
+- [Düzenlenebilir belge kaynağı](docs/mysql-is-dagilimi.md)
+
+Bu teslim bir iş planıdır; MySQL tabloları ve bağlantı katmanı henüz oluşturulmamıştır. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir; bu dokümantasyon aracı ayrıca `reportlab` paketi ve Türkçe destekli sistem yazı tipi gerektirir. Web uygulamasının çalışma bağımlılıkları değişmez.
+
+## Çalıştırma
+
+Python 3 ile, paket kurmadan:
+
+```powershell
+python serve.py
+```
+
+Tarayıcıda **http://127.0.0.1:3000** adresini aç. Alternatif port: `python serve.py --port 3001`.
+
+Node.js 20 veya üzeri kuruluysa:
+
+```powershell
+npm run dev
+```
+
+Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan tarayıcıda da açılabilir; pano işlemleri için yerel HTTP sunucusu önerilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
+
+## Ekranlar
+
+| Ekran | Denenebilen işlemler |
+| --- | --- |
+| Çalışma alanı | Model seçimi, hazır istemler, akış halinde demo yanıt, durdurma, oturum geçmişi, model parametreleri, API kod örneği |
+| Genel bakış | Örnek token, istek, maliyet, cache hit göstergeleri ve kullanım grafiği |
+| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, Playground’da deneme |
+| İstek kayıtları | Arama, proje/durum filtreleri, maliyet dökümü, filtrelenmiş CSV indirme |
+| API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme |
+| MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, açma/kapatma |
+| Projeler | Yeni proje oluşturma, takım seçimi, projeye geçiş |
+| Organizasyon | Takımlar, üyeler ve roller; e-posta göndermeden demo üye ekleme |
+| Faturalandırma | Demo plan seçimi, öğrenci indirimi, örnek faturalar, ödeme akışı ön izlemesi |
+| Sağlayıcı paneli | Sağlayıcı seçimi, sağlayıcıya bağlı model ekleme, ortak instance kapasitesi ve fiyatları düzenleme |
+
+Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal görünümler arasında geçiş yapılabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+
+## Sağlayıcı ve instance kapasitesi
+
+- `data.js` içindeki `providers` nesneleri `id`, `name` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
+- Başlangıç demo kapasiteleri: Anthropic 4, OpenAI 6, Google 8, DeepSeek 3, Meta 2 ve Mistral 2. Bunlar bu hizmetin örnek değerleridir; gerçek şirketlerin limitleri değildir.
+- Bir aktif inference isteği bir instance kullanır. Aynı sağlayıcının tüm modelleri, projeleri ve sohbet oturumları tek kapasite havuzunu paylaşır. Farklı sağlayıcıların havuzları bağımsızdır.
+- Sağlayıcı panelinden maksimum kapasite düzenlenir. Pozitif tam sayı gerekir; limit mevcut aktif instance sayısının altına indirilemez. Yeni modeller seçilen sağlayıcıya bağlanır ve aynı limiti kullanır.
+- Her oturumda tek istek çalışır; farklı oturumlarda eşzamanlı demo istekler başlatılabilir. Kapasite doluyken yeni istek reddedilir, taslak korunur, oturum/mesaj/maliyet kaydı oluşturulmaz. Otomatik kuyruk yoktur; kapasite boşaldığında yeniden gönderilebilir.
+- Tamamlanan, durdurulan veya hata alan demo istekler instance'ı serbest bırakır. Tamamlanan kayıtta sağlayıcı kimliği ve istek başladığındaki kapasite limiti de tutulur. Sonraki limit değişiklikleri eski kayıtların bu değerini değiştirmez.
+- Katalog, model karşılaştırması, model seçimi ve mesaj alanındaki instance göstergesi aynı sağlayıcı verisini kullanır.
+- Kapasite takibi bu tarayıcı sekmesinin belleğindeki demo isteklere uygulanır. Sekmeler veya kullanıcılar arasında gerçek sunucu kapasitesi yönetimi ve veritabanı entegrasyonu yapılmaz.
+
+## Veri ve maliyet davranışı
+
+- `data.js` başlangıç demo verilerini içerir. `app.js` arayüzü ve yalnızca bellekteki etkileşimleri yönetir.
+- Demo sohbetler hazır metinleri akış halinde gösterir. Mesaj içeriği bir sağlayıcıya gönderilmez; token sayısı karakter sayısından yaklaşık olarak hesaplanır.
+- Tamamlanan demo yanıtlar oturum kayıtlarına ve genel istek listesine eklenir. Durdurulan yanıtlar ücretli/tamamlanmış kayıt oluşturmaz.
+- Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`.
+- Sağlayıcı fiyatı değiştiğinde önceki kayıtların fiyat anlık görüntüsü korunur; yeni istekler yeni fiyatla hesaplanır.
+- API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ön izlemesi para tahsil etmez veya faturayı ödenmiş işaretlemez.
+- API örneğindeki `api.example.com` gerçek bir servis değildir.
+
+## Doğrulama
+
+Uygulamanın çalışma zamanı bağımlılığı yoktur. DOM testleri için geliştirme bağımlılığını kur:
+
+```powershell
+npm install
+npm run check
+npm test
+```
+
+Testler kullanıcı akışlarını, tema tercihlerini, sağlayıcı/model ilişkisini, eşzamanlı ortak kapasiteyi, sağlayıcı havuzlarının bağımsızlığını ve kapasitenin başarı/iptal/hata sonrasında serbest kalmasını kontrol eder. Studio ve Obsidian görünümleri ayrıca izole bir tarayıcıda masaüstü/mobil ekran görüntüleriyle incelenmiştir.
+
+## Dosyalar
+
+- `index.html` — başlangıç sayfası ve erişilebilir diyalog/toast alanları.
+- `styles.css` — tasarım sistemi, masaüstü ve mobil düzen.
+- `assets/fonts/` — yerel Manrope/Geist Mono yazı tipleri ve lisansları.
+- `app.js` — ekranlar, durum yönetimi ve demo etkileşimleri.
+- `data.js` — örnek modeller, projeler, bağlantılar ve istekler.
+- `serve.py` / `serve.mjs` — Python veya Node ile yerel statik ön izleme.
+- `tests/ui.test.cjs` — kullanıcı akışı ve maliyet hesaplama testleri.

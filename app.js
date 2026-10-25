@@ -1,0 +1,391 @@
+(() => {
+  'use strict';
+  const D = window.UKUS_DEMO;
+  const $ = (s, root = document) => root.querySelector(s);
+  const escape = (v) => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = (n, digits = 2) => '$' + Number(n).toFixed(digits);
+  const num = n => new Intl.NumberFormat('tr-TR').format(n);
+  const uid = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const paths = {
+    sun:'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+    moon:'M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10',
+    terminal:'m4 6 6 6-6 6m9 0h7', grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+    chat:'M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z',
+    cube:'m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9m-4.5-17L16 10',
+    activity:'M3 12h4l3-8 4 16 3-8h4', key:'M15 7a5 5 0 1 1-3.6 8.5L8 19H5v-3H2v-3l6.5-6.5A5 5 0 0 1 15 7zm2 3h.01',
+    plug:'m8 3 1 4m7-4-1 4M7 7h10v4a5 5 0 0 1-10 0zm5 9v5',
+    folder:'M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+    card:'M3 4h18v16H3zM3 9h18M7 15h4', server:'M3 3h18v7H3zm0 11h18v7H3zM7 6.5h.01M7 17.5h.01',
+    plus:'M12 5v14M5 12h14', chevron:'m9 5 7 7-7 7', down:'m6 9 6 6 6-6', search:'m21 21-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+    arrow:'M12 19V5m-6 6 6-6 6 6', external:'M15 3h6v6m0-6L10 14m9-1v7H4V5h7',
+    code:'m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18', spark:'m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',
+    book:'M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3zm0 15a3 3 0 0 1 3-3h13M9 7h6m-6 4h6',
+    check:'m5 12 4 4L19 6', close:'m6 6 12 12M6 18 18 6', download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+    copy:'M8 8h13v13H8zM16 8V3H3v13h5', help:'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+    settings:'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8m0-6v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+    menu:'M4 6h16M4 12h16M4 18h16', panel:'M3 3h18v18H3zm12 0v18', clock:'M12 7v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+    globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2a19 19 0 0 1 0 20 19 19 0 0 1 0-20',
+    bolt:'m13 2-9 12h7l-1 8 10-12h-7z', stop:'M6 6h12v12H6z', mail:'M3 5h18v14H3zm0 0 9 8 9-8', info:'M12 11v6m0-10h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'
+  };
+  const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.cube}"/></svg>`;
+  function readTheme() {
+    try { return localStorage.getItem('ukus-ai-theme') === 'light' ? 'light' : 'obsidian'; }
+    catch { return 'obsidian'; }
+  }
+  function themeButton() {
+    const dark = document.documentElement.dataset.theme === 'obsidian';
+    const label = dark ? 'Studio açık temaya geç' : 'Obsidian koyu temaya geç';
+    return `<button type="button" class="theme-toggle" data-action="toggle-theme" aria-label="${label}" title="${label}" aria-pressed="${dark}">${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'Obsidian' : 'Studio'}</span></button>`;
+  }
+  function setTheme(theme, persist = true) {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === 'obsidian' ? '#151517' : '#ffffff';
+    if (persist) { try { localStorage.setItem('ukus-ai-theme', theme); } catch { /* Preference is optional. */ } }
+    document.querySelectorAll('.theme-toggle').forEach(button => {
+      const dark = theme === 'obsidian';
+      const label = dark ? 'Studio açık temaya geç' : 'Obsidian koyu temaya geç';
+      button.innerHTML = `${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'Obsidian' : 'Studio'}</span>`;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.setAttribute('aria-pressed', String(dark));
+    });
+  }
+  const nav = [ ['playground','terminal','Çalışma alanı'], ['overview','grid','Genel bakış'], ['models','cube','Modeller'], ['logs','activity','İstek kayıtları'], ['keys','key','API anahtarları'], ['mcp','plug','MCP bağlantıları'] ];
+  const management = [['projects','folder','Projeler'], ['organization','users','Organizasyon'], ['billing','card','Faturalandırma'], ['provider','server','Sağlayıcı paneli']];
+  const state = {
+    page:'playground', tab:'chat', project:'inference', model:'claude-sonnet', account:'organization', draft:'',
+    providers:D.providers.map(x=>({...x})), projects:D.projects.map(x=>({...x})), logs:D.logs.map(x=>({...x,providerId:D.models.find(m=>m.id===x.model).providerId})), connections:D.connections.map(x=>({...x})),
+    sessions:[], currentSession:null, pending:new Map(), compare:new Set(), temperature:0.7, maxTokens:2048,
+    keys:[{id:'key_demo_1',name:'development-key',project:'inference',masked:'uk_demo_••••••••a9f2',date:'22 Eki 2026',active:true},{id:'key_demo_2',name:'research-key',project:'research',masked:'uk_demo_••••••••b4c8',date:'20 Eki 2026',active:true}],
+    members:[{name:'Demo Kullanıcı',email:'user@example.com',initials:'DK',role:'Yönetici',team:'Platform'},{name:'Platform Üyesi',email:'platform@example.com',initials:'PÜ',role:'Geliştirici',team:'Platform'},{name:'Araştırma Üyesi',email:'research@example.com',initials:'AÜ',role:'Geliştirici',team:'Araştırma'}],
+    managedProvider:'anthropic', invoices:[{id:'INV-2026-10',period:'Ekim 2026',amount:40.2,status:'Bekliyor'},{id:'INV-2026-09',period:'Eylül 2026',amount:32.84,status:'Ödendi'},{id:'INV-2026-08',period:'Ağustos 2026',amount:27.16,status:'Ödendi'}],
+    filters:{modelSearch:'',provider:'all',logSearch:'',logStatus:'all',logProject:'all'}, plan:'Developer'
+  };
+  const model = id => D.models.find(x=>x.id === (id || state.model));
+  const getProvider = id => state.providers.find(p => p.id === id);
+  const providerFor = m => getProvider(m.providerId);
+  const sessionPending = () => state.pending.get(state.currentSession);
+  const activeInstances = providerId => [...state.pending.values()].filter(p => p.providerId === providerId).length;
+  function capacityChip(m = model()) {
+    const p = providerFor(m), active = activeInstances(p.id);
+    return `<span class="capacity-chip ${active >= p.maxInstances ? 'full' : ''}" data-capacity-provider="${p.id}" title="${escape(p.name)}: ${active} aktif / ${p.maxInstances} maksimum eşzamanlı instance. Bu sağlayıcının tüm modelleri ortak kapasiteyi kullanır.">${active} / ${p.maxInstances} instance</span>`;
+  }
+  function releaseInstance(pending) {
+    clearInterval(pending.timer);
+    if (state.pending.get(pending.sessionId) === pending) state.pending.delete(pending.sessionId);
+    pending.assistant.streaming = false;
+  }
+  const project = id => state.projects.find(x=>x.id === (id || state.project));
+  const session = () => state.sessions.find(x=>x.id === state.currentSession);
+  const cost = log => { const m=log.pricing||model(log.model); return ((Math.max(0,log.input-log.cache)*m.input)+(log.output*m.output)+(log.cache*m.cache))/1e6; };
+  const demoNote = 'Demo çalışma alanı · Tüm fiyatlar ve kullanım verileri örnektir.';
+  const providerMark = m => `<span class="provider-dot ${m.color}">${escape(m.letter)}</span>`;
+  const visibleProjects = () => state.projects.filter(p=>state.account==='organization'||p.team==='Kişisel');
+  const projectOptions = selected => visibleProjects().map(p=>`<option value="${escape(p.id)}" ${p.id===selected?'selected':''}>${escape(p.name)}</option>`).join('');
+  const notice = text => `<div class="notice">${icon('info')}<span>${text || demoNote}</span></div>`;
+  const emptyRow = (count, text='Sonuç bulunamadı. Filtreleri değiştirmeyi deneyin.') => `<tr><td class="empty-results" colspan="${count}">${text}</td></tr>`;
+  const title = () => [...nav,...management].find(n=>n[0]===state.page)?.[2] || 'Çalışma alanı';
+  function toast(text) { const el=$('#toast'); el.textContent=text; el.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('show'),3500); }
+  function pageHeader(eyebrow, heading, description, action='') { return `<div class="page-header"><div><div class="eyebrow">${eyebrow}</div><h1>${heading}</h1><p>${description}</p></div>${action}</div>`; }
+  function navItems(items) { return items.map(([id,ico,label])=>`<button class="nav-item ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(ico)}<span>${label}</span>${id==='models'?`<span class="nav-count">${D.models.length}</span>`:''}</button>`).join(''); }
+  function sidebar() {
+    const sessions=state.sessions.filter(s=>s.project===state.project);
+    return `<aside class="sidebar" aria-label="Ana menü"><a class="brand" href="#playground" aria-label="UKUŞ AI çalışma alanı"><span class="brand-symbol">${icon('terminal')}</span><span class="brand-word">ukuş<span>inference workspace</span></span></a>
+      <button class="workspace-switch" data-action="account"><span class="workspace-icon">${state.account==='organization'?'UK':'DK'}</span><span class="grow"><strong>${state.account==='organization'?'UKUŞ Workspace':'Kişisel çalışma alanı'}</strong><small>${state.account==='organization'?'Organizasyon':'Bireysel hesap'} <span style="color:#535d49">/</span> ${state.plan}</small></span>${icon('down')}</button>
+      <div class="sidebar-scroll"><nav class="nav" aria-label="Inference">${navItems(nav)}</nav>
+      <section class="side-section"><div class="section-label">Yönetim</div><nav class="nav" aria-label="Hesap yönetimi">${navItems(management.filter(n=>state.account==='organization'||n[0]!=='organization'))}</nav></section>
+      <section class="side-section"><div class="section-label">Projeler <button class="icon-btn" data-action="new-project" aria-label="Proje oluştur">${icon('plus')}</button></div>${state.projects.filter(p=>state.account==='organization'||p.team==='Kişisel').map(p=>`<button class="project-item ${p.id===state.project?'selected':''}" data-project="${escape(p.id)}"><span class="project-dot ${p.color}"></span><span class="grow">${escape(p.name)}</span>${p.id===state.project?icon('chevron'):''}</button>`).join('')}</section>
+      <section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length?sessions.slice(0,4).map(s=>`<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join(''):`<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section></div>
+      <div class="side-bottom"><div class="usage-title"><span>Aylık kullanım</span><span class="mono">$40.20 <span class="muted">/ $100</span></span></div><div class="usage-track"><div class="usage-fill" style="width:40.2%"></div></div><div class="usage-caption">Yeni dönem 1 Kasım</div><button class="user-button" data-action="account"><span class="avatar">DK</span><span class="grow"><strong>Demo Kullanıcı</strong><small>${state.account==='organization'?'Workspace yöneticisi':'Bireysel hesap'}</small></span>${icon('settings')}</button></div></aside>`;
+  }
+  function render() {
+    document.title=`UKUŞ AI · ${title()}`;
+    $('#app').innerHTML=`<div class="mobile-scrim" data-action="close-sidebar"></div><div class="shell">${sidebar()}<div class="main-shell"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-toggle" data-action="toggle-sidebar" aria-label="Menüyü aç">${icon('menu')}</button><span class="org-crumb">${state.account==='organization'?'UKUŞ Workspace':'Kişisel hesap'}</span><span class="slash org-crumb">/</span><span>${state.page==='playground'?escape(project().name):'Konsol'}</span><span class="slash">/</span><strong>${title()}</strong></div><div class="top-actions">${themeButton()}<span class="demo-indicator"><span class="dot"></span>Demo çalışma alanı</span><button class="top-command" data-action="commands" aria-label="Komut menüsü"><span>Sayfa veya işlem ara</span><kbd>Ctrl K</kbd></button><button class="icon-btn help-button" data-action="help" aria-label="Yardım ve klavye kısayolları">${icon('help')}</button></div></header><main id="main" class="${state.page==='playground'?'workbench':'page'}" tabindex="-1">${renderPage()}</main></div><footer class="statusbar"><div class="row"><span class="row gap-sm"><span class="dot"></span>Yerel demo</span><span class="status-extra">${icon('folder')} ${escape(project().name)}</span></div><div class="row"><span class="status-extra">${icon('globe')} Veriler bu oturumda</span><span>UKUŞ AI <span style="color:#56624a">v0.1</span></span></div></footer></div>`;
+    if(state.page==='playground' && state.tab==='chat') scrollChat();
+    updateModelCount();
+  }
+  function renderPage(){
+    if(state.page==='playground')return playground();
+    const pages={overview,models,logs,keys,mcp,projects,organization,billing,provider};
+    return `<div class="page-content">${pages[state.page]()}</div>`;
+  }
+  function playground() {
+    const tabs=[['chat','terminal','Oturum'],['code','code','API örneği'],['trace','activity','Kayıtlar']];
+    return `<section class="center"><div class="tabbar" role="tablist" aria-label="Çalışma alanı sekmeleri">${tabs.map(([id,ico,label])=>`<button class="tab ${state.tab===id?'active':''}" role="tab" aria-selected="${state.tab===id}" tabindex="${state.tab===id?0:-1}" data-tab="${id}">${icon(ico)}${label}${id==='trace'?`<span class="tab-count">${session()?.requests?.length || 0}</span>`:''}</button>`).join('')}<button class="icon-btn" data-action="new-chat" aria-label="Yeni sohbet" style="margin-left:auto;align-self:center">${icon('plus')}</button></div>${state.tab==='chat'?chatView():state.tab==='code'?codeView():traceView()}</section>${context()}`;
+  }
+  function suggestionsView() {
+    return `<div class="suggestions">${[
+      ['code','Kod yaz','Bir fikri çalışan koda dönüştür','Bir inference servisi için basit bir Python istemcisi örneği göster.'],
+      ['spark','Model karşılaştır','İşine en uygun modeli bul','Kodlama için modelleri nasıl karşılaştırabilirim?'],
+      ['book','Metin analiz et','Özetle, düzenle, anlam çıkar','Bir metin analizi uygulaması için nasıl bir akış kurmalıyım?'],
+      ['plug','MCP araçlarını keşfet','MCP ile çalışma alanını genişlet','MCP bağlantıları nasıl çalışır?']
+    ].map(([ico,heading,desc,prompt])=>`<button class="suggestion" data-prompt="${escape(prompt)}">${icon(ico)}<span><strong>${heading}</strong><small>${desc}</small></span><span class="suggestion-enter" aria-hidden="true">↵</span></button>`).join('')}</div>`;
+  }
+  function chatView() {
+    const s = session();
+    const hasMessages = Boolean(s?.messages.length);
+    const connections = state.connections.filter(c => c.project === state.project && c.enabled).length;
+    return `<div class="playground">${hasMessages
+      ? `<div class="conversation" aria-label="Sohbet mesajları" aria-live="polite">${s.messages.map(messageView).join('')}</div>`
+      : `<div class="empty-state"><h1>Bir fikirle başla.</h1><p>Yazmak, araştırmak ya da birlikte kod geliştirmek için bir model seç.</p><div class="start-context"><span><span class="dot"></span> Çalışmaya hazır</span><span>${model().context} bağlam</span><button type="button" data-page="mcp">${connections} MCP bağlantısı</button></div></div>`}
+      <div class="composer-wrap"><form class="composer" id="chat-form">
+        <label class="skip-link" for="prompt">Mesajınız</label>
+        <textarea id="prompt" name="prompt" placeholder="Bir soru sor veya fikrini anlat…" ${sessionPending()?'disabled':''} required aria-label="Modele mesaj gönder">${escape(state.draft)}</textarea>
+        <div class="composer-toolbar"><div class="row gap-sm"><button class="composer-model" type="button" data-action="select-model">${providerMark(model())}${escape(model().name)}${icon('down')}</button><span class="tag mono" style="font-size:8px;color:var(--dim)">DEMO</span>${capacityChip()}</div>
+          <div class="row gap-sm"><button class="icon-btn" type="button" data-page="mcp" title="MCP bağlantıları" aria-label="MCP bağlantılarını yönet">${icon('plug')}</button>${sessionPending()
+            ? `<button type="button" class="send-btn" data-action="stop" aria-label="Yanıtı durdur">${icon('stop')}</button>`
+            : `<button type="submit" class="send-btn" aria-label="Mesajı gönder">${icon('arrow')}</button>`}</div>
+        </div>
+      </form><div class="composer-caption"><span>Yanıtlar yerel olarak simüle edilir. Gerçek API çağrısı yapılmaz.</span><span><kbd>Enter</kbd> gönder <span style="margin:0 5px">·</span> <kbd>Shift + Enter</kbd> yeni satır</span></div></div>
+      ${hasMessages ? '' : suggestionsView()}
+    </div>`;
+  }
+
+  function messageView(m){
+    return `<article class="message"><div class="message-avatar ${m.role==='assistant'?'assistant':''}">${m.role==='assistant'?icon('terminal'):'DK'}</div><div><div class="message-author">${m.role==='assistant'?escape(model(m.model).name):'Sen'}<small>${m.role==='assistant'?'YEREL DEMO YANITI':' '}</small></div><div class="message-content">${escape(m.content)}${m.streaming?'<span class="stream-cursor"></span>':''}</div>${m.stats?`<div class="message-footer"><span>${num(m.stats.input)} giriş</span><span>${num(m.stats.output)} çıkış</span><span>${m.stats.duration} ms</span><span>${money(cost(m.stats),5)}</span><button class="icon-btn" style="width:18px;height:18px" data-copy-message="${m.id}" aria-label="Yanıtı kopyala">${icon('copy')}</button></div>`:''}</div></article>`;
+  }
+  function context(){
+    const m=model(), reqs=session()?.requests||[], input=reqs.reduce((s,l)=>s+l.input,0), output=reqs.reduce((s,l)=>s+l.output,0);
+    const conns=state.connections.filter(c=>c.project===state.project&&c.enabled);
+    return `<aside class="context" aria-label="Model ve oturum bilgileri"><div class="row between"><h2 class="context-title" style="margin:0">Model ve bağlam</h2>${icon('panel','muted')}</div><div class="context-model">${providerMark(m)}<div><strong>${escape(m.name)}</strong><small>${providerFor(m).name} <span class="muted">/</span> ${m.context} bağlam</small></div><span class="dot" style="margin-left:auto" title="Demo model"></span></div><button class="model-switch" data-action="select-model">Modeli değiştir ${icon('down')}</button><dl class="detail-list"><div class="detail-row"><dt>Bağlam penceresi</dt><dd>${m.context} token</dd></div><div class="detail-row"><dt>Örnek gecikme</dt><dd>${m.latency}</dd></div></dl><div class="context-prices"><div class="eyebrow">Örnek fiyatlar / 1M token</div>${[['Giriş',m.input],['Çıkış',m.output],['Cache hit',m.cache]].map(([l,v])=>`<div class="detail-row"><dt>${l}</dt><dd>${money(v,3)}</dd></div>`).join('')}</div><button class="context-link" data-page="models">Tüm modelleri karşılaştır ${icon('external')}</button>
+      <section class="context-section"><div class="row between"><h2 class="context-title" style="margin:0">Bağlı araçlar</h2><button class="icon-btn" data-page="mcp" aria-label="MCP bağlantılarını aç" style="width:20px;height:20px">${icon('plus')}</button></div>${conns.length?conns.map(c=>`<div class="connection-line"><span class="dot"></span>${icon(c.icon)}${escape(c.name)}<small>${c.tools} araç</small></div>`).join(''):'<p class="muted small" style="margin-top:15px">Bu projede etkin bağlantı yok.</p>'}<span class="muted" style="font-size:9px">Bağlantı durumları simülasyondur.</span></section>
+      <section class="context-section"><h2 class="context-title">Oturum kullanımı</h2><div class="mini-usage"><div><strong>${num(input+output)}</strong><small>toplam token</small></div><div><strong>${money(reqs.reduce((s,r)=>s+cost(r),0),4)}</strong><small>tahmini maliyet</small></div></div><dl class="detail-list"><div class="detail-row"><dt>İstek sayısı</dt><dd>${reqs.length}</dd></div><div class="detail-row"><dt>Cache hit token</dt><dd>${num(reqs.reduce((s,r)=>s+r.cache,0))}</dd></div></dl></section>
+      <div class="context-note">${icon('bolt')} Bir proje, birden fazla model.<br>Modelini oturum içinde değiştirebilir, aynı bağlamla devam edebilirsin.</div></aside>`;
+  }
+  function codeView(){
+    return `<div class="tab-content"><div class="row between" style="margin-bottom:20px"><h2 style="margin:0">Uygulamana entegre et</h2><button class="btn" data-action="copy-code">${icon('copy')} Kopyala</button></div>${notice('Bu kod gelecekteki API entegrasyonu için bir arayüz örneğidir. Endpoint ve model kimliği temsilidir.')}<pre class="code-block" id="api-code">${escape(apiCode())}</pre><p class="muted small">API anahtarını sunucu ortam değişkenlerinde tut. Tarayıcı koduna gerçek bir anahtar ekleme.</p><button class="btn" data-page="keys">${icon('key')} Demo API anahtarlarını yönet</button></div>`;
+  }
+  function apiCode(){return `# ÖRNEK ENTEGRASYON — çalışan bir endpoint değildir\nfrom openai import OpenAI\nimport os\n\nclient = OpenAI(\n    api_key=os.environ["UKUS_API_KEY"],\n    base_url="https://api.example.com/v1"\n)\n\nresponse = client.chat.completions.create(\n    model="${model().version}",\n    messages=[\n        {"role": "user", "content": "Merhaba, UKUŞ!"}\n    ],\n    temperature=${state.temperature},\n    max_tokens=${state.maxTokens}\n)\n\nprint(response.choices[0].message.content)`;}
+  function traceView(){const reqs=session()?.requests||[];return `<div class="tab-content"><h2>Oturumun istek geçmişi</h2><p class="muted small">Bu oturumda tamamlanan simüle inference istekleri.</p><div class="panel">${logsTable(reqs)}</div></div>`;}
+  function overview(){
+    return `${pageHeader('KONSOL / GENEL BAKIŞ','Kullanım ve maliyetler','Kullanımını, maliyetlerini ve modellerini tek bakışta takip et.',`<span class="tag mono muted">1–25 Eki 2026 · Demo</span>`)}${notice()}<div class="stats">${[['Toplam istek','18.260','activity','+12,8%','önceki döneme göre'],['Token kullanımı','4,82M','bolt','+8,2%','giriş + çıkış token'],['Toplam maliyet','$40.20','card','%40,2','aylık demo bütçesi'],['Cache hit oranı','%32,4','server','+4,1 puan','tekrar kullanılan bağlam']].map(([l,v,i,a,f])=>`<div class="stat"><div class="stat-label">${icon(i)}${l}</div><div class="stat-value">${v}</div><div class="stat-foot"><span>${a}</span>${f}</div></div>`).join('')}</div><div class="grid-two"><section class="panel"><div class="panel-head"><h2>Inference aktivitesi</h2><span class="tag muted">Son 14 gün · Örnek</span></div><div class="panel-body"><div class="chart" role="img" aria-label="Örnek istek sayısı grafiği: son 14 günde artan kullanım">${[27,40,34,56,45,63,52,47,73,61,85,70,91,78].map((v,i)=>`<div class="bar" style="height:${v}%" title="${12+i} Ekim: ${v*18} örnek istek">${i%2===0?`<span>${12+i}</span>`:''}</div>`).join('')}</div><div class="row between muted small"><span><span class="dot" style="margin-right:6px"></span>Günlük istek sayısı</span><span class="mono">12–25 Ekim</span></div></div></section><section class="panel"><div class="panel-head"><h2>Model dağılımı</h2><span class="muted small">Token bazında · Örnek</span></div><div class="panel-body distribution">${[[D.models[0],42],[D.models[1],28],[D.models[2],18],[D.models[3],12]].map(([m,p])=>`<div><div class="distribution-label"><div class="row gap-sm">${providerMark(m)}${escape(m.name)}</div><span>%${p}</span></div><div class="usage-track"><div class="usage-fill" style="width:${p}%;opacity:${p/65+.3}"></div></div></div>`).join('')}</div></section></div><section class="panel"><div class="panel-head"><h2>Son inference istekleri</h2><button class="context-link" data-page="logs">Tüm kayıtlar ${icon('external')}</button></div>${logsTable(state.logs.filter(l=>visibleProjects().some(p=>p.id===l.project)).slice(0,5))}</section>`;
+  }
+  function models(){
+    return `${pageHeader('KEŞFET / MODELLER','Model kataloğu','Sağlayıcıları keşfet, fiyatları karşılaştır ve denemeye başla.')}<div class="notice">${icon('info')} Fiyatlar tasarım amaçlı örnektir; güncel sağlayıcı tarifelerini temsil etmez.</div><div class="filter-bar"><div class="search">${icon('search')}<input type="text" id="model-search" placeholder="Model veya özellik ara…" aria-label="Model ara" value="${escape(state.filters.modelSearch)}"></div><select id="provider-filter" aria-label="Sağlayıcı filtresi"><option value="all">Tüm sağlayıcılar</option>${[...new Set(D.models.map(m=>providerFor(m).name))].map(p=>`<option ${p===state.filters.provider?'selected':''}>${p}</option>`).join('')}</select><span class="result-count" id="model-count"></span></div><div class="model-grid" id="model-results">${modelCards()}</div><div id="compare-tray">${compareTray()}</div>`;
+  }
+  function filteredModels(){const q=state.filters.modelSearch.toLocaleLowerCase('tr');return D.models.filter(m=>(state.filters.provider==='all'||providerFor(m).name===state.filters.provider)&&[m.name,providerFor(m).name,...m.tags].join(' ').toLocaleLowerCase('tr').includes(q));}
+  function modelCards(){const items=filteredModels();return items.length?items.map(m=>`<article class="model-card"><div class="row">${providerMark(m)}<div><h2>${escape(m.name)}</h2><span class="muted small">${providerFor(m).name}</span></div><span class="tag mono muted" style="margin-left:auto">${m.context}</span></div><p class="desc">${m.desc}</p><div class="tags">${m.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div><dl class="detail-list">${[['Giriş / 1M token',m.input],['Çıkış / 1M token',m.output],['Cache hit / 1M token',m.cache]].map(([l,p])=>`<div class="detail-row"><dt>${l}</dt><dd>${money(p,3)}</dd></div>`).join('')}<div class="detail-row"><dt>Sağlayıcı instance limiti</dt><dd>${num(providerFor(m).maxInstances)}</dd></div></dl><div class="model-card-footer"><label class="compare-check"><input type="checkbox" data-compare="${m.id}" ${state.compare.has(m.id)?'checked':''}> Karşılaştır</label><button class="btn" data-use-model="${m.id}">Dene ${icon('chevron')}</button></div></article>`).join(''):'<div class="panel empty-results" style="grid-column:1/-1">Aramanızla eşleşen model bulunamadı.</div>';}
+  function compareTray(){return state.compare.size?`<div class="compare-footer"><span>${state.compare.size} model seçildi <span class="muted">/ en fazla 3</span></span><div class="row"><button class="context-link" data-action="clear-compare">Temizle</button><button class="btn primary" data-action="compare" ${state.compare.size<2?'disabled':''}>Modelleri karşılaştır ${icon('chevron')}</button></div></div>`:'';}
+  function logsTable(items){return `<div class="table-wrap"><table><thead><tr><th>İstek / zaman</th><th>Model</th><th>Giriş / çıkış</th><th>Cache hit</th><th>Süre</th><th>Maliyet</th><th>Durum</th></tr></thead><tbody>${items.length?items.map(l=>`<tr><td><button class="table-action mono" data-log="${l.id}">${escape(l.id)}</button><div class="muted mono" style="font-size:9px;margin-top:6px">${escape(l.time)}</div></td><td><div class="row gap-sm">${providerMark(model(l.model))}${escape(model(l.model).name)}</div><small class="muted" style="display:block;margin-top:5px">${escape(project(l.project)?.name||'Proje')}</small></td><td class="mono">${num(l.input)} <span class="muted">/</span> ${num(l.output)}</td><td class="mono">${num(l.cache)}</td><td class="mono">${l.duration} ms</td><td class="mono">${money(cost(l),5)}</td><td><span class="status ${l.status==='error'?'error':''}"><span class="dot ${l.status==='error'?'red':''}"></span>${l.status==='error'?'Hata':'Başarılı'}</span></td></tr>`).join(''):emptyRow(7)}</tbody></table></div>`;}
+  function filteredLogs(){const f=state.filters,q=f.logSearch.toLocaleLowerCase('tr'),allowed=new Set(visibleProjects().map(p=>p.id));return state.logs.filter(l=>allowed.has(l.project)&&(f.logStatus==='all'||l.status===f.logStatus)&&(f.logProject==='all'||l.project===f.logProject)&&`${l.id} ${escape(model(l.model).name)}`.toLocaleLowerCase('tr').includes(q));}
+  function logs(){return `${pageHeader('GÖZLEMLE / İSTEK KAYITLARI','Inference kayıtları','Model, token, cache hit, süre ve maliyet detayları.',`<button class="btn" data-action="export-logs">${icon('download')} CSV indir</button>`)}${notice('İlk kayıtlar örnek veridir. Playground’da tamamladığın demo istekler de burada görünür.')}<div class="filter-bar"><div class="search">${icon('search')}<input id="log-search" type="text" aria-label="İstek kaydı ara" placeholder="İstek ID veya model ara…" value="${escape(state.filters.logSearch)}"></div><select id="log-project" aria-label="Proje filtresi"><option value="all">Tüm projeler</option>${projectOptions(state.filters.logProject)}</select><select id="log-status" aria-label="Durum filtresi"><option value="all">Tüm durumlar</option><option value="success" ${state.filters.logStatus==='success'?'selected':''}>Başarılı</option><option value="error" ${state.filters.logStatus==='error'?'selected':''}>Hata</option></select></div><section class="panel" id="log-results">${logsResult()}</section>`;}
+  function logsResult(){const list=filteredLogs();return `${logsTable(list)}<div class="table-footer"><span>${list.length} kayıt gösteriliyor</span><span class="mono">Oturum belleği · Demo</span></div>`;}
+  function keys(){return `${pageHeader('BAĞLAN / API ANAHTARLARI','API anahtarları','Anahtarlarını proje bazında oluştur ve yönet.',`<button class="btn primary" data-action="new-key">${icon('plus')} Anahtar oluştur</button>`)}${notice('Bu ekrandaki anahtarlar yalnızca demo kimlikleridir; hiçbir servise erişim sağlamaz.')}<div class="panel"><div class="table-wrap"><table><thead><tr><th>Anahtar adı</th><th>Anahtar</th><th>Proje</th><th>Oluşturulma</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>${state.keys.filter(k=>visibleProjects().some(p=>p.id===k.project)).map(k=>`<tr><td><div class="row">${icon('key')} ${escape(k.name)}</div></td><td class="mono">${escape(k.masked)}</td><td>${escape(project(k.project).name)}</td><td class="muted">${k.date}</td><td><span class="status ${k.active?'':'error'}"><span class="dot ${k.active?'':'red'}"></span>${k.active?'Etkin':'İptal edildi'}</span></td><td><button class="table-action" data-revoke="${k.id}" ${!k.active?'disabled':''}>İptal et</button></td></tr>`).join('')||emptyRow(6,'Henüz anahtar oluşturulmadı.')}</tbody></table></div></div><div class="grid-two" style="margin-top:24px"><section class="panel"><div class="panel-body"><h2>${icon('folder')} Projeye özel erişim</h2><p class="muted small" style="margin:0">Her anahtar bir projeye bağlıdır. Böylece inference kullanımını ve maliyetini doğru proje altında takip edebilirsin.</p></div></section><section class="panel"><div class="panel-body"><h2>${icon('key')} Anahtarını koru</h2><p class="muted small" style="margin:0">Gerçek entegrasyonda anahtarlar yalnızca oluşturulduğunda gösterilmeli ve sunucu tarafında kullanılmalıdır.</p></div></section></div>`;}
+  function mcp(){const items=state.connections.filter(c=>c.project===state.project);return `${pageHeader('ARAÇLAR / Bağlı araçlar','MCP bağlantıları','Model Context Protocol ile projene araçlar ve bağlam ekle.',`<button class="btn primary" data-action="new-mcp">${icon('plus')} Bağlantı ekle</button>`)}${notice('Bağlantı ekleme ve açma/kapatma yerel simülasyondur. Uzak sunuculara bağlanılmaz.')}<div class="filter-bar"><span class="muted small">Proje</span><select id="mcp-project" aria-label="MCP projesi">${projectOptions(state.project)}</select><span class="result-count">${items.filter(c=>c.enabled).length} etkin bağlantı</span></div><div class="panel">${items.map(c=>`<article class="connection-card"><div class="connection-icon">${icon(c.icon)}</div><div class="grow"><h3>${escape(c.name)}</h3><p>${escape(c.desc)}</p><span class="mono">${escape(c.url)}</span></div><span class="tag muted mono">${c.tools} araç</span><div class="row"><span class="status ${c.enabled?'':'error'}">${c.enabled?'Demo etkin':'Kapalı'}</span><button class="switch ${c.enabled?'on':''}" role="switch" aria-checked="${c.enabled}" aria-label="${escape(c.name)} bağlantısını aç/kapat" data-toggle-mcp="${c.id}"><span></span></button></div></article>`).join('')||'<div class="empty-results">Bu projede bağlantı yok. İlk demo bağlantını ekle.</div>'}</div><section class="panel" style="margin-top:25px"><div class="panel-body"><div class="row" style="margin-bottom:15px">${icon('plug')}<h2 style="margin:0">Bir kez bağla. Her oturumda kullan.</h2></div><p class="muted small" style="max-width:670px;margin:0">MCP bağlantıları projeye aittir. Etkin araçlar, o projenin çalışma alanındaki bağlam panelinde görünür. Dokümantasyon, dosyalar ve kendi araçlarını aynı yerden yönetebilirsin.</p></div></section>`;}
+  function projects(){return `${pageHeader('Yönetim / Projeler','Projelerin','API anahtarlarını, bağlantılarını ve kullanımını proje bazında düzenle.',`<button class="btn primary" data-action="new-project">${icon('plus')} Yeni proje</button>`)}${notice()}<div class="project-grid">${state.projects.filter(p=>state.account==='organization'||p.team==='Kişisel').map(p=>`<article class="panel project-card"><div class="row between">${icon('folder')}<span class="tag muted">${escape(p.team)}</span></div><h2>${escape(p.name)}</h2><p>${escape(p.desc)}</p><dl class="detail-list"><div class="detail-row"><dt>Örnek istek sayısı</dt><dd>${p.requests}</dd></div><div class="detail-row"><dt>Örnek maliyet</dt><dd>${money(p.cost)}</dd></div><div class="detail-row"><dt>Etkin API anahtarı</dt><dd>${state.keys.filter(k=>k.project===p.id&&k.active).length}</dd></div></dl><button class="btn" style="width:100%" data-project="${escape(p.id)}">Çalışma alanını aç ${icon('chevron')}</button></article>`).join('')}</div>`;}
+  function organization(){return `${pageHeader('Yönetim / ORGANİZASYON','Organizasyon','Organizasyonunu, takımlarını ve üye rollerini yönet.',`<button class="btn primary" data-action="new-member">${icon('plus')} Demo üye ekle</button>`)}${notice('Üyeler ve adresler örnektir. E-posta veya davet gönderilmez.')}<div class="grid-two"><div class="panel"><div class="panel-head"><h2>UKUŞ Workspace</h2><span class="badge">Kurumsal</span></div><div class="panel-body"><dl class="detail-list"><div class="detail-row"><dt>Üyeler</dt><dd>${state.members.length}</dd></div><div class="detail-row"><dt>Takımlar</dt><dd>2</dd></div><div class="detail-row"><dt>Projeler</dt><dd>${state.projects.filter(p=>p.team!=='Kişisel').length}</dd></div><div class="detail-row"><dt>Abonelik</dt><dd>${state.plan}</dd></div></dl></div></div><div class="panel"><div class="panel-head"><h2>Takımlar ve projeler</h2></div><div class="panel-body distribution">${['Platform','Araştırma'].map(t=>`<div><div class="row between"><div class="row">${icon('users')}<strong style="font-size:12px;font-weight:500">${t}</strong></div><span class="muted small">${state.members.filter(m=>m.team===t).length} üye</span></div><p class="mono muted" style="font-size:10px;margin:10px 0 0">${state.projects.filter(p=>p.team===t).map(p=>escape(p.name)).join(', ')||'Henüz proje yok'}</p></div>`).join('')}</div></div></div><div class="panel"><div class="panel-head"><h2>Çalışma alanı üyeleri</h2><span class="muted small">${state.members.length} üye</span></div><div class="table-wrap"><table><thead><tr><th>Üye</th><th>Takım</th><th>Rol</th><th>Durum</th></tr></thead><tbody>${state.members.map((m,i)=>`<tr><td><div class="row"><div class="member-avatar ${i%2?'violet':'mint'}">${escape(m.initials)}</div><div class="member-info">${escape(m.name)}<small>${escape(m.email)}</small></div></div></td><td>${m.team}</td><td><span class="tag muted">${m.role}</span></td><td><span class="status"><span class="dot"></span>Demo üye</span></td></tr>`).join('')}</tbody></table></div></div>`;}
+  function billing(){return `${pageHeader('HESAP / FATURALANDIRMA','Abonelik ve faturalar','Aboneliğini, indirimlerini ve dönem faturalarını incele.')} ${notice('Abonelik ve ödeme adımları demo ön izlemesidir. Gerçek abonelik veya ödeme işlemi yapılmaz.')}<div class="panel billing-plan"><div class="row"><div class="plan-icon">${icon('bolt')}</div><div><h2>${state.plan} <span class="badge">Aktif demo planı</span></h2><p>Kullanım bazlı fiyatlandırma · 6 sağlayıcıya erişim</p></div></div><div><div class="plan-price">$0 <small>/ ay + kullanım</small></div></div><button class="btn" data-action="plans">Planları incele ${icon('chevron')}</button></div><div class="grid-two"><section class="panel"><div class="panel-head"><h2>Bu dönem</h2><span class="muted small">1–31 Eki 2026 · Örnek</span></div><div class="panel-body"><dl class="detail-list"><div class="detail-row"><dt>Inference kullanımı</dt><dd>$44.67</dd></div><div class="detail-row"><dt>Öğrenci indirimi <span class="badge">%10</span></dt><dd class="accent">−$4.47</dd></div></dl><div class="divider"></div><div class="row between"><span>Tahmini toplam</span><strong class="mono" style="font-size:24px;font-weight:400">$40.20</strong></div><p class="muted small" style="margin:16px 0 0">Token fiyatlandırmasına giriş, çıkış ve cache hit ayrı olarak yansır.</p></div></section><section class="panel"><div class="panel-head"><h2>Aylık demo bütçesi</h2></div><div class="panel-body"><div class="row between" style="margin-bottom:17px"><strong class="mono" style="font-size:24px;font-weight:400">$40.20</strong><span class="muted small">/ $100.00</span></div><div class="usage-track" style="height:6px"><div class="usage-fill" style="width:40.2%"></div></div><p class="muted small" style="margin:15px 0 0">Örnek bütçenin %40,2’si kullanıldı.<br>Sonraki dönem: 1 Kasım 2026</p></div></section></div><div class="panel"><div class="panel-head"><h2>Faturalar</h2><span class="tag muted">Örnek belgeler</span></div><div class="table-wrap"><table><thead><tr><th>Fatura no</th><th>Dönem</th><th>Tutar</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>${state.invoices.map(i=>`<tr><td class="mono">${i.id}</td><td>${i.period}</td><td class="mono">${money(i.amount)}</td><td><span class="status"><span class="dot ${i.status==='Bekliyor'?'orange':''}"></span>${i.status}</span></td><td><button class="table-action" data-invoice="${i.id}">İncele ${icon('external')}</button></td></tr>`).join('')}</tbody></table></div></div>`;}
+  function provider() {
+    const p = getProvider(state.managedProvider);
+    const supplied = D.models.filter(m => m.providerId === p.id);
+    const active = activeInstances(p.id), available = p.maxInstances - active;
+    return `${pageHeader('Sağlayıcı / Yönetim','Sağlayıcı paneli','Model fiyatlarını ve sağlayıcının ortak instance kapasitesini yönet.',
+      `<div class="provider-controls"><label class="muted small" for="managed-provider">Sağlayıcı</label><select id="managed-provider" aria-label="Yönetilen sağlayıcı">${state.providers.map(item=>`<option value="${item.id}" ${item.id===p.id?'selected':''}>${escape(item.name)}</option>`).join('')}</select><button class="btn primary" data-action="provider-add">${icon('plus')} Model ekle</button></div>`)}
+      ${notice('Kapasiteler demo hizmetine aittir; gerçek sağlayıcıların limitlerini temsil etmez.')}
+      <div class="stats">${[
+        ['Model sayısı',supplied.length,'Bu sağlayıcıya bağlı modeller'],
+        ['Maks. eşzamanlı instance',p.maxInstances,'Tüm modellerin ortak üst sınırı'],
+        ['Aktif instance',active,'Devam eden demo istekleri'],
+        ['Kullanılabilir instance',available,'Yeni istekler için boş kapasite']
+      ].map(([label,value,caption],i)=>`<div class="stat" data-provider-stat="${['models','max','active','available'][i]}"><div class="stat-label">${label}</div><div class="stat-value">${num(value)}</div><div class="stat-foot">${caption}</div></div>`).join('')}</div>
+      <section class="panel provider-capacity"><div class="panel-head"><h2>${escape(p.name)} kapasitesi</h2><button class="btn" data-edit-capacity="${p.id}">${icon('settings')} Kapasiteyi düzenle</button></div><div class="panel-body"><div class="row between"><span class="muted small">1 aktif istek = 1 instance. Bu sağlayıcıya bağlı tüm modeller ortak kapasiteyi kullanır.</span><strong class="mono" data-provider-usage>${active} / ${p.maxInstances}</strong></div><div class="usage-track" role="progressbar" aria-label="Sağlayıcı instance kullanımı" aria-valuemin="0" aria-valuemax="${p.maxInstances}" aria-valuenow="${active}"><div class="usage-fill" style="width:${100*active/p.maxInstances}%"></div></div></div></section>
+      <section class="panel"><div class="panel-head"><h2>Model fiyatlandırmaları</h2><span class="muted small">USD / 1M token</span></div><div class="table-wrap"><table><thead><tr><th>Model</th><th>Giriş</th><th>Çıkış</th><th>Cache hit</th><th>Ortak instance limiti</th><th>İşlem</th></tr></thead><tbody>${supplied.map(m=>`<tr><td><div class="row">${providerMark(m)}<div>${escape(m.name)}<div class="muted small" style="margin-top:4px">${escape(p.name)}</div></div></div></td><td class="mono">${money(m.input,3)}</td><td class="mono">${money(m.output,3)}</td><td class="mono">${money(m.cache,3)}</td><td>${capacityChip(m)}</td><td><button class="table-action" data-edit-price="${m.id}">Fiyatı düzenle</button></td></tr>`).join('')||emptyRow(6,'Bu sağlayıcıya henüz model eklenmedi.')}</tbody></table></div></section>
+      <section class="panel" style="margin-top:24px"><div class="panel-body"><h2>${icon('clock')} İstek ve kapasite ilişkisi</h2><p class="muted small" style="margin:0">Her demo istek, modelin sağlayıcısından bir instance kullanır. Kapasite doluyken yeni istek başlatılmaz; mevcut istek tamamlandığında veya durdurulduğunda instance serbest kalır. Farklı oturumlar ve projeler aynı sağlayıcının kapasitesini paylaşır. Diğer sağlayıcıların kapasitesi bağımsızdır.</p></div></section>`;
+  }
+  function addProviderModel() {
+    const p = getProvider(state.managedProvider);
+    openModal('Sağlayıcıya model ekle',`<p>${escape(p.name)} için bir demo model oluştur. Yeni model, sağlayıcının ${p.maxInstances} instance limitini diğer modellerle paylaşır.</p><form data-form="provider-model" data-provider-id="${p.id}">
+      ${field('Model adı','name','Ör. Özel model')}
+      ${field('Bağlam penceresi (token)','context','','number','min="1" step="1" value="128000"')}
+      ${field('Giriş fiyatı / 1M token (USD)','input','','number','min="0" step="0.001" value="1"')}
+      ${field('Çıkış fiyatı / 1M token (USD)','output','','number','min="0" step="0.001" value="3"')}
+      ${field('Cache hit fiyatı / 1M token (USD)','cache','','number','min="0" step="0.001" value="0.1"')}
+      ${actions('Model ekle')}</form>`);
+  }
+
+  function navigate(page){if(![...nav,...management].some(n=>n[0]===page))page='playground';if(page==='organization'&&state.account==='individual')page='projects';state.page=page;history.replaceState(null,'',`#${page}`);render();}
+  function openModal(heading, body, wide=false){const el=$('#modal');el.style.width=wide?'680px':'530px';el.innerHTML=`<div class="modal-head"><h2 id="modal-title">${heading}</h2><button class="icon-btn" data-action="close-modal" aria-label="Pencereyi kapat">${icon('close')}</button></div><div class="modal-body">${body}</div>`;if(!el.open)el.showModal();}
+  const closeModal=()=>$('#modal').close();
+  const field=(label,name,placeholder='',type='text',extra='')=>`<div class="form-field"><label for="field-${name}">${label}</label><input id="field-${name}" name="${name}" type="${type}" placeholder="${placeholder}" required maxlength="100" ${extra}></div>`;
+  const actions=(label='Oluştur')=>`<div class="modal-actions"><button class="btn ghost" type="button" data-action="close-modal">Vazgeç</button><button class="btn primary" type="submit">${label}</button></div>`;
+  function chooseModel(){openModal('Modelini seç',`<p>Model değiştirirken oturum bağlamın korunur. Fiyatlar örnektir.</p>${D.models.map(m=>`<button class="modal-model ${m.id===state.model?'selected':''}" data-select-model="${m.id}">${providerMark(m)}<div class="grow"><strong>${escape(m.name)}</strong><small>${providerFor(m).name} · ${m.context} bağlam · ${providerFor(m).maxInstances} instance</small></div><small>${money(m.input,3)} giriş / 1M</small>${m.id===state.model?icon('check'):''}</button>`).join('')}<div class="divider"></div><div class="settings-row"><label for="temperature">Temperature</label><div class="row"><input id="temperature" type="range" min="0" max="2" step="0.1" value="${state.temperature}"><output for="temperature">${state.temperature}</output></div></div><div class="settings-row"><label for="max-tokens">Maksimum çıkış token</label><select id="max-tokens" style="width:110px">${[512,1024,2048,4096].map(t=>`<option ${state.maxTokens===t?'selected':''}>${t}</option>`).join('')}</select></div>`);}
+  function formModal(kind){
+    if(kind==='project')openModal('Yeni proje',`<p>Her proje kendi anahtarlarını, MCP bağlantılarını ve oturumlarını içerir.</p><form data-form="project">${field('Proje adı','name','ör. customer-assistant','text','pattern="[a-zA-Z0-9_-]{2,40}" minlength="2"')}<div class="form-field"><label for="field-desc">Açıklama</label><input id="field-desc" name="desc" type="text" maxlength="160" placeholder="Bu projede ne inşa ediyorsun?"></div>${state.account==='organization'?'<div class="form-field"><label for="field-team">Takım</label><select id="field-team" name="team"><option>Platform</option><option>Araştırma</option><option>Kişisel</option></select></div>':''}${actions('Proje oluştur')}</form>`);
+    if(kind==='key')openModal('Demo API anahtarı oluştur',`<p>Oluşturulan anahtar yalnızca arayüz demosu içindir ve erişim yetkisi sağlamaz.</p><form data-form="key">${field('Anahtar adı','name','ör. development-key')}<div class="form-field"><label for="field-project">Proje</label><select id="field-project" name="project">${projectOptions(state.project)}</select></div>${actions('Demo anahtar oluştur')}</form>`);
+    if(kind==='mcp')openModal('MCP bağlantısı ekle',`<p>Bir sunucu tanımı ekle. Bu prototipte bağlantı testi ve uzak erişim yapılmaz.</p><form data-form="mcp">${field('Bağlantı adı','name','ör. Project docs')}${field('Sunucu URL','url','https://docs.example.com/mcp','url')}<div class="form-field"><label for="field-project">Proje</label><select id="field-project" name="project">${projectOptions(state.project)}</select></div>${actions('Demo bağlantı ekle')}</form>`);
+    if(kind==='member')openModal('Demo üye ekle',`<p>Organizasyon yönetimini denemek için bir üye tanımı ekle. Davet e-postası gönderilmez.</p><form data-form="member">${field('Ad soyad','name','Demo Üye')}${field('Demo e-posta','email','member@example.com','email')}<div class="split-fields"><div class="form-field"><label for="field-team">Takım</label><select id="field-team" name="team"><option>Platform</option><option>Araştırma</option></select></div><div class="form-field"><label for="field-role">Rol</label><select id="field-role" name="role"><option>Geliştirici</option><option>Görüntüleyici</option><option>Yönetici</option></select></div></div>${actions('Demo üye ekle')}</form>`);
+  }
+  function logDetail(id){const l=state.logs.find(l=>l.id===id);if(!l)return;const m=model(l.model),price=l.pricing||m;openModal('Inference isteği',`<p class="mono">${escape(l.id)} · ${escape(l.time)}</p><dl class="detail-list">${[['Proje',escape(project(l.project).name)],['Model',escape(m.name)],['Sağlayıcı',providerFor(m).name],...(l.maxInstancesAtRequest?[['İstekte eşzamanlı limit',num(l.maxInstancesAtRequest)]]:[]),['Durum',l.status==='success'?'Başarılı (demo)':'Hata · Zaman aşımı (demo)'],['Giriş token',num(l.input)],['Çıkış token',num(l.output)],['Cache hit token',num(l.cache)],['İşlem süresi',l.duration+' ms'],['Toplam maliyet',money(cost(l),6)]].map(([k,v])=>`<div class="detail-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="divider"></div><p class="muted small">Giriş token toplamına cache token dahildir. Cache hit token’ları ayrı fiyatlandırılır.</p><pre class="code-block">(${l.input} − ${l.cache}) × ${price.input} / 1M\n+ ${l.output} × ${price.output} / 1M\n+ ${l.cache} × ${price.cache} / 1M\n= ${money(cost(l),6)}</pre>${l.status==='error'?notice('Örnek hata: sağlayıcı yanıtı zaman aşımına uğradı. Token tüketimi ve maliyet 0 olarak kaydedildi.'):''}`);}
+  function commands(){openModal('Nereye gitmek istersin?',`<div class="search command-input">${icon('search')}<input type="text" id="command-search" placeholder="Sayfa veya işlem ara…" aria-label="Komut ara" autofocus></div><div id="command-results">${commandResults('')}</div>`);}
+  function commandResults(q){return [...nav,...management].filter(n=>(state.account==='organization'||n[0]!=='organization')&&n[2].toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))).map(([id,i,t])=>`<button class="command-result" data-command-page="${id}">${icon(i)}${t}${icon('chevron','muted')}</button>`).join('')||'<p class="muted small">Komut bulunamadı.</p>';}
+  function scrollChat(){const c=$('.conversation');if(c)c.scrollTop=c.scrollHeight;}
+  function newChat(){state.currentSession=null;state.draft='';state.tab='chat';navigate('playground');setTimeout(()=>$('#prompt')?.focus(),0);}
+  function demoAnswer(prompt){const q=prompt.toLocaleLowerCase('tr');
+    if(q.includes('mcp'))return 'MCP, modellerin araçlara ve ek bağlama standart bir arayüzle erişmesini sağlar.\n\n1. Sol menüden MCP bağlantıları ekranını aç.\n2. Projeni seç ve bir bağlantı adı ile sunucu URL’si ekle.\n3. Bağlantıyı etkinleştir; çalışma alanının sağ panelinde görünecektir.\n\nBu demo bağlantıyı yalnızca arayüzde tanımlar. Gerçek bir MCP sunucusuna istek gönderilmez.';
+    if(q.includes('karşılaştır')||q.includes('model'))return 'Model seçimini üç ölçüte göre değerlendirebilirsin:\n\n• Kalite: Kendi görevlerini temsil eden aynı istemleri her modelde dene.\n• Gecikme: İlk token süresini ve toplam yanıt süresini ölç.\n• Maliyet: Giriş, çıkış ve cache hit token fiyatlarını birlikte hesapla.\n\nModeller ekranında en fazla üç modeli seçerek bağlam ve örnek fiyatlarını yan yana görebilirsin. Ardından “Dene” ile bu çalışma alanında model değiştirebilirsin.\n\nBu metin hazır bir demo yanıtıdır; model tarafından üretilmemiştir.';
+    if(q.includes('python')||q.includes('kod'))return 'Bir inference istemcisi için istek akışını basit tutabilirsin:\n\n  import os\n  from openai import OpenAI\n\n  client = OpenAI(\n      api_key=os.environ["UKUS_API_KEY"],\n      base_url="https://api.example.com/v1"\n  )\n\n  # Endpoint ve model adı temsilidir.\n  # Çalışan API entegrasyonu sonradan eklenecek.\n\n“API örneği” sekmesinde seçtiğin model için daha ayrıntılı bir istek şablonu var. Anahtarları sunucu ortam değişkenlerinde saklayabilir, istekleri proje bazında takip edebilirsin.\n\nBu hazır örnek yanıt yerel olarak gösteriliyor; kod çalıştırılmadı.';
+    if(q.includes('metin')||q.includes('analiz'))return 'Metin analizi için şöyle bir akış tasarlayabilirsin:\n\n1. Amaç belirle: özetleme, sınıflandırma veya bilgi çıkarma.\n2. Sisteme çıktı biçimini ve beklentilerini açıkça ver.\n3. Uzun metinleri modelin bağlam sınırına göre parçalara ayır.\n4. Aynı bağlam tekrar kullanılıyorsa cache hit maliyetini izle.\n5. İstek kayıtlarından token sayısını, süreyi ve maliyeti karşılaştır.\n\nBu prototip metnin içeriğini analiz etmez. Görüntülediğin yanıt, arayüz akışını göstermek için hazırlanmış bir demo örneğidir.';
+    return 'Mesajını aldım. Bu çalışma alanı, UKUŞ AI inference deneyimini gösteren yerel bir prototip.\n\nBurada bir model seçebilir, proje değiştirebilir ve demo sohbet akışını deneyebilirsin. Token ve maliyet göstergeleri her tamamlanan örnek istekte güncellenir. İstek detayları “İstek kayıtları” ekranına eklenir.\n\nBu yanıt önceden hazırlanmış bir demo metnidir. Mesajın bir AI sağlayıcısına gönderilmedi.';
+  }
+  function sendMessage(value) {
+    const prompt = value.trim();
+    if (!prompt || sessionPending()) return;
+    const m = {...model()}, p = providerFor(m);
+    if (activeInstances(p.id) >= p.maxInstances) {
+      toast(`${p.name} kapasitesi dolu (${p.maxInstances}/${p.maxInstances} instance). Bir isteğin bitmesini bekle veya başka sağlayıcı seç.`);
+      return;
+    }
+    let s = session();
+    if (!s) {
+      s = {id:uid(),project:state.project,name:prompt.slice(0,33),messages:[],requests:[]};
+      state.sessions.unshift(s);
+      state.currentSession = s.id;
+    }
+    const assistant = {id:uid(),role:'assistant',model:m.id,content:'',streaming:true};
+    const full = demoAnswer(prompt), start = Date.now(), maxTokens = state.maxTokens;
+    const pending = {sessionId:s.id,providerId:p.id,modelId:m.id,assistant,timer:null};
+    const maxInstancesAtRequest = p.maxInstances;
+    let pos = 0;
+    state.pending.set(s.id,pending);
+    state.draft = '';
+    s.messages.push({id:uid(),role:'user',content:prompt},assistant);
+    render();
+    pending.timer = setInterval(() => {
+      try {
+        pos = Math.min(pos+18,full.length);
+        assistant.content = full.slice(0,pos);
+        if (pos >= full.length) {
+          releaseInstance(pending);
+          const l = {id:'req_'+uid().replaceAll('-','').slice(0,8),project:s.project,model:m.id,providerId:p.id,maxInstancesAtRequest,
+            time:new Date().toLocaleTimeString('tr-TR',{timeZone:'Europe/Istanbul'}),input:Math.ceil(prompt.length/3.5),
+            output:Math.min(maxTokens,Math.ceil(full.length/3.5)),cache:0,duration:Date.now()-start,status:'success',
+            pricing:{input:m.input,output:m.output,cache:m.cache}};
+          assistant.stats = l;
+          s.requests.push(l);
+          state.logs.unshift(l);
+          render();
+        } else if (state.page==='playground' && state.tab==='chat' && state.currentSession===s.id) {
+          const list = $('.conversation');
+          if (list) { list.innerHTML=s.messages.map(messageView).join(''); scrollChat(); }
+        }
+      } catch {
+        releaseInstance(pending);
+        assistant.content += '\n\n[Demo yanıt tamamlanamadı. Instance serbest bırakıldı; maliyet kaydı oluşturulmadı.]';
+        render();
+        toast('Demo isteği tamamlanamadı. Yeniden deneyebilirsin.');
+      }
+    },35);
+  }
+  function stop() {
+    const pending = sessionPending();
+    if (!pending) return;
+    releaseInstance(pending);
+    pending.assistant.content += '\n\n[Demo yanıt durduruldu. Tamamlanmış istek kaydı oluşturulmadı.]';
+    render();
+  }
+
+  async function copy(text){try{await navigator.clipboard.writeText(text);toast('Panoya kopyalandı.');}catch{openModal('Kopyalanacak içerik',`<p>Metni seçerek kopyalayabilirsin.</p><textarea class="input" rows="10" readonly aria-label="Kopyalanacak içerik">${escape(text)}</textarea>`);}}
+  function exportLogs(){const rows=[['request_id','project','model','time','input_tokens','output_tokens','cache_hit_tokens','duration_ms','cost_usd','status'],...filteredLogs().map(l=>[l.id,project(l.project).name,model(l.model).name,l.time,l.input,l.output,l.cache,l.duration,cost(l).toFixed(6),l.status])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='ukus-demo-inference-kayitlari.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Filtrelenen demo kayıtları CSV olarak indirildi.');}
+  const handlers={
+    'toggle-theme':()=>setTheme(document.documentElement.dataset.theme === 'obsidian' ? 'light' : 'obsidian'),
+    'select-model':chooseModel,'new-project':()=>formModal('project'),'new-key':()=>formModal('key'),'new-mcp':()=>formModal('mcp'),'new-member':()=>formModal('member'),
+    'close-modal':closeModal,'commands':commands,'new-chat':newChat,'stop':stop,'copy-code':()=>copy(apiCode()),'export-logs':exportLogs,
+    'toggle-sidebar':()=>{$('.sidebar').classList.toggle('open');$('.mobile-scrim').classList.toggle('visible');},'close-sidebar':()=>{$('.sidebar').classList.remove('open');$('.mobile-scrim').classList.remove('visible');},
+    'clear-compare':()=>{state.compare.clear();render();},
+    'compare':()=>{const ms=[...state.compare].map(id=>model(id));openModal('Modelleri yan yana karşılaştır',`<p>Fiyatlar örnektir. Gecikmeler ölçülmüş servis sonuçları değildir.</p><div class="table-wrap"><table class="comparison-table"><thead><tr><th>Özellik</th>${ms.map(m=>`<th>${escape(m.name)}</th>`).join('')}</tr></thead><tbody>${[['Sağlayıcı',m=>providerFor(m).name],['Maks. eşzamanlı instance',m=>providerFor(m).maxInstances],['Bağlam',m=>m.context],['Giriş / 1M',m=>money(m.input,3)],['Çıkış / 1M',m=>money(m.output,3)],['Cache hit / 1M',m=>money(m.cache,3)],['Örnek gecikme',m=>m.latency],['Özellikler',m=>m.tags.join(', ')]].map(([l,f])=>`<tr><td>${l}</td>${ms.map(m=>`<td class="mono">${f(m)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,true);},
+    'account':()=>openModal('Çalışma alanın',`<p>Hesap türüne göre navigasyonu ve proje görünümünü deneyebilirsin.</p>${[['organization','users','UKUŞ Workspace','Organizasyon · Takımlar, üyeler ve projeler'],['individual','folder','Kişisel çalışma alanı','Bireysel · Kendi projelerin ve kullanımın']].map(([id,i,t,d])=>`<button class="modal-model ${state.account===id?'selected':''}" data-account="${id}">${icon(i)}<div class="grow"><strong>${t}</strong><small>${d}</small></div>${state.account===id?icon('check'):''}</button>`).join('')}<div class="notice" style="margin-top:18px;margin-bottom:0">${icon('info')} Bu seçim gerçek bir hesap değişikliği yapmaz.</div>`),
+    'help':()=>openModal('Çalışma alanına hoş geldin',`<p>UKUŞ AI, birden fazla model sağlayıcısını tek bir geliştirici konsolunda buluşturur. Bu sürüm rapora dayanan, veritabanı kullanmayan bir ön yüz prototipidir.</p><div class="divider"></div><div class="help-keys"><span>Komut menüsü</span><kbd>Ctrl / ⌘ + K</kbd><span>Yeni sohbet</span><kbd>Ctrl / ⌘ + Shift + O</kbd><span>Mesajı gönder</span><kbd>Enter</kbd><span>Yeni satır</span><kbd>Shift + Enter</kbd><span>Pencereyi kapat</span><kbd>Esc</kbd></div><div class="divider"></div><p style="margin:0">Veriler yalnızca bu sayfa oturumunun belleğinde tutulur. Sayfayı yenilediğinde demo başlangıç durumuna döner.</p>`),
+    'plans':()=>openModal('Demo abonelik planları',`<p>Tüm planlar arayüz örneğidir. Plan seçimi ödeme başlatmaz.</p>${['Developer','Team','Enterprise'].map((p,i)=>`<button class="modal-model ${state.plan===p?'selected':''}" data-plan="${p}">${icon(i===0?'code':i===1?'users':'server')}<div class="grow"><strong>${p}</strong><small>${['Kişisel geliştirme · Kullanım bazlı','Takımlar ve ortak projeler · Örnek plan','Organizasyon yönetimi · Örnek plan'][i]}</small></div>${state.plan===p?'<span class="badge">Seçili</span>':'<span class="muted small">Demo seç</span>'}</button>`).join('')}`),
+    'provider-add':addProviderModel,
+    'preview-payment':()=>{closeModal();toast('Ödeme akışı ön izlendi. Gerçek ödeme yapılmadı.');}
+  };
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button,a[data-page]');if(!b)return;
+    if(b.disabled)return;
+    const d=b.dataset;
+    if(d.page){navigate(d.page);return;}
+    if(d.commandPage){closeModal();navigate(d.commandPage);return;}
+    if(d.action){handlers[d.action]?.();return;}
+    if(d.tab){state.tab=d.tab;render();return;}
+    if(d.project){state.project=d.project;state.currentSession=null;state.tab='chat';navigate('playground');return;}
+    if(d.session){const s=state.sessions.find(s=>s.id===d.session);state.project=s.project;state.currentSession=s.id;state.tab='chat';navigate('playground');return;}
+    if(d.prompt){state.draft=d.prompt;$('#prompt').value=d.prompt;$('#prompt').focus();return;}
+    if(d.selectModel){state.model=d.selectModel;closeModal();render();toast(`${model().name} seçildi.`);return;}
+    if(d.useModel){state.model=d.useModel;state.tab='chat';navigate('playground');$('#prompt').focus();return;}
+    if(d.log){logDetail(d.log);return;}
+    if(d.copyMessage){const m=session()?.messages.find(m=>m.id===d.copyMessage);if(m)copy(m.content);return;}
+    if(d.toggleMcp){const c=state.connections.find(c=>c.id===d.toggleMcp);c.enabled=!c.enabled;render();toast(`${c.name}: ${c.enabled?'demo etkin':'kapalı'}.`);return;}
+    if(d.revoke){const k=state.keys.find(k=>k.id===d.revoke);openModal('Demo anahtarı iptal et',`<p><strong>${escape(k.name)}</strong> için demo durumu “İptal edildi” olacak.</p><div class="modal-actions"><button class="btn ghost" data-action="close-modal">Vazgeç</button><button class="btn danger" data-confirm-revoke="${k.id}">Demo anahtarı iptal et</button></div>`);return;}
+    if(d.confirmRevoke){state.keys.find(k=>k.id===d.confirmRevoke).active=false;closeModal();render();toast('Demo anahtar iptal edildi.');return;}
+    if(d.account){state.account=d.account;state.project=state.account==='individual'?'personal':'inference';state.currentSession=null;state.filters.logProject='all';closeModal();navigate('playground');return;}
+    if(d.plan){state.plan=d.plan;closeModal();render();toast(`${d.plan} demo planı seçildi. Ödeme yapılmadı.`);return;}
+    if(d.invoice){const i=state.invoices.find(i=>i.id===d.invoice);openModal('Demo fatura detayı',`<p class="mono">${i.id}</p><dl class="detail-list">${[['Dönem',i.period],['Hesap',state.account==='organization'?'UKUŞ Workspace':'Kişisel hesap'],['Durum',i.status],['Toplam',money(i.amount)]].map(([l,v])=>`<div class="detail-row"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>${notice('Bu bir örnek faturadır; mali belge değildir.')}<div class="modal-actions"><button class="btn" data-action="close-modal">Kapat</button>${i.status==='Bekliyor'?'<button class="btn primary" data-action="preview-payment">Ödeme akışını ön izle</button>':''}</div>`);return;}
+
+    if(d.editCapacity){
+      const p=getProvider(d.editCapacity), active=activeInstances(p.id);
+      openModal('Eşzamanlı instance kapasitesi',`<p>${escape(p.name)} için tüm modellerin paylaşacağı üst sınır. Şu anda ${active} instance kullanımda.</p><form data-form="capacity" data-provider-id="${p.id}">${field('Maksimum eşzamanlı instance','maxInstances','','number',`min="1" step="1" max="${Number.MAX_SAFE_INTEGER}" value="${p.maxInstances}"`)}<p class="muted small">Pozitif bir tam sayı gir. Limit, aktif instance sayısının altına indirilemez.</p>${actions('Kapasiteyi kaydet')}</form>`);
+      return;
+    }
+    if(d.editPrice){const m=model(d.editPrice);openModal('Örnek fiyatlandırmayı düzenle',`<p>${escape(m.name)} · USD / 1M token</p><form data-form="price" data-model="${m.id}">${field('Giriş token fiyatı','input','','number',`min="0" step="0.001" value="${m.input}"`)}${field('Çıkış token fiyatı','output','','number',`min="0" step="0.001" value="${m.output}"`)}${field('Cache hit fiyatı','cache','','number',`min="0" step="0.001" value="${m.cache}"`)}${actions('Demo fiyatları kaydet')}</form>`);return;}
+  });
+  document.addEventListener('submit',e=>{
+    if(e.target.id==='chat-form'){e.preventDefault();sendMessage($('#prompt').value);return;}
+    const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(f));for(const key in v)v[key]=v[key].trim();
+    if(['project','key','mcp','member','provider-model'].includes(f.dataset.form)&&!v.name){f.elements.name.setCustomValidity('Lütfen bir ad gir.');f.elements.name.reportValidity();f.elements.name.addEventListener('input',()=>f.elements.name.setCustomValidity(''),{once:true});return;}
+    switch(f.dataset.form){
+      case 'capacity': {
+        const p=getProvider(f.dataset.providerId), limit=Number(v.maxInstances);
+        if(!p || !Number.isSafeInteger(limit) || limit<1){toast('Instance limiti pozitif bir tam sayı olmalı.');return;}
+        if(limit<activeInstances(p.id)){toast('Limit aktif instance sayısının altına indirilemez. Önce isteklerin bitmesini bekle veya durdur.');return;}
+        p.maxInstances=limit;
+        closeModal();render();toast(`${p.name} kapasitesi ${limit} instance olarak güncellendi.`);return;
+      }
+      case 'provider-model': {
+        const p=getProvider(f.dataset.providerId), contextTokens=Number(v.context);
+        const prices=['input','output','cache'].map(key=>Number(v[key]));
+        if(!p || !Number.isSafeInteger(contextTokens) || contextTokens<1 || prices.some(n=>!Number.isFinite(n)||n<0)){toast('Geçerli bağlam uzunluğu ve sıfır veya pozitif fiyatlar gir.');return;}
+        if(prices[2]>prices[0]){toast('Cache hit fiyatı giriş fiyatından yüksek olamaz.');return;}
+        if(D.models.some(m=>m.providerId===p.id&&m.name.toLocaleLowerCase('tr')===v.name.toLocaleLowerCase('tr'))){toast('Bu sağlayıcıda aynı isimde bir model zaten var.');return;}
+        const id='custom_'+uid().replaceAll('-',''), exemplar=D.models.find(m=>m.providerId===p.id);
+        D.models.push({id,name:v.name,version:id+'-demo',providerId:p.id,letter:exemplar?.letter||p.name[0],color:exemplar?.color||'violet',desc:'Sağlayıcıya eklenen özel demo model.',input:prices[0],output:prices[1],cache:prices[2],context:contextTokens%1000000===0?(contextTokens/1000000)+'M':contextTokens%1000===0?(contextTokens/1000)+'K':String(contextTokens),latency:'Demo',tags:['Özel model']});
+        state.managedProvider=p.id;closeModal();render();toast(`${p.name} sağlayıcısına model eklendi; ortak kapasiteye bağlandı.`);return;
+      }
+      case 'project':if(state.projects.some(p=>p.name.toLowerCase()===v.name.toLowerCase())){toast('Bu isimde bir proje zaten var.');return;}state.projects.push({id:uid(),name:v.name,desc:v.desc||'Yeni çalışma alanı',color:'green',team:state.account==='individual'?'Kişisel':v.team,requests:'0',cost:0});closeModal();navigate('projects');toast('Proje oluşturuldu.');return;
+      case 'key':{const raw='uk_demo_'+uid().replaceAll('-','');state.keys.unshift({id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••••••'+raw.slice(-4),date:'25 Eki 2026',active:true});render();openModal('Demo anahtarın hazır',`<p>Bu kimlik gerçek erişim sağlamaz. Yalnızca bu pencerede tam olarak gösterilir.</p><pre class="code-block">${raw}</pre><div class="modal-actions"><button class="btn primary" id="copy-new-key">${icon('copy')} Demo anahtarı kopyala</button><button class="btn" data-action="close-modal">Tamam</button></div>`);$('#copy-new-key').addEventListener('click',()=>copy(raw));return;}
+      case 'mcp':{const url=new URL(v.url);if(!['https:','http:'].includes(url.protocol)){toast('HTTP veya HTTPS URL kullan.');return;}state.connections.push({id:uid(),name:v.name,desc:'Özel MCP bağlantısı · Yerel demo',url:v.url,project:v.project,icon:'plug',enabled:true,tools:0});state.project=v.project;closeModal();navigate('mcp');toast('Demo bağlantı eklendi. Uzak sunucuya bağlanılmadı.');return;}
+      case 'member':state.members.push({...v,initials:v.name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toLocaleUpperCase('tr')});closeModal();navigate('organization');toast('Demo üye eklendi. Davet gönderilmedi.');return;
+      case 'price':{const m=model(f.dataset.model),values=['input','output','cache'].map(k=>Number(v[k]));if(values.some(n=>!Number.isFinite(n)||n<0)){toast('Geçerli, sıfır veya pozitif fiyatlar gir.');return;}if(values[2]>values[0]){toast('Cache hit fiyatı giriş fiyatından yüksek olamaz.');return;}for(const l of state.logs.filter(l=>l.model===m.id&&!l.pricing))l.pricing={input:m.input,output:m.output,cache:m.cache};['input','output','cache'].forEach((k,i)=>m[k]=values[i]);closeModal();render();toast('Örnek fiyatlar güncellendi. Geçmiş kayıtlar korundu.');return;}
+    }
+  });
+  document.addEventListener('input',e=>{
+    const el=e.target;
+    if(el.id==='prompt')state.draft=el.value;
+    if(el.id==='model-search'){state.filters.modelSearch=el.value;$('#model-results').innerHTML=modelCards();updateModelCount();}
+    if(el.id==='log-search'){state.filters.logSearch=el.value;$('#log-results').innerHTML=logsResult();}
+    if(el.id==='command-search')$('#command-results').innerHTML=commandResults(el.value);
+    if(el.id==='temperature'){state.temperature=Number(el.value);el.nextElementSibling.value=el.value;}
+  });
+  document.addEventListener('change',e=>{
+    const el=e.target;
+    if(el.id==='managed-provider'){state.managedProvider=el.value;render();}
+    if(el.id==='provider-filter'){state.filters.provider=el.value;$('#model-results').innerHTML=modelCards();updateModelCount();}
+    if(el.id==='log-project'||el.id==='log-status'){state.filters[el.id==='log-project'?'logProject':'logStatus']=el.value;$('#log-results').innerHTML=logsResult();}
+    if(el.id==='mcp-project'){state.project=el.value;state.currentSession=null;render();}
+    if(el.id==='max-tokens')state.maxTokens=Number(el.value);
+    if(el.dataset.compare){if(el.checked&&state.compare.size===3){el.checked=false;toast('En fazla 3 model karşılaştırabilirsin.');return;}if(el.checked)state.compare.add(el.dataset.compare);else state.compare.delete(el.dataset.compare);$('#compare-tray').innerHTML=compareTray();}
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.target instanceof Element&&e.target.matches('[role="tab"]')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const tabs=['chat','code','trace'];let index=tabs.indexOf(state.tab);index=e.key==='Home'?0:e.key==='End'?2:(index+(e.key==='ArrowRight'?1:2))%3;state.tab=tabs[index];render();$(`[data-tab="${state.tab}"]`).focus();return;}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();commands();}
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();closeModal();newChat();}
+    if(e.target.id==='prompt'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendMessage(e.target.value);}
+  });
+  $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
+  window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'playground'));
+  // Freeze the illustrative price applied to each historical request.
+  function updateModelCount(){const el=$('#model-count');if(el)el.textContent=`${filteredModels().length} model`;}
+  for(const l of state.logs){const m=model(l.model);l.pricing={input:m.input,output:m.output,cache:m.cache};}
+  setTheme(readTheme(), false);
+  navigate(location.hash.slice(1)||'playground');
+})();

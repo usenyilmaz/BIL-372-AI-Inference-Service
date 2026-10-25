@@ -1,0 +1,88 @@
+# Node.js bağımlılıkları ve paket yöneticisi önbellekleri
+node_modules/
+.npm/
+.pnpm-store/
+.node_repl_history
+
+# Çalışma zamanı ve paket yöneticisi günlükleri
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+*.pid
+*.pid.lock
+
+# JavaScript test ve coverage çıktıları
+coverage/
+.nyc_output/
+
+# Playwright ile yerel tarayıcı kontrollerinden üretilen dosyalar
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Python bytecode ve sanal ortamlar
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# Python test ve geliştirme aracı önbellekleri
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Yerel ortam değişkenleri; örnek şablonlar paylaşılabilir
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+
+# Geçici ön izlemeler, ekran görüntüleri ve prototip çıktıları
+/tmp/
+/temp/
+/output/
+/dist/
+/build/
+.cache/
+*.tmp
+*.temp
+
+# Editöre özgü yerel durum
+.idea/
+.history/
+*.code-workspace
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/*.code-snippets
+
+# Windows / macOS sistem dosyaları
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# package.json, pnpm-lock.yaml, kaynak kodları, testler ve assets/ takip edilir.
