@@ -2,8 +2,8 @@
 window.UKUS_DEMO = {
   // Customer is either an organization or an individual, never both (complete, disjoint subtypes).
   customers: [
-    { id: 'org-ukus', type: 'organization', name: 'UKUŞ Workspace', email: 'billing@example.com', plan: 'Team' },
-    { id: 'ind-demo', type: 'individual', name: 'Demo Kullanıcı', email: 'user@example.com', plan: 'Developer' }
+    { id: 'org-ukus', type: 'organization', name: 'UKUŞ Workspace', email: 'billing@example.com', plan: 'Team', budget: 100 },
+    { id: 'ind-demo', type: 'individual', name: 'Demo Kullanıcı', email: 'user@example.com', plan: 'Developer', budget: 20 }
   ],
   // One active inference request occupies one instance in its provider's pool.
   // These are service demo capacities, not real vendor limits.
@@ -38,9 +38,9 @@ window.UKUS_DEMO = {
   ],
   // Every project belongs to exactly one customer. Individual projects have no team.
   projects: [
-    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', customer: 'org-ukus', team: 'Platform', requests: '12.840', cost: 24.68 },
-    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', team: 'Araştırma', requests: '4.216', cost: 12.4 },
-    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', team: null, requests: '1.204', cost: 3.12 }
+    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', customer: 'org-ukus', team: 'Platform' },
+    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', team: 'Araştırma' },
+    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', team: null }
   ],
   // Each key belongs to one project. Only the masked form is kept; a revoked key cannot start new requests.
   keys: [

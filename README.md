@@ -42,7 +42,7 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | Ekran | Denenebilen işlemler |
 | --- | --- |
 | Çalışma alanı | Model seçimi, hazır istemler, akış halinde demo yanıt, durdurma, oturum geçmişi, model parametreleri, API kod örneği |
-| Genel bakış | Örnek token, istek, maliyet, cache hit göstergeleri ve kullanım grafiği |
+| Genel bakış | İstek kayıtlarından hesaplanan istek, token, maliyet ve cache hit göstergeleri; dönem (ay) ve proje filtresi, önceki dönemle karşılaştırma, günlük/aylık aktivite grafiği, model dağılımı, proje bazında kullanım tablosu |
 | Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, güncel fiyat dönemi ve fiyat geçmişi, Playground’da deneme |
 | İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi durumları, arama, proje/model/dönem/durum filtreleri, 20'şerli sayfalama, maliyet dökümü, filtrelenmiş CSV indirme |
 | API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme; oluşturulma/iptal tarihi, son kullanım, anahtar başına istek ve maliyet. Çalışma alanındaki istekler seçili anahtarla kaydedilir; iptal edilmiş anahtarla yeni istek başlatılamaz |
