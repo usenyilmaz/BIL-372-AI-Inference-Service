@@ -1,5 +1,10 @@
 /* All prices, statistics, people and responses are illustrative demo data. */
 window.UKUS_DEMO = {
+  // Customer is either an organization or an individual, never both (complete, disjoint subtypes).
+  customers: [
+    { id: 'org-ukus', type: 'organization', name: 'UKUŞ Workspace', email: 'billing@example.com', plan: 'Team' },
+    { id: 'ind-demo', type: 'individual', name: 'Demo Kullanıcı', email: 'user@example.com', plan: 'Developer' }
+  ],
   // One active inference request occupies one instance in its provider's pool.
   // These are service demo capacities, not real vendor limits.
   providers: [
@@ -18,10 +23,11 @@ window.UKUS_DEMO = {
     { id: 'llama', name: 'Llama 3.3', version: 'llama-3.3-demo', providerId: 'meta', letter: '∞', color: 'violet', desc: 'Esnek geliştirme için açık ağırlıklı bir model.', input: 0.59, output: 0.79, cache: 0.15, context: '128K', latency: '0.58 s', tags: ['Açık ağırlık', 'Metin'] },
     { id: 'mistral', name: 'Mistral Large', version: 'mistral-large-demo', providerId: 'mistral', letter: 'M', color: 'orange', desc: 'Çok dilli uygulamalar ve yapılandırılmış çıktılar.', input: 2, output: 6, cache: 0.5, context: '128K', latency: '0.76 s', tags: ['Çok dilli', 'JSON', 'Araç kullanımı'] }
   ],
+  // Every project belongs to exactly one customer. Individual projects have no team.
   projects: [
-    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', team: 'Platform', requests: '12.840', cost: 24.68 },
-    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', team: 'Araştırma', requests: '4.216', cost: 12.4 },
-    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', team: 'Kişisel', requests: '1.204', cost: 3.12 }
+    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', customer: 'org-ukus', team: 'Platform', requests: '12.840', cost: 24.68 },
+    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', team: 'Araştırma', requests: '4.216', cost: 12.4 },
+    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', team: null, requests: '1.204', cost: 3.12 }
   ],
   logs: [
     { id: 'req_8f2a91', project: 'inference', model: 'claude-sonnet', time: '14:32:08', input: 1248, output: 486, cache: 768, duration: 820, status: 'success' },

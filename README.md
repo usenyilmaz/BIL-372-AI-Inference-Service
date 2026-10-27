@@ -52,7 +52,7 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | Faturalandırma | Demo plan seçimi, öğrenci indirimi, örnek faturalar, ödeme akışı ön izlemesi |
 | Sağlayıcı paneli | Sağlayıcı seçimi, sağlayıcıya bağlı model ekleme, ortak instance kapasitesi ve fiyatları düzenleme |
 
-Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal görünümler arasında geçiş yapılabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır, kurumsal projeler bir takıma atanır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
 
 ## Sağlayıcı ve instance kapasitesi
 

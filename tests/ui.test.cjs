@@ -147,7 +147,7 @@ test('cancelled responses do not create completed or billed requests', t => {
   click('[data-tab="trace"]');
   assert.equal(w.document.querySelectorAll('[data-log]').length, 0);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length, 7);
+  assert.equal(w.document.querySelectorAll('[data-log]').length, 6, 'Organization sees only its own projects');
 });
 
 test('price changes preserve historical request costs and apply to new requests', t => {
@@ -302,7 +302,7 @@ test('parallel sessions share provider capacity across projects while other prov
   fill('#managed-provider','anthropic','change');click('[data-edit-capacity="anthropic"]');
   fill('[name="maxInstances"]','3');submit('[data-form="capacity"]');
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,9,'Only two completed requests are added; rejection and cancellation are not billed');
+  assert.equal(w.document.querySelectorAll('[data-log]').length,8,'Only two completed requests are added; rejection and cancellation are not billed');
   click('[data-log]');
   assert.match(q('#modal').textContent,/Anthropic/);
   assert.match(q('#modal').textContent,/İstekte eşzamanlı limit/);
@@ -343,11 +343,34 @@ test('an interrupted demo failure releases the provider instance without a charg
   assert.match(q('.conversation').textContent,/Instance serbest bırakıldı/);
   assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,7);
+  assert.equal(w.document.querySelectorAll('[data-log]').length,6);
   w.Date.prototype.toLocaleTimeString=formatTime;
   click('[data-page="playground"]');
   fill('#prompt','Yeni istek');submit('#chat-form');finishStream();
   assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,8);
+  assert.equal(w.document.querySelectorAll('[data-log]').length,7);
+});
+
+test('projects, plan and invoices belong to exactly one customer type', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  assert.deepEqual([...w.document.querySelectorAll('.project-item')].map(el=>el.textContent.trim()),['inference-service','research-lab'],'Organization does not list individual projects');
+  click('[data-page="billing"]');
+  assert.match(q('.billing-plan').textContent,/Team/);
+  assert.doesNotMatch(q('tbody').textContent,/INV-P-/);
+  click('[data-action="new-project"]');
+  assert.deepEqual([...q('#field-team').options].map(o=>o.textContent),['Platform','Araştırma']);
+  click('[data-action="close-modal"]');
+  click('[data-action="account"]');click('[data-account="individual"]');
+  click('[data-page="projects"]');click('[data-action="new-project"]');
+  assert.equal(w.document.querySelector('#field-team'),null,'Individual projects have no team');
+  fill('[name="name"]','solo-app');submit('[data-form="project"]');
+  assert.match(q('.project-grid').textContent,/solo-app/);
+  assert.match(q('.project-grid').textContent,/Bireysel/);
+  click('[data-page="billing"]');
+  assert.match(q('.billing-plan').textContent,/Developer/);
+  assert.match(q('tbody').textContent,/INV-P-2026-10/);
+  assert.doesNotMatch(q('tbody').textContent,/INV-2026-08/);
+  click('[data-action="account"]');click('[data-account="organization"]');
+  assert.doesNotMatch(q('.sidebar').textContent,/solo-app/);
 });
