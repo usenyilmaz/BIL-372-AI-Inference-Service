@@ -139,15 +139,43 @@ test('streaming adds a request with cost and exports filtered logs', t => {
   assert.match(q('#log-results').textContent, /Sonuç bulunamadı/);
 });
 
-test('cancelled responses do not create completed or billed requests', t => {
-  const { q, click, fill, submit, w } = fixture(t);
+test('cancelled responses are logged as cancelled and never billed', t => {
+  const { q, click, fill, submit } = fixture(t);
+  click('[data-page="logs"]');
+  const before = Number(q('[data-log-total]').dataset.logTotal);
+  click('[data-page="playground"]');
   fill('#prompt', 'Merhaba'); submit('#chat-form');
-  click('[data-action="stop"]');
+  click('[data-tab="trace"]');
+  assert.match(q('tbody').textContent, /Çalışıyor/, 'A started request is visible as running');
+  click('[data-tab="chat"]'); click('[data-action="stop"]');
   assert.match(q('.conversation').textContent, /Demo yanıt durduruldu/);
   click('[data-tab="trace"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length, 0);
+  assert.match(q('tbody tr').textContent, /İptal edildi/);
+  assert.match(q('tbody tr').textContent, /\$0\.00000/);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length, 6, 'Organization sees only its own projects');
+  assert.equal(Number(q('[data-log-total]').dataset.logTotal), before + 1);
+  click('[data-log]');
+  assert.match(q('#modal').textContent, /ücretlendirilmez/);
+});
+
+test('log screen shows dates, filters by model, period and status, and paginates', t => {
+  const { q, click, fill, w } = fixture(t);
+  click('[data-page="logs"]');
+  const total = Number(q('[data-log-total]').dataset.logTotal);
+  assert.ok(total > 20, 'Seed history spans several periods');
+  assert.equal(w.document.querySelectorAll('[data-log]').length, 20, 'First page holds 20 records');
+  assert.match(q('tbody tr').textContent, /25\.10\.2026 14:32:08/, 'UTC is shown in Istanbul time');
+  click('[data-log-page="next"]');
+  assert.match(q('.table-footer').textContent, /21–40/);
+  fill('#log-month', '2026-08', 'change');
+  assert.match(q('.table-footer').textContent, /^1–/, 'Changing a filter returns to the first page');
+  for (const row of w.document.querySelectorAll('tbody tr')) assert.match(row.textContent, /\.08\.2026/);
+  fill('#log-model', 'llama', 'change');
+  for (const row of w.document.querySelectorAll('tbody tr')) assert.match(row.textContent, /Llama 3\.3/);
+  fill('#log-model', 'all', 'change'); fill('#log-status', 'cancelled', 'change');
+  assert.ok(w.document.querySelectorAll('tbody tr [data-log]').length > 0);
+  for (const row of w.document.querySelectorAll('tbody tr')) { assert.match(row.textContent, /İptal edildi/); assert.match(row.textContent, /\$0\.00000/); }
+  assert.ok([...q('#log-status').options].some(o => o.textContent === 'Çalışıyor'));
 });
 
 test('price changes preserve historical request costs and apply to new requests', t => {
@@ -185,8 +213,7 @@ test('account and billing demo actions never claim actual payment or invitation'
   click('[data-page="keys"]');
   assert.equal(w.document.querySelectorAll('[data-revoke]').length, 0);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length, 1);
-  assert.match(q('tbody').textContent, /personal-sandbox/);
+  for (const row of w.document.querySelectorAll('tbody tr')) assert.match(row.textContent, /personal-sandbox/);
 });
 
 test('command menu, keyboard controls, no-result state and API sample work', t => {
@@ -267,6 +294,8 @@ test('provider capacity and model ownership stay linked across the panel and cat
 
 test('parallel sessions share provider capacity across projects while other providers remain independent', t => {
   const {w,q,click,fill,submit,finishStream}=fixture(t);
+  click('[data-page="logs"]');
+  const before=Number(q('[data-log-total]').dataset.logTotal);
   click('[data-page="provider"]');click('[data-edit-capacity="anthropic"]');
   fill('[name="maxInstances"]','1');submit('[data-form="capacity"]');
   click('[data-action="provider-add"]');fill('[name="name"]','Claude Mini');submit('[data-form="provider-model"]');
@@ -302,7 +331,8 @@ test('parallel sessions share provider capacity across projects while other prov
   fill('#managed-provider','anthropic','change');click('[data-edit-capacity="anthropic"]');
   fill('[name="maxInstances"]','3');submit('[data-form="capacity"]');
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,8,'Only two completed requests are added; rejection and cancellation are not billed');
+  assert.equal(Number(q('[data-log-total]').dataset.logTotal),before+3,'Two completed and one cancelled request are logged; the rejected one is not');
+  assert.deepEqual([...w.document.querySelectorAll('tbody tr')].slice(0,3).map(r=>r.querySelector('.status').textContent),['Başarılı','Başarılı','İptal edildi']);
   click('[data-log]');
   assert.match(q('#modal').textContent,/Anthropic/);
   assert.match(q('#modal').textContent,/İstekte eşzamanlı limit/);
@@ -337,19 +367,26 @@ test('capacity cannot be fractional, zero or lower than active instances', t => 
 
 test('an interrupted demo failure releases the provider instance without a charge', t => {
   const {w,q,click,fill,submit,finishStream}=fixture(t);
-  const formatTime=w.Date.prototype.toLocaleTimeString;
-  w.Date.prototype.toLocaleTimeString=()=>{throw new Error('Simulated request failure');};
-  fill('#prompt','Hata senaryosu');submit('#chat-form');finishStream();
+  click('[data-page="logs"]');
+  const before=Number(q('[data-log-total]').dataset.logTotal);
+  click('[data-page="playground"]');
+  fill('#prompt','Hata senaryosu');submit('#chat-form');
+  const toISOString=w.Date.prototype.toISOString;
+  w.Date.prototype.toISOString=()=>{throw new Error('Simulated request failure');};
+  finishStream();
+  w.Date.prototype.toISOString=toISOString;
   assert.match(q('.conversation').textContent,/Instance serbest bırakıldı/);
   assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,6);
-  w.Date.prototype.toLocaleTimeString=formatTime;
+  assert.equal(Number(q('[data-log-total]').dataset.logTotal),before+1);
+  assert.match(q('tbody tr').textContent,/Hata/);
+  assert.match(q('tbody tr').textContent,/\$0\.00000/);
   click('[data-page="playground"]');
   fill('#prompt','Yeni istek');submit('#chat-form');finishStream();
   assert.match(q('.composer .capacity-chip').textContent,/0 \/ 4/);
   click('[data-page="logs"]');
-  assert.equal(w.document.querySelectorAll('[data-log]').length,7);
+  assert.equal(Number(q('[data-log-total]').dataset.logTotal),before+2);
+  assert.match(q('tbody tr').textContent,/Başarılı/);
 });
 
 test('projects, plan and invoices belong to exactly one customer type', t => {

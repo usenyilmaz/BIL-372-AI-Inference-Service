@@ -557,3 +557,8 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 .provider-capacity [data-provider-usage]{white-space:nowrap;font-size:15px;font-weight:500}
 @media(max-width:760px){.composer-toolbar .tag.mono{display:none}.capacity-chip{font-size:8px;padding:4px}.composer-toolbar .composer-model{font-size:9px;gap:5px}.provider-controls{width:100%}.provider-controls select{flex:1;min-width:110px}.provider-capacity .panel-head{padding:15px;gap:9px;flex-wrap:wrap}.provider-capacity .panel-body{padding:15px}.provider-capacity .panel-body .row{align-items:flex-start;flex-wrap:wrap;gap:12px}}
 @media(max-width:760px){.top-actions .demo-indicator{display:none}.theme-toggle{height:30px;width:30px;padding:0;justify-content:center}.theme-toggle span{display:none}}
+/* Request status variants: running (warn) and cancelled (muted). */
+.status.warn{color:#e3b075}
+.status.warn .dot{background:#e3b075}
+.status.muted{color:var(--muted)}
+.status.muted .dot{background:var(--dim)}
