@@ -29,6 +29,13 @@ window.UKUS_DEMO = {
     { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', team: 'Araştırma', requests: '4.216', cost: 12.4 },
     { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', team: null, requests: '1.204', cost: 3.12 }
   ],
+  // Each key belongs to one project. Only the masked form is kept; a revoked key cannot start new requests.
+  keys: [
+    { id: 'key_demo_1', name: 'development-key', project: 'inference', masked: 'uk_demo_••••••••a9f2', createdAt: '2026-07-28T09:12:00.000Z', revokedAt: null },
+    { id: 'key_demo_2', name: 'research-key', project: 'research', masked: 'uk_demo_••••••••b4c8', createdAt: '2026-07-30T13:40:00.000Z', revokedAt: null },
+    { id: 'key_demo_3', name: 'sandbox-key', project: 'personal', masked: 'uk_demo_••••••••c71d', createdAt: '2026-07-31T18:05:00.000Z', revokedAt: null },
+    { id: 'key_demo_4', name: 'old-ci-key', project: 'inference', masked: 'uk_demo_••••••••0e5b', createdAt: '2026-07-25T08:00:00.000Z', revokedAt: '2026-09-15T07:30:00.000Z' }
+  ],
   // Times are stored in UTC (ISO 8601); the interface shows them in Europe/Istanbul time.
   // Status is one of running, success, error or cancelled. Only successful requests are charged.
   logs: [
@@ -70,4 +77,7 @@ window.UKUS_DEMO = {
     }
   }
   D.logs = [...D.logs, ...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Each request is made with one of its project's keys; the CI key was used until it was revoked.
+  const keyFor = { inference: 'key_demo_1', research: 'key_demo_2', personal: 'key_demo_3' };
+  for (const log of D.logs) log.key = log.project === 'inference' && log.createdAt < '2026-09-15' && rand() < 0.35 ? 'key_demo_4' : keyFor[log.project];
 })(window.UKUS_DEMO);

@@ -562,3 +562,7 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 .status.warn .dot{background:#e3b075}
 .status.muted{color:var(--muted)}
 .status.muted .dot{background:var(--dim)}
+/* API key picker in the composer. */
+.composer-key{font-size:10px;padding:4px 6px;max-width:150px;height:auto}
+.composer-toolbar .composer-model{white-space:nowrap}
+.composer-key-missing{color:#e3b075;cursor:pointer}

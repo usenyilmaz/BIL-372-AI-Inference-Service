@@ -211,7 +211,7 @@ test('account and billing demo actions never claim actual payment or invitation'
   assert.match(q('.breadcrumbs').textContent, /personal-sandbox/);
   assert.equal(w.document.querySelectorAll('.project-item').length, 1);
   click('[data-page="keys"]');
-  assert.equal(w.document.querySelectorAll('[data-revoke]').length, 0);
+  assert.deepEqual([...w.document.querySelectorAll('[data-key-row]')].map(r=>r.dataset.keyRow), ['key_demo_3'], 'Only the individual customer\'s key is listed');
   click('[data-page="logs"]');
   for (const row of w.document.querySelectorAll('tbody tr')) assert.match(row.textContent, /personal-sandbox/);
 });
@@ -410,4 +410,32 @@ test('projects, plan and invoices belong to exactly one customer type', t => {
   assert.doesNotMatch(q('tbody').textContent,/INV-2026-08/);
   click('[data-action="account"]');click('[data-account="organization"]');
   assert.doesNotMatch(q('.sidebar').textContent,/solo-app/);
+});
+
+test('requests are sent with a project API key and revoked keys cannot start new requests', t => {
+  const {w,q,click,fill,submit,finishStream}=fixture(t);
+  click('[data-page="keys"]');
+  assert.match(q('[data-key-row="key_demo_4"]').textContent,/İptal edildi · 15\.09\.2026/);
+  assert.ok(Number(q('[data-key-row="key_demo_4"] [data-key-requests]').textContent)>0,'Revoked key keeps its usage history');
+  const before=Number(q('[data-key-row="key_demo_1"] [data-key-requests]').textContent.replace(/\./g,''));
+  click('[data-page="playground"]');
+  assert.equal(q('#composer-key').value,'key_demo_1');
+  assert.deepEqual([...q('#composer-key').options].map(o=>o.value),['key_demo_1'],'Revoked keys are not offered');
+  fill('#prompt','Anahtarlı istek');submit('#chat-form');finishStream();
+  click('[data-tab="trace"]');
+  assert.match(q('tbody tr').textContent,/development-key/);
+  click('[data-page="keys"]');
+  assert.equal(Number(q('[data-key-row="key_demo_1"] [data-key-requests]').textContent.replace(/\./g,'')),before+1);
+  click('[data-revoke="key_demo_1"]');click('[data-confirm-revoke]');
+  click('[data-page="playground"]');
+  assert.equal(w.document.querySelector('#composer-key'),null);
+  click('[data-action="new-chat"]');fill('#prompt','İptal anahtarla istek');submit('#chat-form');
+  assert.match(q('#toast').textContent,/etkin API anahtarı yok/);
+  assert.equal(w.document.querySelectorAll('.message').length,0);
+  click('[data-page="keys"]');click('[data-action="new-key"]');
+  fill('[name="name"]','new-key');submit('[data-form="key"]');click('[data-action="close-modal"]');
+  click('[data-page="playground"]');
+  assert.equal(q('#composer-key').selectedOptions[0].textContent,'new-key');
+  submit('#chat-form');finishStream();
+  assert.equal(w.document.querySelectorAll('.message').length,2);
 });
