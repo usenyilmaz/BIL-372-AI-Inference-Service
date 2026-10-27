@@ -43,7 +43,7 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | --- | --- |
 | Çalışma alanı | Model seçimi, hazır istemler, akış halinde demo yanıt, durdurma, oturum geçmişi, model parametreleri, API kod örneği |
 | Genel bakış | Örnek token, istek, maliyet, cache hit göstergeleri ve kullanım grafiği |
-| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, Playground’da deneme |
+| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, güncel fiyat dönemi ve fiyat geçmişi, Playground’da deneme |
 | İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi durumları, arama, proje/model/dönem/durum filtreleri, 20'şerli sayfalama, maliyet dökümü, filtrelenmiş CSV indirme |
 | API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme; oluşturulma/iptal tarihi, son kullanım, anahtar başına istek ve maliyet. Çalışma alanındaki istekler seçili anahtarla kaydedilir; iptal edilmiş anahtarla yeni istek başlatılamaz |
 | MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, açma/kapatma |
@@ -72,7 +72,7 @@ Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasın
 - Demo istekler başladığı anda "Çalışıyor" durumuyla oturum kayıtlarına ve genel istek listesine eklenir; tamamlanınca "Başarılı", durdurulunca "İptal edildi", hata alınca "Hata" olur. Yalnızca başarılı istekler ücretlendirilir.
 - `data.js`, 1 Ağustos – 24 Ekim 2026 arası için deterministik örnek geçmiş üretir; böylece kayıtlar, kullanım ve faturalar birden fazla dönem içerir.
 - Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`.
-- Sağlayıcı fiyatı değiştiğinde önceki kayıtların fiyat anlık görüntüsü korunur; yeni istekler yeni fiyatla hesaplanır.
+- Fiyatlar `data.js` içindeki `prices` dönemlerinde (`validFrom`) tutulur. Fiyat değişikliği eski kaydı düzenlemez, yeni bir dönem açar; geçmişe tarihli dönem açılamaz, ileri tarihli dönem "Planlandı" olarak görünür. Her istek başladığı anda geçerli dönemin `priceId` değerini saklar, bu yüzden eski isteklerin maliyeti değişmez.
 - API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ön izlemesi para tahsil etmez veya faturayı ödenmiş işaretlemez.
 - API örneğindeki `api.example.com` gerçek bir servis değildir.
 

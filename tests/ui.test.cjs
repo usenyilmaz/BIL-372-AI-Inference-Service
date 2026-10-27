@@ -439,3 +439,30 @@ test('requests are sent with a project API key and revoked keys cannot start new
   submit('#chat-form');finishStream();
   assert.equal(w.document.querySelectorAll('.message').length,2);
 });
+
+test('price changes open dated price periods; old requests keep the period they were charged with', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="models"]');click('[data-price-history="claude-sonnet"]');
+  const rows=[...q('#modal').querySelectorAll('[data-price-period]')];
+  assert.deepEqual(rows.map(r=>r.querySelector('.status').textContent),['Güncel','Geçmiş']);
+  assert.match(rows[1].textContent,/01\.07\.2026 – 01\.10\.2026/);
+  assert.ok(Number(rows[1].children[4].textContent.replace(/\./g,''))>0,'Summer requests were charged with the old period');
+  click('[data-action="close-modal"]');
+  click('[data-page="logs"]');fill('#log-month','2026-08','change');fill('#log-model','claude-sonnet','change');fill('#log-status','success','change');
+  click('[data-log]');
+  assert.match(q('#modal pre').textContent,/× 3\.6 /,'August request uses the July–September price');
+  assert.match(q('#modal').textContent,/01\.07\.2026’den itibaren/);
+  click('[data-action="close-modal"]');
+  click('[data-page="provider"]');click('[data-edit-price="claude-sonnet"]');
+  fill('[name="validFrom"]','2020-01-01T00:00');
+  q('[data-form="price"]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  assert.match(q('#toast').textContent,/geçmişte olamaz/,'Price periods cannot be backdated');
+  fill('[name="input"]','4');fill('[name="validFrom"]','2099-01-01T00:00');submit('[data-form="price"]');
+  assert.match(q('#toast').textContent,/01\.01\.2099/);
+  assert.match(q('tbody').textContent,/Planlandı: 01\.01\.2099/);
+  click('[data-page="models"]');
+  const card=[...w.document.querySelectorAll('.model-card')].find(c=>c.textContent.includes('Claude Sonnet'));
+  assert.match(card.textContent,/\$3\.000/,'A future period does not change the current price');
+  click('[data-price-history="claude-sonnet"]');
+  assert.deepEqual([...q('#modal').querySelectorAll('[data-price-period] .status')].map(s=>s.textContent),['Planlandı','Güncel','Geçmiş']);
+});
