@@ -492,3 +492,26 @@ test('dashboard figures are computed from the customer\'s own inference logs', t
   assert.equal(stat('requests').replace(/\./g,''),String(expected(['personal']).length));
   assert.match(q('[data-sidebar-usage]').textContent,/\/ \$20/);
 });
+
+test('MCP connections can be edited and deleted; URLs with credentials are rejected', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="mcp"]');click('[data-action="new-mcp"]');
+  const tryUrl=url=>{fill('[name="name"]','Gizli araç');fill('[name="url"]',url);q('[data-form="mcp"]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));return q('#toast').textContent;};
+  assert.match(tryUrl('https://user:pass@tools.example.com/mcp'),/kullanıcı adı veya parola/);
+  assert.match(tryUrl('https://tools.example.com/mcp?api_key=abc'),/sorgu parametrelerinde/);
+  assert.match(tryUrl('http://tools.example.com/mcp'),/yalnızca HTTPS/);
+  assert.match(tryUrl('https://docs.example.com/mcp'),/zaten tanımlı/);
+  assert.equal(w.document.querySelectorAll('.connection-card').length,2,'Rejected URLs add nothing');
+  tryUrl('http://localhost:8080/mcp');
+  assert.match(q('#toast').textContent,/Demo bağlantı eklendi/);
+  click('[data-edit-mcp="docs"]');
+  assert.equal(q('[name="url"]').value,'https://docs.example.com/mcp');
+  fill('[name="name"]','Docs v2');fill('[name="url"]','https://docs.example.com/mcp/v2');submit('[data-form="mcp"]');
+  assert.match(q('main').textContent,/Docs v2/);
+  assert.match(q('main').textContent,/mcp\/v2/);
+  click('[data-delete-mcp="files"]');click('[data-confirm-delete-mcp]');
+  assert.doesNotMatch(q('main').textContent,/Filesystem/);
+  click('[data-page="playground"]');
+  assert.doesNotMatch(q('.context').textContent,/Filesystem/);
+  assert.match(q('.context').textContent,/Docs v2/);
+});
