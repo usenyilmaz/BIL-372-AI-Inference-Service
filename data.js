@@ -2,8 +2,27 @@
 window.UKUS_DEMO = {
   // Customer is either an organization or an individual, never both (complete, disjoint subtypes).
   customers: [
-    { id: 'org-ukus', type: 'organization', name: 'UKUŞ Workspace', email: 'billing@example.com', plan: 'Team', budget: 100 },
-    { id: 'ind-demo', type: 'individual', name: 'Demo Kullanıcı', email: 'user@example.com', plan: 'Developer', budget: 20 }
+    { id: 'org-ukus', type: 'organization', name: 'UKUŞ Workspace', email: 'billing@example.com', budget: 100 },
+    { id: 'ind-demo', type: 'individual', name: 'Demo Kullanıcı', email: 'user@example.com', budget: 20 }
+  ],
+  // At most one active subscription (endedAt null) per customer; a plan change ends it and starts a new one.
+  subscriptions: [
+    { id: 'sub_org_1', customer: 'org-ukus', plan: 'Developer', startedAt: '2026-06-30T21:00:00.000Z', endedAt: '2026-08-31T21:00:00.000Z' },
+    { id: 'sub_org_2', customer: 'org-ukus', plan: 'Team', startedAt: '2026-08-31T21:00:00.000Z', endedAt: null },
+    { id: 'sub_ind_1', customer: 'ind-demo', plan: 'Developer', startedAt: '2026-07-31T21:00:00.000Z', endedAt: null }
+  ],
+  // Discount rates are percentages (0–100]; validTo is exclusive and optional.
+  discounts: [
+    { id: 'disc_student', name: 'Öğrenci indirimi', rate: 10, validFrom: '2026-06-30T21:00:00.000Z', validTo: null },
+    { id: 'disc_launch', name: 'Lansman indirimi', rate: 5, validFrom: '2026-06-30T21:00:00.000Z', validTo: '2026-09-30T21:00:00.000Z' },
+    { id: 'disc_academic', name: 'Akademik ortaklık', rate: 15, validFrom: '2026-06-30T21:00:00.000Z', validTo: null },
+    { id: 'disc_volume', name: 'Hacim indirimi', rate: 80, validFrom: '2026-06-30T21:00:00.000Z', validTo: null }
+  ],
+  subscriptionDiscounts: [
+    { subscription: 'sub_org_1', discount: 'disc_launch' },
+    { subscription: 'sub_org_2', discount: 'disc_student' },
+    { subscription: 'sub_org_2', discount: 'disc_launch' },
+    { subscription: 'sub_ind_1', discount: 'disc_student' }
   ],
   // One active inference request occupies one instance in its provider's pool.
   // These are service demo capacities, not real vendor limits.

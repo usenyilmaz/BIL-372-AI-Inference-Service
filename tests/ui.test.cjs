@@ -205,7 +205,7 @@ test('account and billing demo actions never claim actual payment or invitation'
   click('[data-page="billing"]'); click('[data-invoice="INV-2026-10"]');
   click('[data-action="preview-payment"]');
   assert.match(q('#toast').textContent, /Gerçek ödeme yapılmadı/);
-  assert.match(q('tbody tr').textContent, /Bekliyor/);
+  assert.match(q('#invoice-table tbody tr').textContent, /Bekliyor/);
   click('[data-action="account"]'); click('[data-account="individual"]');
   assert.equal(w.document.querySelector('.sidebar [data-page="organization"]'), null);
   assert.match(q('.breadcrumbs').textContent, /personal-sandbox/);
@@ -394,7 +394,7 @@ test('projects, plan and invoices belong to exactly one customer type', t => {
   assert.deepEqual([...w.document.querySelectorAll('.project-item')].map(el=>el.textContent.trim()),['inference-service','research-lab'],'Organization does not list individual projects');
   click('[data-page="billing"]');
   assert.match(q('.billing-plan').textContent,/Team/);
-  assert.doesNotMatch(q('tbody').textContent,/INV-P-/);
+  assert.doesNotMatch(q('#invoice-table tbody').textContent,/INV-P-/);
   click('[data-action="new-project"]');
   assert.deepEqual([...w.document.querySelectorAll('[name="teams"]')].map(o=>o.value),['team_platform','team_research']);
   click('[data-action="close-modal"]');
@@ -406,8 +406,8 @@ test('projects, plan and invoices belong to exactly one customer type', t => {
   assert.match(q('.project-grid').textContent,/Bireysel/);
   click('[data-page="billing"]');
   assert.match(q('.billing-plan').textContent,/Developer/);
-  assert.match(q('tbody').textContent,/INV-P-2026-10/);
-  assert.doesNotMatch(q('tbody').textContent,/INV-2026-08/);
+  assert.match(q('#invoice-table tbody').textContent,/INV-P-2026-10/);
+  assert.doesNotMatch(q('#invoice-table tbody').textContent,/INV-2026-08/);
   click('[data-action="account"]');click('[data-account="organization"]');
   assert.doesNotMatch(q('.sidebar').textContent,/solo-app/);
 });
@@ -551,4 +551,37 @@ test('organization manages teams, many-to-many memberships, team projects and me
   fill('[name="name"]','multi-team');click('[name="teams"][value="team_research"]');submit('[data-form="project"]');
   const card=[...w.document.querySelectorAll('.project-card')].find(c=>c.textContent.includes('multi-team'));
   assert.match(card.querySelector('.tag').textContent,/Platform, Araştırma/);
+});
+
+test('subscription discounts can be attached, defined and removed within the 100% cap; plan changes keep history', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="billing"]');
+  assert.match(q('[data-discount="disc_launch"]').textContent,/Süresi doldu/,'Expired discount stays visible but is not applied');
+  assert.match(q('[data-discount-total]').textContent,/%10$/);
+  assert.match(q('[data-period-estimate]').textContent,/Öğrenci indirimi/);
+  assert.doesNotMatch(q('[data-period-estimate]').textContent,/Lansman/);
+  click('[data-action="attach-discount"]');
+  assert.deepEqual([...q('[name="discount"]').options].map(o=>o.value),['disc_academic','disc_volume'],'Expired and already attached discounts are not offered');
+  fill('[name="discount"]','disc_academic','change');submit('[data-form="attach-discount"]');
+  assert.match(q('[data-discount-total]').textContent,/%25$/);
+  click('[data-action="attach-discount"]');fill('[name="discount"]','disc_volume','change');submit('[data-form="attach-discount"]');
+  assert.match(q('#toast').textContent,/%100’ü geçemez/);
+  click('[data-action="close-modal"]');
+  click('[data-action="new-discount"]');
+  fill('[name="name"]','Ters tarih');fill('[name="rate"]','5');fill('[name="validFrom"]','2026-12-01');fill('[name="validTo"]','2026-11-01');
+  submit('[data-form="discount"]');
+  assert.match(q('#toast').textContent,/başlangıçtan sonra/);
+  fill('[name="name"]','Kış kampanyası');fill('[name="validFrom"]','2099-12-01');fill('[name="validTo"]','');submit('[data-form="discount"]');
+  assert.match(q('#discount-table').textContent,/Kış kampanyası.*Başlamadı/);
+  assert.match(q('[data-discount-total]').textContent,/%25$/,'An upcoming discount is not applied yet');
+  click('[data-detach-discount="disc_academic"]');
+  assert.match(q('[data-discount-total]').textContent,/%10$/);
+  click('[data-action="plans"]');click('[data-plan="Enterprise"]');
+  assert.match(q('.billing-plan').textContent,/Enterprise/);
+  const history=[...q('#subscription-table tbody').querySelectorAll('tr')].map(r=>r.textContent);
+  assert.equal(history.length,3);
+  assert.match(history[0],/Enterprise.*Etkin/);assert.match(history[1],/Team.*Sona erdi/);
+  assert.match(q('#discount-table').textContent,/Öğrenci indirimi/,'Unexpired discounts move to the new subscription');
+  assert.doesNotMatch(q('#discount-table').textContent,/Lansman/,'Expired discounts are not carried over');
+  assert.match(q('.workspace-switch').textContent,/Enterprise/);
 });
