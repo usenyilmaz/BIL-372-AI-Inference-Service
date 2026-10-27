@@ -50,13 +50,13 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | Projeler | Yeni proje oluşturma, bir veya birden fazla takıma atama (bireysel hesapta takımsız), projeye geçiş, kayıtlardan hesaplanan istek/maliyet |
 | Organizasyon | Organizasyon adını düzenleme; takım oluşturma, yeniden adlandırma, silme; takım ↔ üye ve takım ↔ proje çoka-çok ilişkileri; üye ekleme (organizasyonda tekrar eden e-posta engellenir), rol ve takım düzenleme, üyeyi çıkarma (son yönetici korunur). E-posta veya davet gönderilmez |
 | Faturalandırma | Etkin abonelik ve abonelik geçmişi (plan değişince eski abonelik sona erer); abonelik indirimleri: katalogdan atama, yeni indirim tanımlama, kaldırma, geçerlilik tarihleri ve geçerli+başlamamış indirim toplamı için %100 sınırı; kayıtlardan hesaplanan dönem tahmini ve bütçe; kapanan her ay için faturalanmamış başarılı isteklerden üretilen faturalar (ara toplam, kesim anındaki indirim, toplam, ödenen, kalan), fatura detayı (model dökümü, ödemeler), ödeme ekranı (kısmi ödeme, başarısız ödeme simülasyonu, fazla ödeme ve aynı referansla tekrar ödeme reddi), ödeme geçmişi |
-| Sağlayıcı paneli | Sağlayıcı seçimi, sağlayıcıya bağlı model ekleme, ortak instance kapasitesi ve fiyatları düzenleme |
+| Sağlayıcı paneli | Ayrı "Sağlayıcı arayüzü" menüsü; sağlayıcı seçimi, yeni sağlayıcı ekleme, ad/e-posta düzenleme; tüm müşterilerin toplamı olarak (müşteri/proje bilgisi olmadan) dönem bazında model kullanım istatistikleri: istek, başarı oranı, token, cache hit, gelir; model ekleme, yayından kaldırma/yayına alma (kaldırılan model katalogda ve seçimde görünmez, geçmiş korunur), fiyat dönemleri ve ortak instance kapasitesi |
 
 Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır; kurumsal projeler bir veya birden fazla takıma atanabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
 
 ## Sağlayıcı ve instance kapasitesi
 
-- `data.js` içindeki `providers` nesneleri `id`, `name` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
+- `data.js` içindeki `providers` nesneleri `id`, `name`, `email` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
 - Başlangıç demo kapasiteleri: Anthropic 4, OpenAI 6, Google 8, DeepSeek 3, Meta 2 ve Mistral 2. Bunlar bu hizmetin örnek değerleridir; gerçek şirketlerin limitleri değildir.
 - Bir aktif inference isteği bir instance kullanır. Aynı sağlayıcının tüm modelleri, projeleri ve sohbet oturumları tek kapasite havuzunu paylaşır. Farklı sağlayıcıların havuzları bağımsızdır.
 - Sağlayıcı panelinden maksimum kapasite düzenlenir. Pozitif tam sayı gerekir; limit mevcut aktif instance sayısının altına indirilemez. Yeni modeller seçilen sağlayıcıya bağlanır ve aynı limiti kullanır.

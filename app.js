@@ -60,7 +60,7 @@
     keys:D.keys.map(x=>({...x})), selectedKey:{},
     teams:D.teams.map(x=>({...x})), members:D.members.map(x=>({...x,teams:[...x.teams]})),
     managedProvider:'anthropic', invoices:[], payments:[],
-    filters:{overviewMonth:'all',overviewProject:'all',modelSearch:'',provider:'all',logSearch:'',logStatus:'all',logProject:'all',logModel:'all',logMonth:'all',logPage:0}
+    filters:{providerMonth:'all',overviewMonth:'all',overviewProject:'all',modelSearch:'',provider:'all',logSearch:'',logStatus:'all',logProject:'all',logModel:'all',logMonth:'all',logPage:0}
   };
   // The signed-in demo account acts for exactly one customer: an organization or an individual.
   const customer = () => state.customers.find(c=>c.type===state.account);
@@ -103,6 +103,8 @@
   const customerLogs = () => { const allowed=new Set(visibleProjects().map(p=>p.id)); return state.logs.filter(l=>allowed.has(l.project)); };
   const logMonths = () => [...new Set(customerLogs().map(l=>monthKey(l.createdAt)))].sort().reverse();
   const LOG_PAGE_SIZE = 20;
+  // A model taken off sale keeps its provider and history but cannot serve new requests.
+  const isActiveModel = m => m.active!==false;
   // Invoices are issued per customer and closed month; payments settle them.
   const periodStart = key => fromLocalInput(`${key}-01T00:00`);
   const cents = n => Math.round(n*100)/100;
@@ -182,13 +184,14 @@
   const title = () => [...nav,...management].find(n=>n[0]===state.page)?.[2] || 'Çalışma alanı';
   function toast(text) { const el=$('#toast'); el.textContent=text; el.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('show'),3500); }
   function pageHeader(eyebrow, heading, description, action='') { return `<div class="page-header"><div><div class="eyebrow">${eyebrow}</div><h1>${heading}</h1><p>${description}</p></div>${action}</div>`; }
-  function navItems(items) { return items.map(([id,ico,label])=>`<button class="nav-item ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(ico)}<span>${label}</span>${id==='models'?`<span class="nav-count">${D.models.length}</span>`:''}</button>`).join(''); }
+  function navItems(items) { return items.map(([id,ico,label])=>`<button class="nav-item ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(ico)}<span>${label}</span>${id==='models'?`<span class="nav-count">${D.models.filter(isActiveModel).length}</span>`:''}</button>`).join(''); }
   function sidebar() {
     const sessions=state.sessions.filter(s=>s.project===state.project);
     return `<aside class="sidebar" aria-label="Ana menü"><a class="brand" href="#playground" aria-label="UKUŞ AI çalışma alanı"><span class="brand-symbol">${icon('terminal')}</span><span class="brand-word">ukuş<span>inference workspace</span></span></a>
       <button class="workspace-switch" data-action="account"><span class="workspace-icon">${isOrg()?'UK':'DK'}</span><span class="grow"><strong>${escape(customer().name)}</strong><small>${isOrg()?'Organizasyon':'Bireysel hesap'} <span style="color:#535d49">/</span> ${activeSub().plan}</small></span>${icon('down')}</button>
       <div class="sidebar-scroll"><nav class="nav" aria-label="Inference">${navItems(nav)}</nav>
-      <section class="side-section"><div class="section-label">Yönetim</div><nav class="nav" aria-label="Hesap yönetimi">${navItems(management.filter(n=>isOrg()||n[0]!=='organization'))}</nav></section>
+      <section class="side-section"><div class="section-label">Yönetim</div><nav class="nav" aria-label="Hesap yönetimi">${navItems(management.filter(n=>n[0]!=='provider'&&(isOrg()||n[0]!=='organization')))}</nav></section>
+      <section class="side-section"><div class="section-label">Sağlayıcı arayüzü</div><nav class="nav" aria-label="Sağlayıcı">${navItems(management.filter(n=>n[0]==='provider'))}</nav></section>
       <section class="side-section"><div class="section-label">Projeler <button class="icon-btn" data-action="new-project" aria-label="Proje oluştur">${icon('plus')}</button></div>${visibleProjects().map(p=>`<button class="project-item ${p.id===state.project?'selected':''}" data-project="${escape(p.id)}"><span class="project-dot ${p.color}"></span><span class="grow">${escape(p.name)}</span>${p.id===state.project?icon('chevron'):''}</button>`).join('')}</section>
       <section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length?sessions.slice(0,4).map(s=>`<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join(''):`<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section></div>
       <div class="side-bottom">${(()=>{const spent=usage(customerLogs().filter(l=>monthKey(l.createdAt)===currentPeriod())).cost,budget=customer().budget,next=shiftMonth(currentPeriod(),1);return `<div class="usage-title"><span>Aylık kullanım</span><span class="mono" data-sidebar-usage>${money(spent)} <span class="muted">/ ${money(budget,0)}</span></span></div><div class="usage-track"><div class="usage-fill" style="width:${Math.min(100,spent/budget*100)}%"></div></div><div class="usage-caption">Yeni dönem 1 ${MONTHS[Number(next.slice(5))-1]}</div>`;})()}<button class="user-button" data-action="account"><span class="avatar">DK</span><span class="grow"><strong>Demo Kullanıcı</strong><small>${isOrg()?'Workspace yöneticisi':'Bireysel hesap sahibi'}</small></span>${icon('settings')}</button></div></aside>`;
@@ -289,7 +292,7 @@
   function models(){
     return `${pageHeader('KEŞFET / MODELLER','Model kataloğu','Sağlayıcıları keşfet, fiyatları karşılaştır ve denemeye başla.')}<div class="notice">${icon('info')} Fiyatlar tasarım amaçlı örnektir; güncel sağlayıcı tarifelerini temsil etmez.</div><div class="filter-bar"><div class="search">${icon('search')}<input type="text" id="model-search" placeholder="Model veya özellik ara…" aria-label="Model ara" value="${escape(state.filters.modelSearch)}"></div><select id="provider-filter" aria-label="Sağlayıcı filtresi"><option value="all">Tüm sağlayıcılar</option>${[...new Set(D.models.map(m=>providerFor(m).name))].map(p=>`<option ${p===state.filters.provider?'selected':''}>${p}</option>`).join('')}</select><span class="result-count" id="model-count"></span></div><div class="model-grid" id="model-results">${modelCards()}</div><div id="compare-tray">${compareTray()}</div>`;
   }
-  function filteredModels(){const q=state.filters.modelSearch.toLocaleLowerCase('tr');return D.models.filter(m=>(state.filters.provider==='all'||providerFor(m).name===state.filters.provider)&&[m.name,providerFor(m).name,...m.tags].join(' ').toLocaleLowerCase('tr').includes(q));}
+  function filteredModels(){const q=state.filters.modelSearch.toLocaleLowerCase('tr');return D.models.filter(m=>isActiveModel(m)&&(state.filters.provider==='all'||providerFor(m).name===state.filters.provider)&&[m.name,providerFor(m).name,...m.tags].join(' ').toLocaleLowerCase('tr').includes(q));}
   function modelCards(){const items=filteredModels();return items.length?items.map(m=>`<article class="model-card"><div class="row">${providerMark(m)}<div><h2>${escape(m.name)}</h2><span class="muted small">${providerFor(m).name}</span></div><span class="tag mono muted" style="margin-left:auto">${m.context}</span></div><p class="desc">${m.desc}</p><div class="tags">${m.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div><dl class="detail-list">${[['Giriş / 1M token',priceAt(m.id).input],['Çıkış / 1M token',priceAt(m.id).output],['Cache hit / 1M token',priceAt(m.id).cache]].map(([l,p])=>`<div class="detail-row"><dt>${l}</dt><dd>${money(p,3)}</dd></div>`).join('')}<div class="detail-row"><dt>Fiyat dönemi</dt><dd><button class="table-action" data-price-history="${m.id}">${fmtDate(priceAt(m.id).validFrom)}’den beri</button></dd></div>${nextPrice(m.id)?`<div class="detail-row"><dt>Planlanan fiyat</dt><dd class="accent">${fmtDate(nextPrice(m.id).validFrom)} · ${money(nextPrice(m.id).input,3)} giriş</dd></div>`:''}<div class="detail-row"><dt>Sağlayıcı instance limiti</dt><dd>${num(providerFor(m).maxInstances)}</dd></div></dl><div class="model-card-footer"><label class="compare-check"><input type="checkbox" data-compare="${m.id}" ${state.compare.has(m.id)?'checked':''}> Karşılaştır</label><button class="btn" data-use-model="${m.id}">Dene ${icon('chevron')}</button></div></article>`).join(''):'<div class="panel empty-results" style="grid-column:1/-1">Aramanızla eşleşen model bulunamadı.</div>';}
   function compareTray(){return state.compare.size?`<div class="compare-footer"><span>${state.compare.size} model seçildi <span class="muted">/ en fazla 3</span></span><div class="row"><button class="context-link" data-action="clear-compare">Temizle</button><button class="btn primary" data-action="compare" ${state.compare.size<2?'disabled':''}>Modelleri karşılaştır ${icon('chevron')}</button></div></div>`:'';}
   function logsTable(items){return `<div class="table-wrap"><table><thead><tr><th>İstek / tarih</th><th>Model</th><th>Giriş / çıkış</th><th>Cache hit</th><th>Süre</th><th>Maliyet</th><th>Durum</th></tr></thead><tbody>${items.length?items.map(l=>`<tr><td><button class="table-action mono" data-log="${l.id}">${escape(l.id)}</button><div class="muted mono" style="font-size:9px;margin-top:6px">${fmtDate(l.createdAt)} ${fmtTime(l.createdAt)}</div></td><td><div class="row gap-sm">${providerMark(model(l.model))}${escape(model(l.model).name)}</div><small class="muted" style="display:block;margin-top:5px">${escape(project(l.project)?.name||'Proje')} · ${escape(keyById(l.key)?.name||'Anahtar yok')}</small></td><td class="mono">${num(l.input)} <span class="muted">/</span> ${num(l.output)}</td><td class="mono">${num(l.cache)}</td><td class="mono">${l.duration==null?'—':l.duration+' ms'}</td><td class="mono">${l.status==='running'?'—':money(cost(l),5)}</td><td>${statusView(l)}</td></tr>`).join(''):emptyRow(7)}</tbody></table></div>`;}
@@ -329,19 +332,34 @@
     const p = getProvider(state.managedProvider);
     const supplied = D.models.filter(m => m.providerId === p.id);
     const active = activeInstances(p.id), available = p.maxInstances - active;
-    return `${pageHeader('Sağlayıcı / Yönetim','Sağlayıcı paneli','Model fiyatlarını ve sağlayıcının ortak instance kapasitesini yönet.',
-      `<div class="provider-controls"><label class="muted small" for="managed-provider">Sağlayıcı</label><select id="managed-provider" aria-label="Yönetilen sağlayıcı">${state.providers.map(item=>`<option value="${item.id}" ${item.id===p.id?'selected':''}>${escape(item.name)}</option>`).join('')}</select><button class="btn primary" data-action="provider-add">${icon('plus')} Model ekle</button></div>`)}
-      ${notice('Kapasiteler demo hizmetine aittir; gerçek sağlayıcıların limitlerini temsil etmez.')}
+    // Providers see aggregate usage of their models across all customers, without customer or project details.
+    const f = state.filters, months = [...new Set([currentPeriod(),...state.logs.map(l=>monthKey(l.createdAt))])].sort().reverse();
+    const logs = state.logs.filter(l=>supplied.some(m=>m.id===l.model)&&(f.providerMonth==='all'||monthKey(l.createdAt)===f.providerMonth));
+    const total = usage(logs), success = logs.filter(l=>l.status==='success').length, finished = logs.filter(l=>l.status!=='running').length;
+    const successRate = list => { const done=list.filter(l=>l.status!=='running'); return done.length?pct(done.filter(l=>l.status==='success').length/done.length*100):'—'; };
+    return `${pageHeader('Sağlayıcı / Yönetim','Sağlayıcı paneli','Modellerini, fiyat dönemlerini, kullanım istatistiklerini ve ortak instance kapasiteni yönet.',
+      `<div class="provider-controls"><label class="muted small" for="managed-provider">Sağlayıcı</label><select id="managed-provider" aria-label="Yönetilen sağlayıcı">${state.providers.map(item=>`<option value="${item.id}" ${item.id===p.id?'selected':''}>${escape(item.name)}</option>`).join('')}</select><button class="btn" data-action="new-provider">${icon('plus')} Sağlayıcı ekle</button><button class="btn primary" data-action="provider-add">${icon('plus')} Model ekle</button></div>`)}
+      ${notice('Bu panel model sağlayıcısının görünümüdür: kullanım tüm müşterilerin toplamıdır, müşteri veya proje bilgisi gösterilmez. Kapasiteler demo hizmetine aittir; gerçek sağlayıcıların limitlerini temsil etmez.')}
+      <section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2 data-provider-name>${escape(p.name)}</h2><div class="row gap-sm"><span class="muted small mono" data-provider-email>${escape(p.email)}</span><button class="table-action" data-action="edit-provider">Bilgileri düzenle</button></div></div></section>
       <div class="stats">${[
-        ['Model sayısı',supplied.length,'Bu sağlayıcıya bağlı modeller'],
+        ['Model sayısı',supplied.length,`${supplied.filter(isActiveModel).length} yayında · bu sağlayıcıya bağlı`],
         ['Maks. eşzamanlı instance',p.maxInstances,'Tüm modellerin ortak üst sınırı'],
         ['Aktif instance',active,'Devam eden demo istekleri'],
         ['Kullanılabilir instance',available,'Yeni istekler için boş kapasite']
       ].map(([label,value,caption],i)=>`<div class="stat" data-provider-stat="${['models','max','active','available'][i]}"><div class="stat-label">${label}</div><div class="stat-value">${num(value)}</div><div class="stat-foot">${caption}</div></div>`).join('')}</div>
       <section class="panel provider-capacity"><div class="panel-head"><h2>${escape(p.name)} kapasitesi</h2><button class="btn" data-edit-capacity="${p.id}">${icon('settings')} Kapasiteyi düzenle</button></div><div class="panel-body"><div class="row between"><span class="muted small">1 aktif istek = 1 instance. Bu sağlayıcıya bağlı tüm modeller ortak kapasiteyi kullanır.</span><strong class="mono" data-provider-usage>${active} / ${p.maxInstances}</strong></div><div class="usage-track" role="progressbar" aria-label="Sağlayıcı instance kullanımı" aria-valuemin="0" aria-valuemax="${p.maxInstances}" aria-valuenow="${active}"><div class="usage-fill" style="width:${100*active/p.maxInstances}%"></div></div></div></section>
-      <section class="panel"><div class="panel-head"><h2>Model fiyatlandırmaları</h2><span class="muted small">USD / 1M token</span></div><div class="table-wrap"><table><thead><tr><th>Model</th><th>Giriş</th><th>Çıkış</th><th>Cache hit</th><th>Geçerlilik</th><th>Ortak instance limiti</th><th>İşlem</th></tr></thead><tbody>${supplied.map(m=>{const pr=priceAt(m.id),next=nextPrice(m.id);return `<tr><td><div class="row">${providerMark(m)}<div>${escape(m.name)}<div class="muted small" style="margin-top:4px">${escape(p.name)}</div></div></div></td><td class="mono">${money(pr.input,3)}</td><td class="mono">${money(pr.output,3)}</td><td class="mono">${money(pr.cache,3)}</td><td class="muted small">${fmtDate(pr.validFrom)}’den beri${next?`<div class="accent" style="margin-top:4px">Planlandı: ${fmtDate(next.validFrom)}</div>`:''}</td><td>${capacityChip(m)}</td><td><div class="row gap-sm"><button class="table-action" data-edit-price="${m.id}">Yeni fiyat dönemi</button><button class="table-action" data-price-history="${m.id}">Geçmiş (${pricePeriods(m.id).length})</button></div></td></tr>`;}).join('')||emptyRow(7,'Bu sağlayıcıya henüz model eklenmedi.')}</tbody></table></div></section>
-      <section class="panel" style="margin-top:24px"><div class="panel-body"><h2>${icon('clock')} İstek ve kapasite ilişkisi</h2><p class="muted small" style="margin:0">Her demo istek, modelin sağlayıcısından bir instance kullanır. Kapasite doluyken yeni istek başlatılmaz; mevcut istek tamamlandığında veya durdurulduğunda instance serbest kalır. Farklı oturumlar ve projeler aynı sağlayıcının kapasitesini paylaşır. Diğer sağlayıcıların kapasitesi bağımsızdır.</p></div></section>`;
+      <section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Kullanım istatistikleri</h2><select id="provider-month" aria-label="İstatistik dönemi" style="width:auto;flex:0 0 auto">${months.map(k=>`<option value="${k}" ${f.providerMonth===k?'selected':''}>${monthLabel(k)}</option>`).join('')}<option value="all" ${f.providerMonth==='all'?'selected':''}>Tüm dönemler</option></select></div>
+        <div class="stats" style="margin:0;border:0;border-radius:0;border-bottom:1px solid var(--border)">${[
+          ['İstek',num(total.requests),`${num(total.errors)} hata · ${num(total.cancelled)} iptal`,'requests'],
+          ['Başarı oranı',finished?pct(success/finished*100):'—','tamamlanan istekler','success'],
+          ['Token',compact(total.input+total.output),`${compact(total.cache)} cache hit`,'tokens'],
+          ['Gelir',money(total.cost),'yalnızca başarılı istekler','revenue']
+        ].map(([label,value,caption,key])=>`<div class="stat" data-provider-usage-stat="${key}"><div class="stat-label">${label}</div><div class="stat-value">${value}</div><div class="stat-foot">${caption}</div></div>`).join('')}</div>
+        <div class="table-wrap"><table id="provider-usage-table"><thead><tr><th>Model</th><th>İstek</th><th>Başarı</th><th>Giriş / çıkış</th><th>Cache hit</th><th>Gelir</th></tr></thead><tbody>${supplied.map(m=>{const ml=logs.filter(l=>l.model===m.id),u=usage(ml);return `<tr data-model-usage="${m.id}"><td><div class="row">${providerMark(m)}${escape(m.name)}</div></td><td class="mono">${num(u.requests)}</td><td class="mono">${successRate(ml)}</td><td class="mono">${compact(u.input)} <span class="muted">/</span> ${compact(u.output)}</td><td class="mono">${compact(u.cache)}</td><td class="mono">${money(u.cost)}</td></tr>`;}).join('')||emptyRow(6,'Bu sağlayıcıya henüz model eklenmedi.')}</tbody></table></div></section>
+      <section class="panel"><div class="panel-head"><h2>Model fiyatlandırmaları</h2><span class="muted small">USD / 1M token</span></div><div class="table-wrap"><table id="price-table"><thead><tr><th>Model</th><th>Giriş</th><th>Çıkış</th><th>Cache hit</th><th>Geçerlilik</th><th>Ortak instance limiti</th><th>İşlem</th></tr></thead><tbody>${supplied.map(m=>{const pr=priceAt(m.id),next=nextPrice(m.id);return `<tr><td><div class="row">${providerMark(m)}<div>${escape(m.name)}<div class="muted small" style="margin-top:4px">${isActiveModel(m)?escape(p.name):'<span class="status muted"><span class="dot"></span>Yayında değil</span>'}</div></div></div></td><td class="mono">${money(pr.input,3)}</td><td class="mono">${money(pr.output,3)}</td><td class="mono">${money(pr.cache,3)}</td><td class="muted small">${fmtDate(pr.validFrom)}’den beri${next?`<div class="accent" style="margin-top:4px">Planlandı: ${fmtDate(next.validFrom)}</div>`:''}</td><td>${capacityChip(m)}</td><td><div class="row gap-sm"><button class="table-action" data-edit-price="${m.id}">Yeni fiyat dönemi</button><button class="table-action" data-price-history="${m.id}">Geçmiş (${pricePeriods(m.id).length})</button><button class="table-action" data-toggle-model="${m.id}">${isActiveModel(m)?'Yayından kaldır':'Yayına al'}</button></div></td></tr>`;}).join('')||emptyRow(7,'Bu sağlayıcıya henüz model eklenmedi.')}</tbody></table></div></section>
+      <section class="panel" style="margin-top:24px"><div class="panel-body"><h2>${icon('clock')} İstek ve kapasite ilişkisi</h2><p class="muted small" style="margin:0">Her demo istek, modelin sağlayıcısından bir instance kullanır. Kapasite doluyken yeni istek başlatılmaz; mevcut istek tamamlandığında veya durdurulduğunda instance serbest kalır. Farklı oturumlar ve projeler aynı sağlayıcının kapasitesini paylaşır. Diğer sağlayıcıların kapasitesi bağımsızdır. Yayından kaldırılan model yeni isteklerde kullanılamaz; geçmiş kayıtları ve sağlayıcısı değişmez.</p></div></section>`;
   }
+  function providerModal(p){openModal(p?'Sağlayıcı bilgileri':'Sağlayıcı ekle',`<p>${p?'Sağlayıcının adı ve iletişim e-postası.':'Yeni sağlayıcı kendi bağımsız instance kapasitesiyle eklenir.'}</p><form data-form="provider" ${p?`data-edit-id="${p.id}"`:''}>${field('Sağlayıcı adı','name','ör. Cohere','text',p?`value="${escape(p.name)}"`:'')}${field('İletişim e-postası','email','provider@example.com','email',p?`value="${escape(p.email)}"`:'')}${p?'':field('Maksimum eşzamanlı instance','maxInstances','','number','min="1" step="1" value="2"')}${actions(p?'Kaydet':'Sağlayıcı ekle')}</form>`);}
   function addProviderModel() {
     const p = getProvider(state.managedProvider);
     openModal('Sağlayıcıya model ekle',`<p>${escape(p.name)} için bir demo model oluştur. Yeni model, sağlayıcının ${p.maxInstances} instance limitini diğer modellerle paylaşır.</p><form data-form="provider-model" data-provider-id="${p.id}">
@@ -358,7 +376,7 @@
   const closeModal=()=>$('#modal').close();
   const field=(label,name,placeholder='',type='text',extra='')=>`<div class="form-field"><label for="field-${name}">${label}</label><input id="field-${name}" name="${name}" type="${type}" placeholder="${placeholder}" required maxlength="100" ${extra}></div>`;
   const actions=(label='Oluştur')=>`<div class="modal-actions"><button class="btn ghost" type="button" data-action="close-modal">Vazgeç</button><button class="btn primary" type="submit">${label}</button></div>`;
-  function chooseModel(){openModal('Modelini seç',`<p>Model değiştirirken oturum bağlamın korunur. Fiyatlar örnektir.</p>${D.models.map(m=>`<button class="modal-model ${m.id===state.model?'selected':''}" data-select-model="${m.id}">${providerMark(m)}<div class="grow"><strong>${escape(m.name)}</strong><small>${providerFor(m).name} · ${m.context} bağlam · ${providerFor(m).maxInstances} instance</small></div><small>${money(priceAt(m.id).input,3)} giriş / 1M</small>${m.id===state.model?icon('check'):''}</button>`).join('')}<div class="divider"></div><div class="settings-row"><label for="temperature">Temperature</label><div class="row"><input id="temperature" type="range" min="0" max="2" step="0.1" value="${state.temperature}"><output for="temperature">${state.temperature}</output></div></div><div class="settings-row"><label for="max-tokens">Maksimum çıkış token</label><select id="max-tokens" style="width:110px">${[512,1024,2048,4096].map(t=>`<option ${state.maxTokens===t?'selected':''}>${t}</option>`).join('')}</select></div>`);}
+  function chooseModel(){openModal('Modelini seç',`<p>Model değiştirirken oturum bağlamın korunur. Fiyatlar örnektir.</p>${D.models.filter(isActiveModel).map(m=>`<button class="modal-model ${m.id===state.model?'selected':''}" data-select-model="${m.id}">${providerMark(m)}<div class="grow"><strong>${escape(m.name)}</strong><small>${providerFor(m).name} · ${m.context} bağlam · ${providerFor(m).maxInstances} instance</small></div><small>${money(priceAt(m.id).input,3)} giriş / 1M</small>${m.id===state.model?icon('check'):''}</button>`).join('')}<div class="divider"></div><div class="settings-row"><label for="temperature">Temperature</label><div class="row"><input id="temperature" type="range" min="0" max="2" step="0.1" value="${state.temperature}"><output for="temperature">${state.temperature}</output></div></div><div class="settings-row"><label for="max-tokens">Maksimum çıkış token</label><select id="max-tokens" style="width:110px">${[512,1024,2048,4096].map(t=>`<option ${state.maxTokens===t?'selected':''}>${t}</option>`).join('')}</select></div>`);}
   function formModal(kind, item){
     if(kind==='project')openModal('Yeni proje',`<p>Her proje kendi anahtarlarını, MCP bağlantılarını ve oturumlarını içerir.</p><form data-form="project">${field('Proje adı','name','ör. customer-assistant','text','pattern="[a-zA-Z0-9_-]{2,40}" minlength="2"')}<div class="form-field"><label for="field-desc">Açıklama</label><input id="field-desc" name="desc" type="text" maxlength="160" placeholder="Bu projede ne inşa ediyorsun?"></div>${isOrg()?checkList('Takımlar (birden fazla seçilebilir)','teams',orgTeams().map(t=>[t.id,t.name]),orgTeams().slice(0,1).map(t=>t.id)):`<p class="muted small">Proje, bireysel hesabına (${escape(customer().name)}) takımsız olarak bağlanır.</p>`}${actions('Proje oluştur')}</form>`);
     if(kind==='key')openModal('Demo API anahtarı oluştur',`<p>Oluşturulan anahtar yalnızca arayüz demosu içindir ve erişim yetkisi sağlamaz.</p><form data-form="key">${field('Anahtar adı','name','ör. development-key')}<div class="form-field"><label for="field-project">Proje</label><select id="field-project" name="project">${projectOptions(state.project)}</select></div>${actions('Demo anahtar oluştur')}</form>`);
@@ -382,6 +400,10 @@
     const prompt = value.trim();
     if (!prompt || sessionPending()) return;
     const m = {...model()}, p = providerFor(m), key = currentKey();
+    if (!isActiveModel(m)) {
+      toast(`${m.name} sağlayıcı tarafından yayından kaldırıldı. Başka bir model seç.`);
+      return;
+    }
     if (!key) {
       toast(`${project().name} projesinde etkin API anahtarı yok. Önce API anahtarları ekranından bir anahtar oluştur.`);
       return;
@@ -458,7 +480,9 @@
     'plans':()=>openModal('Demo abonelik planları',`<p>Plan değiştirince mevcut abonelik sona erer ve yeni abonelik başlar; süresi dolmamış indirimler yeni aboneliğe taşınır. Plan seçimi ödeme başlatmaz.</p>${['Developer','Team','Enterprise'].map((p,i)=>`<button class="modal-model ${activeSub().plan===p?'selected':''}" data-plan="${p}">${icon(i===0?'code':i===1?'users':'server')}<div class="grow"><strong>${p}</strong><small>${['Kişisel geliştirme · Kullanım bazlı','Takımlar ve ortak projeler · Örnek plan','Organizasyon yönetimi · Örnek plan'][i]}</small></div>${activeSub().plan===p?'<span class="badge">Seçili</span>':'<span class="muted small">Demo seç</span>'}</button>`).join('')}`),
     'attach-discount':()=>{const sub=activeSub(),options=state.discounts.filter(d=>discountState(d)!=='expired'&&!subDiscounts(sub).includes(d));openModal('İndirim ata',`<p>${sub.plan} aboneliğine katalogdaki bir indirimi ekle. Geçerli ve başlamamış indirimlerin toplamı %100’ü geçemez.</p>${options.length?`<form data-form="attach-discount"><div class="form-field"><label for="field-discount">İndirim</label><select id="field-discount" name="discount">${options.map(d=>`<option value="${d.id}">${escape(d.name)} · %${d.rate} · ${fmtDate(d.validFrom)} – ${d.validTo?fmtDate(d.validTo):'süresiz'}</option>`).join('')}</select></div>${actions('İndirimi ata')}</form>`:'<p class="muted small">Atanabilecek indirim yok. Yeni bir indirim tanımlayabilirsin.</p>'}`);},
     'new-discount':()=>openModal('İndirim tanımla',`<p>Yeni indirim kataloğa eklenir ve etkin aboneliğe atanır. Oran %0 ile %100 arasındadır; bitiş başlangıçtan önce olamaz.</p><form data-form="discount">${field('İndirim adı','name','ör. Hackathon indirimi')}${field('Oran (%)','rate','','number','min="0.01" max="100" step="0.01"')}<div class="split-fields">${dateInput('Başlangıç','validFrom',localInput(new Date().toISOString()).slice(0,10))}${dateInput('Bitiş (isteğe bağlı)','validTo','',false)}</div>${actions('Tanımla ve ata')}</form>`),
-    'provider-add':addProviderModel
+    'provider-add':addProviderModel,
+    'new-provider':()=>providerModal(),
+    'edit-provider':()=>providerModal(getProvider(state.managedProvider))
   };
   document.addEventListener('click',e=>{
     const b=e.target.closest('button,a[data-page]');if(!b)return;
@@ -500,6 +524,11 @@
     if(d.invoice){invoiceDetail(state.invoices.find(i=>i.id===d.invoice));return;}
     if(d.payInvoice){payModal(state.invoices.find(i=>i.id===d.payInvoice));return;}
 
+    if(d.toggleModel){
+      const m=model(d.toggleModel);m.active=!isActiveModel(m);state.compare.delete(m.id);
+      if(!m.active&&state.model===m.id)state.model=D.models.find(isActiveModel)?.id;
+      render();toast(m.active?`${m.name} yeniden yayında.`:`${m.name} yayından kaldırıldı; yeni isteklerde kullanılamaz, geçmiş kayıtlar korunur.`);return;
+    }
     if(d.editCapacity){
       const p=getProvider(d.editCapacity), active=activeInstances(p.id);
       openModal('Eşzamanlı instance kapasitesi',`<p>${escape(p.name)} için tüm modellerin paylaşacağı üst sınır. Şu anda ${active} instance kullanımda.</p><form data-form="capacity" data-provider-id="${p.id}">${field('Maksimum eşzamanlı instance','maxInstances','','number',`min="1" step="1" max="${Number.MAX_SAFE_INTEGER}" value="${p.maxInstances}"`)}<p class="muted small">Pozitif bir tam sayı gir. Limit, aktif instance sayısının altına indirilemez.</p>${actions('Kapasiteyi kaydet')}</form>`);
@@ -511,7 +540,7 @@
   document.addEventListener('submit',e=>{
     if(e.target.id==='chat-form'){e.preventDefault();sendMessage($('#prompt').value);return;}
     const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(f));for(const key in v)v[key]=v[key].trim();
-    if(['project','key','mcp','provider-model','team','org','discount'].includes(f.dataset.form)&&!v.name||f.dataset.form==='member'&&!f.dataset.editId&&!v.name){f.elements.name.setCustomValidity('Lütfen bir ad gir.');f.elements.name.reportValidity();f.elements.name.addEventListener('input',()=>f.elements.name.setCustomValidity(''),{once:true});return;}
+    if(['project','key','mcp','provider-model','team','org','discount','provider'].includes(f.dataset.form)&&!v.name||f.dataset.form==='member'&&!f.dataset.editId&&!v.name){f.elements.name.setCustomValidity('Lütfen bir ad gir.');f.elements.name.reportValidity();f.elements.name.addEventListener('input',()=>f.elements.name.setCustomValidity(''),{once:true});return;}
     switch(f.dataset.form){
       case 'capacity': {
         const p=getProvider(f.dataset.providerId), limit=Number(v.maxInstances);
@@ -564,6 +593,15 @@ const key={id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••�
         closeModal();render();toast(editId?'Takım güncellendi.':'Takım oluşturuldu.');return;
       }
       case 'org':{customer().name=v.name;closeModal();render();toast('Organizasyon adı güncellendi.');return;}
+      case 'provider':{
+        const editId=f.dataset.editId;
+        if(state.providers.some(p=>p.id!==editId&&p.name.toLocaleLowerCase('tr')===v.name.toLocaleLowerCase('tr'))){toast('Bu isimde bir sağlayıcı zaten var.');return;}
+        if(editId){Object.assign(getProvider(editId),{name:v.name,email:v.email});closeModal();render();toast('Sağlayıcı bilgileri güncellendi.');return;}
+        const limit=Number(v.maxInstances);
+        if(!Number.isSafeInteger(limit)||limit<1){toast('Instance limiti pozitif bir tam sayı olmalı.');return;}
+        const p={id:'prov_'+uid().replaceAll('-','').slice(0,8),name:v.name,email:v.email,maxInstances:limit};
+        state.providers.push(p);state.managedProvider=p.id;closeModal();render();toast(`${p.name} eklendi. Şimdi model ekleyebilirsin.`);return;
+      }
       case 'payment':{
         const inv=state.invoices.find(i=>i.id===f.dataset.invoiceId),amount=cents(Number(v.amount));
         // The reference is the idempotency key: the same submission is never recorded twice.
@@ -619,6 +657,7 @@ const key={id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••�
   document.addEventListener('change',e=>{
     const el=e.target;
     if(el.id==='managed-provider'){state.managedProvider=el.value;render();}
+    if(el.id==='provider-month'){state.filters.providerMonth=el.value;render();}
     if(el.id==='overview-month'||el.id==='overview-project'){state.filters[el.id==='overview-month'?'overviewMonth':'overviewProject']=el.value;render();}
     if(el.id==='provider-filter'){state.filters.provider=el.value;$('#model-results').innerHTML=modelCards();updateModelCount();}
     const logFilter={'log-project':'logProject','log-status':'logStatus','log-model':'logModel','log-month':'logMonth'}[el.id];
@@ -637,7 +676,7 @@ const key={id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••�
   $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
   window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'playground'));
   function updateModelCount(){const el=$('#model-count');if(el)el.textContent=`${filteredModels().length} model`;}
-  state.filters.overviewMonth = currentPeriod();
+  state.filters.overviewMonth = state.filters.providerMonth = currentPeriod();
   issueInvoices();
   // Demo payment history: August is settled; September has one failed attempt for the organization.
   for(const inv of state.invoices){

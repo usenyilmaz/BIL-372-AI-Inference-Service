@@ -27,12 +27,12 @@ window.UKUS_DEMO = {
   // One active inference request occupies one instance in its provider's pool.
   // These are service demo capacities, not real vendor limits.
   providers: [
-    { id: 'anthropic', name: 'Anthropic', maxInstances: 4 },
-    { id: 'openai', name: 'OpenAI', maxInstances: 6 },
-    { id: 'google', name: 'Google', maxInstances: 8 },
-    { id: 'deepseek', name: 'DeepSeek', maxInstances: 3 },
-    { id: 'meta', name: 'Meta', maxInstances: 2 },
-    { id: 'mistral', name: 'Mistral', maxInstances: 2 }
+    { id: 'anthropic', name: 'Anthropic', email: 'partners@anthropic.example.com', maxInstances: 4 },
+    { id: 'openai', name: 'OpenAI', email: 'partners@openai.example.com', maxInstances: 6 },
+    { id: 'google', name: 'Google', email: 'partners@google.example.com', maxInstances: 8 },
+    { id: 'deepseek', name: 'DeepSeek', email: 'partners@deepseek.example.com', maxInstances: 3 },
+    { id: 'meta', name: 'Meta', email: 'partners@meta.example.com', maxInstances: 2 },
+    { id: 'mistral', name: 'Mistral', email: 'partners@mistral.example.com', maxInstances: 2 }
   ],
   models: [
     { id: 'claude-sonnet', name: 'Claude Sonnet', version: 'claude-sonnet-demo', providerId: 'anthropic', letter: 'A', color: 'peach', desc: 'Kod, analiz ve günlük işler için dengeli bir model.', context: '200K', latency: '0.82 s', tags: ['Kod', 'Görsel', 'Araç kullanımı'] },
