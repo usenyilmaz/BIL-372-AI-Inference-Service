@@ -36,11 +36,21 @@ window.UKUS_DEMO = {
     { id: 'price_llama_1', model: 'llama', input: 0.59, output: 0.79, cache: 0.15, validFrom: '2026-06-30T21:00:00.000Z' },
     { id: 'price_mistral_1', model: 'mistral', input: 2, output: 6, cache: 0.5, validFrom: '2026-06-30T21:00:00.000Z' }
   ],
+  // Organization users and teams. Membership (OrgUserTeam) and team projects (TeamProject) are many-to-many.
+  teams: [
+    { id: 'team_platform', organization: 'org-ukus', name: 'Platform' },
+    { id: 'team_research', organization: 'org-ukus', name: 'Araştırma' }
+  ],
+  members: [
+    { id: 'user_1', organization: 'org-ukus', name: 'Demo Kullanıcı', email: 'user@example.com', role: 'Yönetici', teams: ['team_platform', 'team_research'] },
+    { id: 'user_2', organization: 'org-ukus', name: 'Platform Üyesi', email: 'platform@example.com', role: 'Geliştirici', teams: ['team_platform'] },
+    { id: 'user_3', organization: 'org-ukus', name: 'Araştırma Üyesi', email: 'research@example.com', role: 'Geliştirici', teams: ['team_research'] }
+  ],
   // Every project belongs to exactly one customer. Individual projects have no team.
   projects: [
-    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', customer: 'org-ukus', team: 'Platform' },
-    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', team: 'Araştırma' },
-    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', team: null }
+    { id: 'inference', name: 'inference-service', desc: 'Ana uygulama ve model deneyleri', color: 'green', customer: 'org-ukus', teams: ['team_platform'] },
+    { id: 'research', name: 'research-lab', desc: 'Model değerlendirme çalışmaları', color: 'purple', customer: 'org-ukus', teams: ['team_research', 'team_platform'] },
+    { id: 'personal', name: 'personal-sandbox', desc: 'Kişisel denemeler', color: 'orange', customer: 'ind-demo', teams: [] }
   ],
   // Each key belongs to one project. Only the masked form is kept; a revoked key cannot start new requests.
   keys: [

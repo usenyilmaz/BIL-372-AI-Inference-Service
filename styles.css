@@ -566,3 +566,7 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 .composer-key{font-size:10px;padding:4px 6px;max-width:150px;height:auto}
 .composer-toolbar .composer-model{white-space:nowrap}
 .composer-key-missing{color:#e3b075;cursor:pointer}
+/* Checkbox groups for many-to-many team, member and project links. */
+.check-list{border:0;padding:0;margin:0 0 17px;display:flex;flex-wrap:wrap;gap:10px 16px}
+.check-list legend{font-size:11px;color:var(--muted);margin-bottom:9px;padding:0}
+.check-list .compare-check{font-size:11px;color:var(--text)}

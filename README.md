@@ -47,12 +47,12 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi durumları, arama, proje/model/dönem/durum filtreleri, 20'şerli sayfalama, maliyet dökümü, filtrelenmiş CSV indirme |
 | API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme; oluşturulma/iptal tarihi, son kullanım, anahtar başına istek ve maliyet. Çalışma alanındaki istekler seçili anahtarla kaydedilir; iptal edilmiş anahtarla yeni istek başlatılamaz |
 | MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, düzenleme (ad, URL, proje), silme, açma/kapatma; kimlik bilgisi gömülü (kullanıcı:parola@ veya token/anahtar parametreli) URL'ler, yerel geliştirme dışındaki HTTP adresleri ve projede tekrar eden adres/ad reddedilir |
-| Projeler | Yeni proje oluşturma, takım seçimi, projeye geçiş |
-| Organizasyon | Takımlar, üyeler ve roller; e-posta göndermeden demo üye ekleme |
+| Projeler | Yeni proje oluşturma, bir veya birden fazla takıma atama (bireysel hesapta takımsız), projeye geçiş, kayıtlardan hesaplanan istek/maliyet |
+| Organizasyon | Organizasyon adını düzenleme; takım oluşturma, yeniden adlandırma, silme; takım ↔ üye ve takım ↔ proje çoka-çok ilişkileri; üye ekleme (organizasyonda tekrar eden e-posta engellenir), rol ve takım düzenleme, üyeyi çıkarma (son yönetici korunur). E-posta veya davet gönderilmez |
 | Faturalandırma | Demo plan seçimi, öğrenci indirimi, örnek faturalar, ödeme akışı ön izlemesi |
 | Sağlayıcı paneli | Sağlayıcı seçimi, sağlayıcıya bağlı model ekleme, ortak instance kapasitesi ve fiyatları düzenleme |
 
-Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır, kurumsal projeler bir takıma atanır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır; kurumsal projeler bir veya birden fazla takıma atanabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
 
 ## Sağlayıcı ve instance kapasitesi
 
