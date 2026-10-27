@@ -59,7 +59,7 @@
     sessions:[], currentSession:null, pending:new Map(), compare:new Set(), temperature:0.7, maxTokens:2048,
     keys:D.keys.map(x=>({...x})), selectedKey:{},
     teams:D.teams.map(x=>({...x})), members:D.members.map(x=>({...x,teams:[...x.teams]})),
-    managedProvider:'anthropic', invoices:[{id:'INV-2026-10',customer:'org-ukus',period:'Ekim 2026',amount:40.2,status:'Bekliyor'},{id:'INV-2026-09',customer:'org-ukus',period:'Eylül 2026',amount:32.84,status:'Ödendi'},{id:'INV-2026-08',customer:'org-ukus',period:'Ağustos 2026',amount:27.16,status:'Ödendi'},{id:'INV-P-2026-10',customer:'ind-demo',period:'Ekim 2026',amount:3.12,status:'Bekliyor'},{id:'INV-P-2026-09',customer:'ind-demo',period:'Eylül 2026',amount:2.4,status:'Ödendi'}],
+    managedProvider:'anthropic', invoices:[], payments:[],
     filters:{overviewMonth:'all',overviewProject:'all',modelSearch:'',provider:'all',logSearch:'',logStatus:'all',logProject:'all',logModel:'all',logMonth:'all',logPage:0}
   };
   // The signed-in demo account acts for exactly one customer: an organization or an individual.
@@ -103,6 +103,40 @@
   const customerLogs = () => { const allowed=new Set(visibleProjects().map(p=>p.id)); return state.logs.filter(l=>allowed.has(l.project)); };
   const logMonths = () => [...new Set(customerLogs().map(l=>monthKey(l.createdAt)))].sort().reverse();
   const LOG_PAGE_SIZE = 20;
+  // Invoices are issued per customer and closed month; payments settle them.
+  const periodStart = key => fromLocalInput(`${key}-01T00:00`);
+  const cents = n => Math.round(n*100)/100;
+  const customerOf = log => project(log.project)?.customer;
+  const invoicePayments = inv => state.payments.filter(p=>p.invoice===inv.id);
+  const paidAmount = inv => cents(invoicePayments(inv).filter(p=>p.status==='success').reduce((s,p)=>s+p.amount,0));
+  const remaining = inv => cents(inv.total-paidAmount(inv));
+  const invoiceStatus = inv => remaining(inv)<=0?'paid':paidAmount(inv)>0?'partial':'open';
+  const INVOICE_STATUS = {paid:['Ödendi',''],partial:['Kısmen ödendi','warn'],open:['Bekliyor','warn']};
+  const invoiceStatusView = inv => `<span class="status ${INVOICE_STATUS[invoiceStatus(inv)][1]}"><span class="dot"></span>${INVOICE_STATUS[invoiceStatus(inv)][0]}</span>`;
+  const PAYMENT_METHODS = {saved:'Kayıtlı ödeme yöntemi (demo)',transfer:'Havale / EFT (demo)',fail:'Başarısız ödeme simülasyonu'};
+  // Closes every finished month: links its unbilled successful requests and snapshots the discount then in force.
+  function issueInvoices(){
+    for(const c of state.customers){
+      const logs=state.logs.filter(l=>customerOf(l)===c.id&&l.status==='success'&&!l.invoice);
+      for(const key of [...new Set(logs.map(l=>monthKey(l.createdAt)))].filter(k=>k<currentPeriod()).sort()){
+        const start=periodStart(key),end=periodStart(shiftMonth(key,1)),items=logs.filter(l=>monthKey(l.createdAt)===key);
+        const sub=state.subscriptions.find(s=>s.customer===c.id&&s.startedAt<=start&&(!s.endedAt||s.endedAt>start));
+        const rate=sub?rateSum(subDiscounts(sub).filter(d=>d.validFrom<=start&&(!d.validTo||d.validTo>start))):0;
+        const subtotal=items.reduce((s,l)=>s+cost(l),0),discount=cents(subtotal*rate/100);
+        const inv={id:`INV-${c.type==='organization'?'':'P-'}${key}`,customer:c.id,period:key,start,end,issuedAt:end,requests:items.length,subtotal,rate,discount,total:cents(subtotal-discount),currency:'USD'};
+        for(const l of items)l.invoice=inv.id;
+        state.invoices.push(inv);
+      }
+    }
+  }
+  function payModal(inv){openModal('Fatura öde',`<p class="mono">${inv.id} · ${monthLabel(inv.period)}</p><dl class="detail-list"><div class="detail-row"><dt>Fatura toplamı</dt><dd>${money(inv.total)}</dd></div><div class="detail-row"><dt>Ödenen</dt><dd>${money(paidAmount(inv))}</dd></div><div class="detail-row"><dt>Kalan</dt><dd class="accent">${money(remaining(inv))}</dd></div></dl><form data-form="payment" data-invoice-id="${inv.id}" style="margin-top:18px"><input type="hidden" name="reference" value="ref_${uid().replaceAll('-','').slice(0,12)}">${field('Tutar (USD)','amount','','number',`min="0.01" max="${remaining(inv)}" step="0.01" value="${remaining(inv).toFixed(2)}"`)}<div class="form-field"><label for="field-method">Ödeme yöntemi</label><select id="field-method" name="method">${Object.entries(PAYMENT_METHODS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><p class="muted small">Kısmi ödeme yapılabilir; fazla ödeme reddedilir. Kart veya hesap bilgisi istenmez, gerçek tahsilat yapılmaz.</p>${actions('Demo ödemeyi gönder')}</form>`);}
+  function invoiceDetail(inv){
+    const items=state.logs.filter(l=>l.invoice===inv.id), byModel=D.models.map(m=>[m,items.filter(l=>l.model===m.id)]).filter(([,ls])=>ls.length);
+    openModal(`Fatura ${inv.id}`,`<p>${escape(state.customers.find(c=>c.id===inv.customer).name)} · ${fmtDate(inv.start)} – ${fmtDate(inv.end)} (bitiş hariç) · kesim ${fmtDate(inv.issuedAt)}</p><dl class="detail-list" data-invoice-summary>${[['İstek sayısı',num(inv.requests)],['Ara toplam',money(inv.subtotal)],[`İndirim (%${inv.rate}, kesim anındaki oran)`,`−${money(inv.discount)}`],['Toplam',money(inv.total)],['Ödenen',money(paidAmount(inv))],['Kalan',money(remaining(inv))],['Durum',invoiceStatusView(inv)]].map(([l,v])=>`<div class="detail-row"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      <div class="divider"></div><h3 class="small">Model bazında</h3><div class="table-wrap"><table><thead><tr><th>Model</th><th>İstek</th><th>Tutar</th></tr></thead><tbody>${byModel.map(([m,ls])=>`<tr><td>${escape(m.name)}</td><td class="mono">${num(ls.length)}</td><td class="mono">${money(ls.reduce((s,l)=>s+cost(l),0),4)}</td></tr>`).join('')||emptyRow(3,'Faturaya bağlı istek yok.')}</tbody></table></div>
+      <div class="divider"></div><h3 class="small">Ödemeler</h3><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Tutar</th><th>Yöntem</th><th>Durum</th></tr></thead><tbody>${invoicePayments(inv).map(p=>`<tr><td class="muted">${fmtDate(p.at)} ${fmtTime(p.at).slice(0,5)}</td><td class="mono">${money(p.amount)}</td><td>${PAYMENT_METHODS[p.method]}</td><td><span class="status ${p.status==='success'?'':'error'}"><span class="dot"></span>${p.status==='success'?'Başarılı':'Başarısız'}</span></td></tr>`).join('')||emptyRow(4,'Henüz ödeme yok.')}</tbody></table></div>
+      ${notice('Bu bir örnek faturadır; mali belge değildir. İndirim ve tutarlar fatura kesildiği andaki anlık görüntüdür; sonradan değişen indirim veya fiyatlar geçmiş faturayı değiştirmez.')}<div class="modal-actions"><button class="btn" data-action="close-modal">Kapat</button>${remaining(inv)>0?`<button class="btn primary" data-pay-invoice="${inv.id}">Öde</button>`:''}</div>`,true);
+  }
   // A customer has at most one active subscription; discounts attach to it many-to-many.
   const activeSub = () => state.subscriptions.find(s=>s.customer===customer().id&&!s.endedAt);
   const subDiscounts = sub => state.subscriptionDiscounts.filter(x=>x.subscription===sub.id).map(x=>state.discounts.find(d=>d.id===x.discount));
@@ -284,7 +318,13 @@
       <section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Abonelik geçmişi</h2><span class="muted small">Aynı anda tek etkin abonelik</span></div><div class="table-wrap"><table id="subscription-table"><thead><tr><th>Plan</th><th>Başlangıç</th><th>Bitiş</th><th>Durum</th></tr></thead><tbody>${history.map(s=>`<tr><td>${s.plan}</td><td class="muted">${fmtDate(s.startedAt)}</td><td class="muted">${s.endedAt?fmtDate(s.endedAt):'—'}</td><td><span class="status ${s.endedAt?'muted':''}"><span class="dot"></span>${s.endedAt?'Sona erdi':'Etkin'}</span></td></tr>`).join('')}</tbody></table></div></section>
       ${invoicesPanel()}`;
   }
-  function invoicesPanel(){return `<div class="panel"><div class="panel-head"><h2>Faturalar</h2><span class="tag muted">Örnek belgeler</span></div><div class="table-wrap"><table id="invoice-table"><thead><tr><th>Fatura no</th><th>Dönem</th><th>Tutar</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>${state.invoices.filter(i=>i.customer===customer().id).map(i=>`<tr><td class="mono">${i.id}</td><td>${i.period}</td><td class="mono">${money(i.amount)}</td><td><span class="status"><span class="dot ${i.status==='Bekliyor'?'orange':''}"></span>${i.status}</span></td><td><button class="table-action" data-invoice="${i.id}">İncele ${icon('external')}</button></td></tr>`).join('')}</tbody></table></div></div>`;}
+  function invoicesPanel(){
+    const invoices=state.invoices.filter(i=>i.customer===customer().id).sort((a,b)=>b.period.localeCompare(a.period));
+    const open=customerLogs().filter(l=>l.status==='success'&&!l.invoice), payments=state.payments.filter(p=>invoices.some(i=>i.id===p.invoice)).sort((a,b)=>b.at.localeCompare(a.at));
+    const due=cents(invoices.reduce((s,i)=>s+remaining(i),0));
+    return `<div class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Faturalar</h2><span class="tag mono ${due>0?'':'muted'}" data-amount-due>Ödenecek ${money(due)}</span></div><div class="table-wrap"><table id="invoice-table"><thead><tr><th>Fatura no</th><th>Dönem</th><th>İstek</th><th>Ara toplam</th><th>İndirim</th><th>Toplam</th><th>Ödenen</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>${invoices.map(i=>`<tr data-invoice-row="${i.id}"><td class="mono">${i.id}</td><td>${monthLabel(i.period)}</td><td class="mono">${num(i.requests)}</td><td class="mono">${money(i.subtotal)}</td><td class="mono">${i.rate?`−${money(i.discount)} <span class="muted">(%${i.rate})</span>`:'—'}</td><td class="mono">${money(i.total)}</td><td class="mono">${money(paidAmount(i))}</td><td>${invoiceStatusView(i)}</td><td><div class="row gap-sm"><button class="table-action" data-invoice="${i.id}">İncele ${icon('external')}</button>${remaining(i)>0?`<button class="table-action" data-pay-invoice="${i.id}">Öde</button>`:''}</div></td></tr>`).join('')||emptyRow(9,'Henüz kesilmiş fatura yok.')}</tbody></table></div><div class="table-footer"><span>${monthLabel(currentPeriod())} açık dönem: ${num(open.length)} faturalanmamış istek, ${money(usage(open).cost)} · fatura dönem sonunda kesilir.</span><span class="mono">USD</span></div></div>
+      <div class="panel"><div class="panel-head"><h2>Ödeme geçmişi</h2><span class="muted small">${payments.length} işlem</span></div><div class="table-wrap"><table id="payment-table"><thead><tr><th>Tarih</th><th>Fatura</th><th>Tutar</th><th>Yöntem</th><th>Referans</th><th>Durum</th></tr></thead><tbody>${payments.map(p=>`<tr><td class="muted">${fmtDate(p.at)} ${fmtTime(p.at).slice(0,5)}</td><td class="mono">${p.invoice}</td><td class="mono">${money(p.amount)}</td><td>${PAYMENT_METHODS[p.method]}</td><td class="mono muted">${escape(p.reference)}</td><td><span class="status ${p.status==='success'?'':'error'}"><span class="dot"></span>${p.status==='success'?'Başarılı':'Başarısız'}</span></td></tr>`).join('')||emptyRow(6,'Henüz ödeme yok.')}</tbody></table></div></div>`;
+  }
   function provider() {
     const p = getProvider(state.managedProvider);
     const supplied = D.models.filter(m => m.providerId === p.id);
@@ -326,7 +366,7 @@
     if(kind==='member')openModal(item?'Üyeyi düzenle':'Demo üye ekle',`<p>${item?`${escape(item.name)} · ${escape(item.email)}`:'Organizasyon yönetimini denemek için bir üye tanımı ekle. Davet e-postası gönderilmez.'}</p><form data-form="member" ${item?`data-edit-id="${item.id}"`:''}>${item?'':field('Ad soyad','name','Demo Üye')+field('Demo e-posta','email','member@example.com','email')}<div class="form-field"><label for="field-role">Rol</label><select id="field-role" name="role">${ROLES.map(r=>`<option ${(item?.role||'Geliştirici')===r?'selected':''}>${r}</option>`).join('')}</select></div>${checkList('Takımlar (birden fazla seçilebilir)','teams',orgTeams().map(t=>[t.id,t.name]),item?.teams||[])}${actions(item?'Değişiklikleri kaydet':'Demo üye ekle')}</form>`);
   }
   function teamModal(team){openModal(team?'Takımı düzenle':'Takım oluştur',`<p>Bir üye birden fazla takımda, bir takım birden fazla projede olabilir.</p><form data-form="team" ${team?`data-edit-id="${team.id}"`:''}>${field('Takım adı','name','ör. Ürün','text',team?`value="${escape(team.name)}"`:'')}${checkList('Üyeler','members',orgMembers().map(m=>[m.id,m.name]),team?orgMembers().filter(m=>m.teams.includes(team.id)).map(m=>m.id):[])}${checkList('Projeler','projects',visibleProjects().map(p=>[p.id,p.name]),team?visibleProjects().filter(p=>p.teams.includes(team.id)).map(p=>p.id):[])}${actions(team?'Değişiklikleri kaydet':'Takım oluştur')}</form>`);}
-  function logDetail(id){const l=state.logs.find(l=>l.id===id);if(!l)return;const m=model(l.model),price=priceById(l.priceId);openModal('Inference isteği',`<p class="mono">${escape(l.id)} · ${fmtDate(l.createdAt)} ${fmtTime(l.createdAt)}</p><dl class="detail-list">${[['Proje',escape(project(l.project).name)],['API anahtarı',l.key?`${escape(keyById(l.key).name)} <span class="muted mono">${escape(keyById(l.key).masked)}</span>`:'—'],['Model',escape(m.name)],['Sağlayıcı',providerFor(m).name],...(l.maxInstancesAtRequest?[['İstekte eşzamanlı limit',num(l.maxInstancesAtRequest)]]:[]),['Durum',STATUS[l.status][0]],['Başlangıç',`${fmtDate(l.createdAt)} ${fmtTime(l.createdAt)}`],['Bitiş',l.finishedAt?`${fmtDate(l.finishedAt)} ${fmtTime(l.finishedAt)}`:l.status==='running'?'Devam ediyor':'—'],['Giriş token',num(l.input)],['Çıkış token',num(l.output)],['Cache hit token',num(l.cache)],['İşlem süresi',l.duration==null?'—':l.duration+' ms'],['Fiyat dönemi',`${fmtDate(price.validFrom)}’den itibaren <span class="muted mono">${escape(price.id)}</span>`],['Toplam maliyet',money(cost(l),6)]].map(([k,v])=>`<div class="detail-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="divider"></div><p class="muted small">Giriş token toplamına cache token dahildir. Cache hit token’ları ayrı fiyatlandırılır.</p><pre class="code-block">(${l.input} − ${l.cache}) × ${price.input} / 1M\n+ ${l.output} × ${price.output} / 1M\n+ ${l.cache} × ${price.cache} / 1M\n= ${money(cost(l),6)}</pre>${l.status==='error'?notice('Örnek hata: sağlayıcı yanıtı zaman aşımına uğradı. Hatalı istekler ücretlendirilmez; maliyet 0.'):l.status==='cancelled'?notice('İstek kullanıcı tarafından iptal edildi. İptal edilen istekler ücretlendirilmez; maliyet 0.'):l.status==='running'?notice('İstek devam ediyor. Maliyet istek tamamlandığında hesaplanır.'):''}`);}
+  function logDetail(id){const l=state.logs.find(l=>l.id===id);if(!l)return;const m=model(l.model),price=priceById(l.priceId);openModal('Inference isteği',`<p class="mono">${escape(l.id)} · ${fmtDate(l.createdAt)} ${fmtTime(l.createdAt)}</p><dl class="detail-list">${[['Proje',escape(project(l.project).name)],['API anahtarı',l.key?`${escape(keyById(l.key).name)} <span class="muted mono">${escape(keyById(l.key).masked)}</span>`:'—'],['Model',escape(m.name)],['Sağlayıcı',providerFor(m).name],...(l.maxInstancesAtRequest?[['İstekte eşzamanlı limit',num(l.maxInstancesAtRequest)]]:[]),['Durum',STATUS[l.status][0]],['Başlangıç',`${fmtDate(l.createdAt)} ${fmtTime(l.createdAt)}`],['Bitiş',l.finishedAt?`${fmtDate(l.finishedAt)} ${fmtTime(l.finishedAt)}`:l.status==='running'?'Devam ediyor':'—'],['Giriş token',num(l.input)],['Çıkış token',num(l.output)],['Cache hit token',num(l.cache)],['İşlem süresi',l.duration==null?'—':l.duration+' ms'],['Fiyat dönemi',`${fmtDate(price.validFrom)}’den itibaren <span class="muted mono">${escape(price.id)}</span>`],['Fatura',l.invoice?`<span class="mono">${escape(l.invoice)}</span>`:l.status==='success'?'Henüz faturalanmadı':'Ücretlendirilmez'],['Toplam maliyet',money(cost(l),6)]].map(([k,v])=>`<div class="detail-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="divider"></div><p class="muted small">Giriş token toplamına cache token dahildir. Cache hit token’ları ayrı fiyatlandırılır.</p><pre class="code-block">(${l.input} − ${l.cache}) × ${price.input} / 1M\n+ ${l.output} × ${price.output} / 1M\n+ ${l.cache} × ${price.cache} / 1M\n= ${money(cost(l),6)}</pre>${l.status==='error'?notice('Örnek hata: sağlayıcı yanıtı zaman aşımına uğradı. Hatalı istekler ücretlendirilmez; maliyet 0.'):l.status==='cancelled'?notice('İstek kullanıcı tarafından iptal edildi. İptal edilen istekler ücretlendirilmez; maliyet 0.'):l.status==='running'?notice('İstek devam ediyor. Maliyet istek tamamlandığında hesaplanır.'):''}`);}
   function commands(){openModal('Nereye gitmek istersin?',`<div class="search command-input">${icon('search')}<input type="text" id="command-search" placeholder="Sayfa veya işlem ara…" aria-label="Komut ara" autofocus></div><div id="command-results">${commandResults('')}</div>`);}
   function commandResults(q){return [...nav,...management].filter(n=>(isOrg()||n[0]!=='organization')&&n[2].toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))).map(([id,i,t])=>`<button class="command-result" data-command-page="${id}">${icon(i)}${t}${icon('chevron','muted')}</button>`).join('')||'<p class="muted small">Komut bulunamadı.</p>';}
   function scrollChat(){const c=$('.conversation');if(c)c.scrollTop=c.scrollHeight;}
@@ -403,7 +443,7 @@
   }
 
   async function copy(text){try{await navigator.clipboard.writeText(text);toast('Panoya kopyalandı.');}catch{openModal('Kopyalanacak içerik',`<p>Metni seçerek kopyalayabilirsin.</p><textarea class="input" rows="10" readonly aria-label="Kopyalanacak içerik">${escape(text)}</textarea>`);}}
-  function exportLogs(){const rows=[['request_id','project','api_key','model','created_at_utc','input_tokens','output_tokens','cache_hit_tokens','duration_ms','cost_usd','status'],...filteredLogs().map(l=>[l.id,project(l.project).name,keyById(l.key)?.name||'',model(l.model).name,l.createdAt,l.input,l.output,l.cache,l.duration??'',cost(l).toFixed(6),l.status])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='ukus-demo-inference-kayitlari.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Filtrelenen demo kayıtları CSV olarak indirildi.');}
+  function exportLogs(){const rows=[['request_id','project','api_key','model','created_at_utc','input_tokens','output_tokens','cache_hit_tokens','duration_ms','cost_usd','status','invoice_id'],...filteredLogs().map(l=>[l.id,project(l.project).name,keyById(l.key)?.name||'',model(l.model).name,l.createdAt,l.input,l.output,l.cache,l.duration??'',cost(l).toFixed(6),l.status,l.invoice||''])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='ukus-demo-inference-kayitlari.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Filtrelenen demo kayıtları CSV olarak indirildi.');}
   const handlers={
     'toggle-theme':()=>setTheme(document.documentElement.dataset.theme === 'obsidian' ? 'light' : 'obsidian'),
     'new-team':()=>teamModal(),
@@ -418,8 +458,7 @@
     'plans':()=>openModal('Demo abonelik planları',`<p>Plan değiştirince mevcut abonelik sona erer ve yeni abonelik başlar; süresi dolmamış indirimler yeni aboneliğe taşınır. Plan seçimi ödeme başlatmaz.</p>${['Developer','Team','Enterprise'].map((p,i)=>`<button class="modal-model ${activeSub().plan===p?'selected':''}" data-plan="${p}">${icon(i===0?'code':i===1?'users':'server')}<div class="grow"><strong>${p}</strong><small>${['Kişisel geliştirme · Kullanım bazlı','Takımlar ve ortak projeler · Örnek plan','Organizasyon yönetimi · Örnek plan'][i]}</small></div>${activeSub().plan===p?'<span class="badge">Seçili</span>':'<span class="muted small">Demo seç</span>'}</button>`).join('')}`),
     'attach-discount':()=>{const sub=activeSub(),options=state.discounts.filter(d=>discountState(d)!=='expired'&&!subDiscounts(sub).includes(d));openModal('İndirim ata',`<p>${sub.plan} aboneliğine katalogdaki bir indirimi ekle. Geçerli ve başlamamış indirimlerin toplamı %100’ü geçemez.</p>${options.length?`<form data-form="attach-discount"><div class="form-field"><label for="field-discount">İndirim</label><select id="field-discount" name="discount">${options.map(d=>`<option value="${d.id}">${escape(d.name)} · %${d.rate} · ${fmtDate(d.validFrom)} – ${d.validTo?fmtDate(d.validTo):'süresiz'}</option>`).join('')}</select></div>${actions('İndirimi ata')}</form>`:'<p class="muted small">Atanabilecek indirim yok. Yeni bir indirim tanımlayabilirsin.</p>'}`);},
     'new-discount':()=>openModal('İndirim tanımla',`<p>Yeni indirim kataloğa eklenir ve etkin aboneliğe atanır. Oran %0 ile %100 arasındadır; bitiş başlangıçtan önce olamaz.</p><form data-form="discount">${field('İndirim adı','name','ör. Hackathon indirimi')}${field('Oran (%)','rate','','number','min="0.01" max="100" step="0.01"')}<div class="split-fields">${dateInput('Başlangıç','validFrom',localInput(new Date().toISOString()).slice(0,10))}${dateInput('Bitiş (isteğe bağlı)','validTo','',false)}</div>${actions('Tanımla ve ata')}</form>`),
-    'provider-add':addProviderModel,
-    'preview-payment':()=>{closeModal();toast('Ödeme akışı ön izlendi. Gerçek ödeme yapılmadı.');}
+    'provider-add':addProviderModel
   };
   document.addEventListener('click',e=>{
     const b=e.target.closest('button,a[data-page]');if(!b)return;
@@ -458,7 +497,8 @@
       closeModal();render();toast(`${d.plan} demo planı başladı; ${old.plan} aboneliği sona erdi. Ödeme yapılmadı.`);return;
     }
     if(d.detachDiscount){const sub=activeSub(),disc=state.discounts.find(x=>x.id===d.detachDiscount);state.subscriptionDiscounts=state.subscriptionDiscounts.filter(x=>!(x.subscription===sub.id&&x.discount===disc.id));render();toast(`${disc.name} abonelikten kaldırıldı.`);return;}
-    if(d.invoice){const i=state.invoices.find(i=>i.id===d.invoice);openModal('Demo fatura detayı',`<p class="mono">${i.id}</p><dl class="detail-list">${[['Dönem',i.period],['Müşteri',escape(customer().name)],['Durum',i.status],['Toplam',money(i.amount)]].map(([l,v])=>`<div class="detail-row"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>${notice('Bu bir örnek faturadır; mali belge değildir.')}<div class="modal-actions"><button class="btn" data-action="close-modal">Kapat</button>${i.status==='Bekliyor'?'<button class="btn primary" data-action="preview-payment">Ödeme akışını ön izle</button>':''}</div>`);return;}
+    if(d.invoice){invoiceDetail(state.invoices.find(i=>i.id===d.invoice));return;}
+    if(d.payInvoice){payModal(state.invoices.find(i=>i.id===d.payInvoice));return;}
 
     if(d.editCapacity){
       const p=getProvider(d.editCapacity), active=activeInstances(p.id);
@@ -524,6 +564,18 @@ const key={id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••�
         closeModal();render();toast(editId?'Takım güncellendi.':'Takım oluşturuldu.');return;
       }
       case 'org':{customer().name=v.name;closeModal();render();toast('Organizasyon adı güncellendi.');return;}
+      case 'payment':{
+        const inv=state.invoices.find(i=>i.id===f.dataset.invoiceId),amount=cents(Number(v.amount));
+        // The reference is the idempotency key: the same submission is never recorded twice.
+        if(state.payments.some(p=>p.reference===v.reference)){toast('Bu ödeme zaten işlendi; ikinci tahsilat kaydı oluşturulmadı.');return;}
+        if(!Number.isFinite(amount)||amount<=0){toast('Pozitif bir tutar gir.');return;}
+        if(amount>remaining(inv)){toast(`Fazla ödeme reddedildi. Kalan tutar ${money(remaining(inv))}.`);return;}
+        const status=v.method==='fail'?'failed':'success';
+        state.payments.push({id:'PAY-'+uid().replaceAll('-','').slice(0,8),invoice:inv.id,amount,method:v.method,reference:v.reference,status,at:new Date().toISOString()});
+        render();
+        if(status==='failed'){closeModal();toast('Demo ödeme başarısız oldu; fatura tutarı değişmedi. Gerçek ödeme yapılmadı.');return;}
+        closeModal();toast(`${money(amount)} demo ödeme kaydedildi; fatura ${INVOICE_STATUS[invoiceStatus(inv)][0].toLocaleLowerCase('tr')}. Gerçek ödeme yapılmadı.`);return;
+      }
       case 'attach-discount':{
         const sub=activeSub(),disc=state.discounts.find(x=>x.id===v.discount);
         if(!disc||subDiscounts(sub).includes(disc)){toast('Bu indirim abonelikte zaten var.');return;}
@@ -586,6 +638,13 @@ const key={id:uid(),name:v.name,project:v.project,masked:'uk_demo_••••�
   window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'playground'));
   function updateModelCount(){const el=$('#model-count');if(el)el.textContent=`${filteredModels().length} model`;}
   state.filters.overviewMonth = currentPeriod();
+  issueInvoices();
+  // Demo payment history: August is settled; September has one failed attempt for the organization.
+  for(const inv of state.invoices){
+    const paidAt=new Date(Date.parse(inv.issuedAt)+4*864e5).toISOString();
+    if(inv.period==='2026-08'||inv.customer==='ind-demo')state.payments.push({id:`PAY-${inv.id}`,invoice:inv.id,amount:inv.total,method:'saved',reference:`ref_seed_${inv.id}`,status:'success',at:paidAt});
+    else state.payments.push({id:`PAY-${inv.id}-F`,invoice:inv.id,amount:inv.total,method:'fail',reference:`ref_seed_${inv.id}_f`,status:'failed',at:paidAt});
+  }
   setTheme(readTheme(), false);
   navigate(location.hash.slice(1)||'playground');
 })();
