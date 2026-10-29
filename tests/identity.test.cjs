@@ -1,0 +1,64 @@
+// Kimlik ve organizasyon — sahibi: Anıl Serdar Ünal
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture } = require('./helpers/fixture.cjs');
+
+test('projects, plan and invoices belong to exactly one customer type', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  assert.deepEqual([...w.document.querySelectorAll('.project-item')].map(el=>el.textContent.trim()),['inference-service','research-lab'],'Organization does not list individual projects');
+  click('[data-page="billing"]');
+  assert.match(q('.billing-plan').textContent,/Team/);
+  assert.doesNotMatch(q('#invoice-table tbody').textContent,/INV-P-/);
+  click('[data-action="new-project"]');
+  assert.deepEqual([...w.document.querySelectorAll('[name="teams"]')].map(o=>o.value),['team_platform','team_research']);
+  click('[data-action="close-modal"]');
+  click('[data-action="account"]');click('[data-account="individual"]');
+  click('[data-page="projects"]');click('[data-action="new-project"]');
+  assert.equal(w.document.querySelector('[name="teams"]'),null,'Individual projects have no team');
+  fill('[name="name"]','solo-app');submit('[data-form="project"]');
+  assert.match(q('.project-grid').textContent,/solo-app/);
+  assert.match(q('.project-grid').textContent,/Bireysel/);
+  click('[data-page="billing"]');
+  assert.match(q('.billing-plan').textContent,/Developer/);
+  assert.match(q('#invoice-table tbody').textContent,/INV-P-2026-09/);
+  assert.doesNotMatch(q('#invoice-table tbody').textContent,/INV-2026-08/);
+  click('[data-action="account"]');click('[data-account="organization"]');
+  assert.doesNotMatch(q('.sidebar').textContent,/solo-app/);
+});
+
+test('organization manages teams, many-to-many memberships, team projects and member roles', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="organization"]');
+  assert.match(q('[data-member="user_1"]').textContent,/Platform/);
+  assert.match(q('[data-member="user_1"]').textContent,/Araştırma/,'A user can be in several teams');
+  assert.match(q('[data-team="team_platform"]').textContent,/inference-service, research-lab/,'A project can be in several teams');
+  click('[data-action="new-team"]');
+  fill('[name="name"]','Platform');submit('[data-form="team"]');
+  assert.match(q('#toast').textContent,/zaten var/);
+  fill('[name="name"]','Ürün');
+  click('[name="members"][value="user_2"]');click('[name="members"][value="user_3"]');click('[name="projects"][value="inference"]');
+  submit('[data-form="team"]');
+  const team=[...w.document.querySelectorAll('[data-team]')].find(el=>el.textContent.includes('Ürün'));
+  assert.match(team.textContent,/2 üye/);assert.match(team.textContent,/inference-service/);
+  assert.match(q('[data-member="user_3"]').textContent,/Araştırma/);assert.match(q('[data-member="user_3"]').textContent,/Ürün/);
+  click('[data-edit-member="user_2"]');fill('[name="role"]','Görüntüleyici','change');submit('[data-form="member"]');
+  assert.match(q('[data-member="user_2"]').textContent,/Görüntüleyici/);
+  click('[data-edit-member="user_1"]');fill('[name="role"]','Geliştirici','change');submit('[data-form="member"]');
+  assert.match(q('#toast').textContent,/en az bir yönetici/);
+  click('[data-action="close-modal"]');
+  click('[data-remove-member="user_1"]');assert.match(q('#toast').textContent,/Son yönetici/);
+  click('[data-remove-member="user_3"]');click('[data-confirm-remove-member]');
+  assert.equal(w.document.querySelector('[data-member="user_3"]'),null);
+  click('[data-action="new-member"]');fill('[name="name"]','Kopya');fill('[name="email"]','PLATFORM@example.com');submit('[data-form="member"]');
+  assert.match(q('#toast').textContent,/zaten kayıtlı/);
+  click('[data-action="close-modal"]');
+  click(`[data-delete-team="${team.dataset.team}"]`);click('[data-confirm-delete-team]');
+  assert.doesNotMatch(q('main').textContent,/Ürün/);
+  click('[data-action="edit-org"]');fill('[name="name"]','UKUŞ Labs');submit('[data-form="org"]');
+  assert.match(q('[data-org-name]').textContent,/UKUŞ Labs/);
+  assert.match(q('.workspace-switch').textContent,/UKUŞ Labs/);
+  click('[data-page="projects"]');click('[data-action="new-project"]');
+  fill('[name="name"]','multi-team');click('[name="teams"][value="team_research"]');submit('[data-form="project"]');
+  const card=[...w.document.querySelectorAll('.project-card')].find(c=>c.textContent.includes('multi-team'));
+  assert.match(card.querySelector('.tag').textContent,/Platform, Araştırma/);
+});

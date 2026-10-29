@@ -1,0 +1,5 @@
+-- 30_billing.sql — sahibi: Yavuz Selim Oktar
+-- Tablolar (5): subscription, discount, subscription_discount, invoice, payment.
+-- Bağımlılık: 10_identity.sql (customer).
+-- Arayüz karşılığı: src/billing.js, src/data/billing.js.
+-- Henüz SQL yazılmadı.

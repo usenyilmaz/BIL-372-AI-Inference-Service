@@ -1,0 +1,5 @@
+-- 40_inference.sql — sahibi: Ural Şenyılmaz
+-- Tablo (1): inference_request. Kapasite ayırma/sonlandırma yordamları da sahibince yazılır.
+-- Bağımlılık: 20_models_access.sql (api_key, model_price) ve 30_billing.sql (invoice).
+-- Arayüz karşılığı: src/inference.js, src/data/inference.js.
+-- Henüz SQL yazılmadı.

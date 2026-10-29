@@ -56,7 +56,7 @@ Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasın
 
 ## Sağlayıcı ve instance kapasitesi
 
-- `data.js` içindeki `providers` nesneleri `id`, `name`, `email` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
+- `src/data/models.js` içindeki `providers` nesneleri `id`, `name`, `email` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
 - Başlangıç demo kapasiteleri: Anthropic 4, OpenAI 6, Google 8, DeepSeek 3, Meta 2 ve Mistral 2. Bunlar bu hizmetin örnek değerleridir; gerçek şirketlerin limitleri değildir.
 - Bir aktif inference isteği bir instance kullanır. Aynı sağlayıcının tüm modelleri, projeleri ve sohbet oturumları tek kapasite havuzunu paylaşır. Farklı sağlayıcıların havuzları bağımsızdır.
 - Sağlayıcı panelinden maksimum kapasite düzenlenir. Pozitif tam sayı gerekir; limit mevcut aktif instance sayısının altına indirilemez. Yeni modeller seçilen sağlayıcıya bağlanır ve aynı limiti kullanır.
@@ -67,12 +67,12 @@ Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasın
 
 ## Veri ve maliyet davranışı
 
-- `data.js` başlangıç demo verilerini içerir. `app.js` arayüzü ve yalnızca bellekteki etkileşimleri yönetir.
+- `src/data/` başlangıç demo verilerini alan başına ayrı dosyalarda içerir. `src/` altındaki modüller arayüzü ve yalnızca bellekteki etkileşimleri yönetir.
 - Demo sohbetler hazır metinleri akış halinde gösterir. Mesaj içeriği bir sağlayıcıya gönderilmez; token sayısı karakter sayısından yaklaşık olarak hesaplanır.
 - Demo istekler başladığı anda "Çalışıyor" durumuyla oturum kayıtlarına ve genel istek listesine eklenir; tamamlanınca "Başarılı", durdurulunca "İptal edildi", hata alınca "Hata" olur. Yalnızca başarılı istekler ücretlendirilir.
-- `data.js`, 1 Ağustos – 24 Ekim 2026 arası için deterministik örnek geçmiş üretir; böylece kayıtlar, kullanım ve faturalar birden fazla dönem içerir.
+- `src/data/inference.js`, 1 Ağustos – 24 Ekim 2026 arası için deterministik örnek geçmiş üretir; böylece kayıtlar, kullanım ve faturalar birden fazla dönem içerir.
 - Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`.
-- Fiyatlar `data.js` içindeki `prices` dönemlerinde (`validFrom`) tutulur. Fiyat değişikliği eski kaydı düzenlemez, yeni bir dönem açar; geçmişe tarihli dönem açılamaz, ileri tarihli dönem "Planlandı" olarak görünür. Her istek başladığı anda geçerli dönemin `priceId` değerini saklar, bu yüzden eski isteklerin maliyeti değişmez.
+- Fiyatlar `src/data/models.js` içindeki `prices` dönemlerinde (`validFrom`) tutulur. Fiyat değişikliği eski kaydı düzenlemez, yeni bir dönem açar; geçmişe tarihli dönem açılamaz, ileri tarihli dönem "Planlandı" olarak görünür. Her istek başladığı anda geçerli dönemin `priceId` değerini saklar, bu yüzden eski isteklerin maliyeti değişmez.
 - API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ekranı kart veya hesap bilgisi istemez ve para tahsil etmez; yalnızca bellekteki demo faturanın durumunu günceller.
 - API örneğindeki `api.example.com` gerçek bir servis değildir.
 
@@ -90,10 +90,23 @@ Testler kullanıcı akışlarını, tema tercihlerini, sağlayıcı/model ilişk
 
 ## Dosyalar
 
-- `index.html` — başlangıç sayfası ve erişilebilir diyalog/toast alanları.
+Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sahiplik ve çalışma kuralları için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bak.
+
+- `index.html` — başlangıç sayfası, erişilebilir diyalog/toast alanları ve betiklerin yükleme sırası.
 - `styles.css` — tasarım sistemi, masaüstü ve mobil düzen.
 - `assets/fonts/` — yerel Manrope/Geist Mono yazı tipleri ve lisansları.
-- `app.js` — ekranlar, durum yönetimi ve demo etkileşimleri.
-- `data.js` — örnek modeller, projeler, bağlantılar ve istekler.
-- `serve.py` / `serve.mjs` — Python veya Node ile yerel statik ön izleme.
-- `tests/ui.test.cjs` — kullanıcı akışı ve maliyet hesaplama testleri.
+- `src/core.js` — ortak kabuk: yardımcılar, modül kaydı (`UKUS.register` / `UKUS.provide`), düzen, modal ve olay yönlendirme.
+- `src/identity.js` — müşteri, proje, organizasyon, takım ve üye ekranları.
+- `src/models.js` — model kataloğu, fiyat dönemleri ve sağlayıcı paneli.
+- `src/access.js` — API anahtarları ve MCP bağlantıları.
+- `src/inference.js` — çalışma alanı, istek yaşam döngüsü, instance kapasitesi ve istek kayıtları.
+- `src/billing.js` — abonelik, indirim, fatura ve ödeme.
+- `src/overview.js` — kullanım ve maliyet paneli.
+- `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
+- `src/data/*.js` — alan başına örnek veriler.
+- `serve.mjs` — Node ile yerel ön izleme; `server/routes/*.mjs` içindeki `/api/*` route'larını otomatik yükler.
+- `server/` — backend iskeleti (`/api/health`); veritabanı bağlantısı henüz yok.
+- `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
+- `db/` — MySQL teslim dosyaları; sahiplik ve sıralama için ayrıldı, SQL henüz yazılmadı.
+- `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
+- `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü.

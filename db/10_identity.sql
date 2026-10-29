@@ -1,0 +1,6 @@
+-- 10_identity.sql — sahibi: Anıl Serdar Ünal
+-- Tablolar (8): customer, individual_user, organization, org_user, team, org_user_team, project, team_project.
+-- Sıra: customer → individual_user / organization → org_user, team, project → org_user_team, team_project.
+-- Müşteri oluşturma yordamı (tam ve ayrık alt tür) bu dosyada veya 50_business_rules.sql içinde sahibince yazılır.
+-- Arayüz karşılığı: src/identity.js, src/data/identity.js.
+-- Henüz SQL yazılmadı.
