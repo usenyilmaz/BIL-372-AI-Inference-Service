@@ -1,0 +1,84 @@
+// API anahtarları ve MCP — sahibi: Ural Şenyılmaz
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture } = require('./helpers/fixture.cjs');
+
+test('project, API key and MCP lifecycle are scoped to the selected project', async t => {
+  const { q, click, fill, submit, copied } = fixture(t);
+  click('[data-action="new-project"]');
+  fill('[name="name"]', 'test-project'); fill('[name="desc"]', 'UI akışını test et');
+  submit('[data-form="project"]');
+  const open = [...q('.project-grid').querySelectorAll('[data-project]')].at(-1);
+  open.click();
+  assert.match(q('.breadcrumbs').textContent, /test-project/);
+  click('[data-page="keys"]'); click('[data-action="new-key"]');
+  fill('[name="name"]', 'test-key'); submit('[data-form="key"]');
+  assert.match(q('#modal').textContent, /uk_demo_/);
+  click('#copy-new-key'); await Promise.resolve();
+  assert.match(copied(), /^uk_demo_[\da-f]+$/);
+  click('[data-action="close-modal"]');
+  const row = q('tbody tr'); assert.match(row.textContent, /test-key/); assert.match(row.textContent, /test-project/);
+  row.querySelector('[data-revoke]').click();
+  click('[data-confirm-revoke]');
+  assert.match(q('tbody tr').textContent, /İptal edildi/);
+  assert.equal(q('tbody tr [data-revoke]').disabled, true);
+  click('[data-page="mcp"]'); click('[data-action="new-mcp"]');
+  fill('[name="name"]', 'Demo tools'); fill('[name="url"]', 'https://example.com/mcp');
+  submit('[data-form="mcp"]');
+  assert.equal(q('[role="switch"]').getAttribute('aria-checked'), 'true');
+  click('[role="switch"]');
+  assert.equal(q('[role="switch"]').getAttribute('aria-checked'), 'false');
+  click('[role="switch"]'); click('[data-page="playground"]');
+  assert.match(q('.context').textContent, /Demo tools/);
+});
+
+test('requests are sent with a project API key and revoked keys cannot start new requests', t => {
+  const {w,q,click,fill,submit,finishStream}=fixture(t);
+  click('[data-page="keys"]');
+  assert.match(q('[data-key-row="key_demo_4"]').textContent,/İptal edildi · 15\.09\.2026/);
+  assert.ok(Number(q('[data-key-row="key_demo_4"] [data-key-requests]').textContent)>0,'Revoked key keeps its usage history');
+  const before=Number(q('[data-key-row="key_demo_1"] [data-key-requests]').textContent.replace(/\./g,''));
+  click('[data-page="playground"]');
+  assert.equal(q('#composer-key').value,'key_demo_1');
+  assert.deepEqual([...q('#composer-key').options].map(o=>o.value),['key_demo_1'],'Revoked keys are not offered');
+  fill('#prompt','Anahtarlı istek');submit('#chat-form');finishStream();
+  click('[data-tab="trace"]');
+  assert.match(q('tbody tr').textContent,/development-key/);
+  click('[data-page="keys"]');
+  assert.equal(Number(q('[data-key-row="key_demo_1"] [data-key-requests]').textContent.replace(/\./g,'')),before+1);
+  click('[data-revoke="key_demo_1"]');click('[data-confirm-revoke]');
+  click('[data-page="playground"]');
+  assert.equal(w.document.querySelector('#composer-key'),null);
+  click('[data-action="new-chat"]');fill('#prompt','İptal anahtarla istek');submit('#chat-form');
+  assert.match(q('#toast').textContent,/etkin API anahtarı yok/);
+  assert.equal(w.document.querySelectorAll('.message').length,0);
+  click('[data-page="keys"]');click('[data-action="new-key"]');
+  fill('[name="name"]','new-key');submit('[data-form="key"]');click('[data-action="close-modal"]');
+  click('[data-page="playground"]');
+  assert.equal(q('#composer-key').selectedOptions[0].textContent,'new-key');
+  submit('#chat-form');finishStream();
+  assert.equal(w.document.querySelectorAll('.message').length,2);
+});
+
+test('MCP connections can be edited and deleted; URLs with credentials are rejected', t => {
+  const {w,q,click,fill,submit}=fixture(t);
+  click('[data-page="mcp"]');click('[data-action="new-mcp"]');
+  const tryUrl=url=>{fill('[name="name"]','Gizli araç');fill('[name="url"]',url);q('[data-form="mcp"]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));return q('#toast').textContent;};
+  assert.match(tryUrl('https://user:pass@tools.example.com/mcp'),/kullanıcı adı veya parola/);
+  assert.match(tryUrl('https://tools.example.com/mcp?api_key=abc'),/sorgu parametrelerinde/);
+  assert.match(tryUrl('http://tools.example.com/mcp'),/yalnızca HTTPS/);
+  assert.match(tryUrl('https://docs.example.com/mcp'),/zaten tanımlı/);
+  assert.equal(w.document.querySelectorAll('.connection-card').length,2,'Rejected URLs add nothing');
+  tryUrl('http://localhost:8080/mcp');
+  assert.match(q('#toast').textContent,/Demo bağlantı eklendi/);
+  click('[data-edit-mcp="docs"]');
+  assert.equal(q('[name="url"]').value,'https://docs.example.com/mcp');
+  fill('[name="name"]','Docs v2');fill('[name="url"]','https://docs.example.com/mcp/v2');submit('[data-form="mcp"]');
+  assert.match(q('main').textContent,/Docs v2/);
+  assert.match(q('main').textContent,/mcp\/v2/);
+  click('[data-delete-mcp="files"]');click('[data-confirm-delete-mcp]');
+  assert.doesNotMatch(q('main').textContent,/Filesystem/);
+  click('[data-page="playground"]');
+  assert.doesNotMatch(q('.context').textContent,/Filesystem/);
+  assert.match(q('.context').textContent,/Docs v2/);
+});

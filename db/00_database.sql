@@ -1,0 +1,4 @@
+-- 00_database.sql — sahibi: Anıl Serdar Ünal
+-- Veritabanı, ortak karakter kümesi ve oturum ayarları (MySQL 8.4, InnoDB, utf8mb4 / utf8mb4_0900_ai_ci).
+-- Uygulama bağlantıları UTC ve katı SQL modu kullanır. Ortak sözleşme: docs/mysql-is-dagilimi.md.
+-- Henüz SQL yazılmadı; bu dosya teslim hedefini ve sahipliği ayırır.

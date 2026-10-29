@@ -16,8 +16,21 @@
     } catch { /* Theme switching also works when browser storage is unavailable. */ }
   </script>
   <link rel="stylesheet" href="styles.css">
-  <script src="data.js" defer></script>
-  <script src="app.js" defer></script>
+  <!-- Seed data, one file per owner. inference.js needs models.js and access.js. -->
+  <script src="src/data/identity.js" defer></script>
+  <script src="src/data/models.js" defer></script>
+  <script src="src/data/access.js" defer></script>
+  <script src="src/data/billing.js" defer></script>
+  <script src="src/data/inference.js" defer></script>
+  <!-- Shell first, then domain modules in dependency order, main.js last. -->
+  <script src="src/core.js" defer></script>
+  <script src="src/identity.js" defer></script>
+  <script src="src/models.js" defer></script>
+  <script src="src/access.js" defer></script>
+  <script src="src/inference.js" defer></script>
+  <script src="src/billing.js" defer></script>
+  <script src="src/overview.js" defer></script>
+  <script src="src/main.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">İçeriğe geç</a>

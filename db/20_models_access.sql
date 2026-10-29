@@ -1,0 +1,5 @@
+-- 20_models_access.sql — sahibi: Ural Şenyılmaz
+-- Tablolar (5): provider, ai_model, model_price, api_key, mcp_connection.
+-- Bağımlılık: 10_identity.sql (project).
+-- Arayüz karşılığı: src/models.js, src/access.js, src/data/models.js, src/data/access.js.
+-- Henüz SQL yazılmadı.
