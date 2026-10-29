@@ -42,21 +42,21 @@ Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan
 | Ekran | Denenebilen işlemler |
 | --- | --- |
 | Çalışma alanı | Model seçimi, hazır istemler, akış halinde demo yanıt, durdurma, oturum geçmişi, model parametreleri, API kod örneği |
-| Genel bakış | Örnek token, istek, maliyet, cache hit göstergeleri ve kullanım grafiği |
-| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, Playground’da deneme |
-| İstek kayıtları | Arama, proje/durum filtreleri, maliyet dökümü, filtrelenmiş CSV indirme |
-| API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme |
-| MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, açma/kapatma |
-| Projeler | Yeni proje oluşturma, takım seçimi, projeye geçiş |
-| Organizasyon | Takımlar, üyeler ve roller; e-posta göndermeden demo üye ekleme |
-| Faturalandırma | Demo plan seçimi, öğrenci indirimi, örnek faturalar, ödeme akışı ön izlemesi |
-| Sağlayıcı paneli | Sağlayıcı seçimi, sağlayıcıya bağlı model ekleme, ortak instance kapasitesi ve fiyatları düzenleme |
+| Genel bakış | İstek kayıtlarından hesaplanan istek, token, maliyet ve cache hit göstergeleri; dönem (ay) ve proje filtresi, önceki dönemle karşılaştırma, günlük/aylık aktivite grafiği, model dağılımı, proje bazında kullanım tablosu |
+| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, güncel fiyat dönemi ve fiyat geçmişi, Playground’da deneme |
+| İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi durumları, arama, proje/model/dönem/durum filtreleri, 20'şerli sayfalama, maliyet dökümü, filtrelenmiş CSV indirme |
+| API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme; oluşturulma/iptal tarihi, son kullanım, anahtar başına istek ve maliyet. Çalışma alanındaki istekler seçili anahtarla kaydedilir; iptal edilmiş anahtarla yeni istek başlatılamaz |
+| MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, düzenleme (ad, URL, proje), silme, açma/kapatma; kimlik bilgisi gömülü (kullanıcı:parola@ veya token/anahtar parametreli) URL'ler, yerel geliştirme dışındaki HTTP adresleri ve projede tekrar eden adres/ad reddedilir |
+| Projeler | Yeni proje oluşturma, bir veya birden fazla takıma atama (bireysel hesapta takımsız), projeye geçiş, kayıtlardan hesaplanan istek/maliyet |
+| Organizasyon | Organizasyon adını düzenleme; takım oluşturma, yeniden adlandırma, silme; takım ↔ üye ve takım ↔ proje çoka-çok ilişkileri; üye ekleme (organizasyonda tekrar eden e-posta engellenir), rol ve takım düzenleme, üyeyi çıkarma (son yönetici korunur). E-posta veya davet gönderilmez |
+| Faturalandırma | Etkin abonelik ve abonelik geçmişi (plan değişince eski abonelik sona erer); abonelik indirimleri: katalogdan atama, yeni indirim tanımlama, kaldırma, geçerlilik tarihleri ve geçerli+başlamamış indirim toplamı için %100 sınırı; kayıtlardan hesaplanan dönem tahmini ve bütçe; kapanan her ay için faturalanmamış başarılı isteklerden üretilen faturalar (ara toplam, kesim anındaki indirim, toplam, ödenen, kalan), fatura detayı (model dökümü, ödemeler), ödeme ekranı (kısmi ödeme, başarısız ödeme simülasyonu, fazla ödeme ve aynı referansla tekrar ödeme reddi), ödeme geçmişi |
+| Sağlayıcı paneli | Ayrı "Sağlayıcı arayüzü" menüsü; sağlayıcı seçimi, yeni sağlayıcı ekleme, ad/e-posta düzenleme; tüm müşterilerin toplamı olarak (müşteri/proje bilgisi olmadan) dönem bazında model kullanım istatistikleri: istek, başarı oranı, token, cache hit, gelir; model ekleme, yayından kaldırma/yayına alma (kaldırılan model katalogda ve seçimde görünmez, geçmiş korunur), fiyat dönemleri ve ortak instance kapasitesi |
 
-Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal görünümler arasında geçiş yapılabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır; kurumsal projeler bir veya birden fazla takıma atanabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
 
 ## Sağlayıcı ve instance kapasitesi
 
-- `data.js` içindeki `providers` nesneleri `id`, `name` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
+- `data.js` içindeki `providers` nesneleri `id`, `name`, `email` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
 - Başlangıç demo kapasiteleri: Anthropic 4, OpenAI 6, Google 8, DeepSeek 3, Meta 2 ve Mistral 2. Bunlar bu hizmetin örnek değerleridir; gerçek şirketlerin limitleri değildir.
 - Bir aktif inference isteği bir instance kullanır. Aynı sağlayıcının tüm modelleri, projeleri ve sohbet oturumları tek kapasite havuzunu paylaşır. Farklı sağlayıcıların havuzları bağımsızdır.
 - Sağlayıcı panelinden maksimum kapasite düzenlenir. Pozitif tam sayı gerekir; limit mevcut aktif instance sayısının altına indirilemez. Yeni modeller seçilen sağlayıcıya bağlanır ve aynı limiti kullanır.
@@ -69,10 +69,11 @@ Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal görünümler ara
 
 - `data.js` başlangıç demo verilerini içerir. `app.js` arayüzü ve yalnızca bellekteki etkileşimleri yönetir.
 - Demo sohbetler hazır metinleri akış halinde gösterir. Mesaj içeriği bir sağlayıcıya gönderilmez; token sayısı karakter sayısından yaklaşık olarak hesaplanır.
-- Tamamlanan demo yanıtlar oturum kayıtlarına ve genel istek listesine eklenir. Durdurulan yanıtlar ücretli/tamamlanmış kayıt oluşturmaz.
+- Demo istekler başladığı anda "Çalışıyor" durumuyla oturum kayıtlarına ve genel istek listesine eklenir; tamamlanınca "Başarılı", durdurulunca "İptal edildi", hata alınca "Hata" olur. Yalnızca başarılı istekler ücretlendirilir.
+- `data.js`, 1 Ağustos – 24 Ekim 2026 arası için deterministik örnek geçmiş üretir; böylece kayıtlar, kullanım ve faturalar birden fazla dönem içerir.
 - Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`.
-- Sağlayıcı fiyatı değiştiğinde önceki kayıtların fiyat anlık görüntüsü korunur; yeni istekler yeni fiyatla hesaplanır.
-- API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ön izlemesi para tahsil etmez veya faturayı ödenmiş işaretlemez.
+- Fiyatlar `data.js` içindeki `prices` dönemlerinde (`validFrom`) tutulur. Fiyat değişikliği eski kaydı düzenlemez, yeni bir dönem açar; geçmişe tarihli dönem açılamaz, ileri tarihli dönem "Planlandı" olarak görünür. Her istek başladığı anda geçerli dönemin `priceId` değerini saklar, bu yüzden eski isteklerin maliyeti değişmez.
+- API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ekranı kart veya hesap bilgisi istemez ve para tahsil etmez; yalnızca bellekteki demo faturanın durumunu günceller.
 - API örneğindeki `api.example.com` gerçek bir servis değildir.
 
 ## Doğrulama
