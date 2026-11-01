@@ -85,4 +85,28 @@ $RECYCLE.BIN/
 .LSOverride
 ._*
 
+# JavaScript araç önbellekleri
+.eslintcache
+.parcel-cache/
+.turbo/
+*.tsbuildinfo
+.yarn/
+.pnp.*
+
+# Yerel MySQL verisi, ayarları ve dökümleri; db/ altındaki .sql teslim dosyaları takip edilir
+.mysql_history
+.mylogin.cnf
+my.ini
+my.cnf
+mysql-data/
+*.ibd
+*.dump
+*.sql.gz
+
+# Yerel yapay zekâ ajanı dosyaları
+.agents/
+skills-lock.json
+.claude/settings.local.json
+.claude/worktrees/
+
 # package.json, pnpm-lock.yaml, kaynak kodları, testler ve assets/ takip edilir.
