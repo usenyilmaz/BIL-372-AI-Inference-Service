@@ -1,0 +1,41 @@
+-- ural_seed.sql — sahibi: Ural Şenyılmaz. 50_business_rules.sql'den sonra çalışır.
+-- Beklenti: project_id 1 ve 2 kimlik seed'inden gelir (Anıl ile netleştirilecek). Yoksa FK hatasıyla durur.
+-- key_hash değerleri demo metinlerinin özetidir; gerçek anahtar veya kimlik bilgisi yoktur.
+
+INSERT INTO provider (provider_id, name, email, max_instances) VALUES
+  (1, 'Anthropic', 'partners@anthropic.example.com', 4),
+  (2, 'OpenAI', 'partners@openai.example.com', 6);
+
+-- Aynı sağlayıcıda iki model: ortak kapasite havuzu.
+INSERT INTO ai_model (model_id, provider_id, name) VALUES
+  (1, 1, 'Claude Sonnet'),
+  (2, 1, 'Claude Haiku'),
+  (3, 2, 'GPT-4o');
+
+-- İki fiyat dönemi (arayüzdeki dönemlerle aynı: 1 Temmuz ve 1 Ekim 2026, Europe/Istanbul).
+INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hit_price, valid_from) VALUES
+  (1, 1, 3.60000000, 18.00000000, 0.36000000, '2026-06-30 21:00:00.000000'),
+  (2, 1, 3.00000000, 15.00000000, 0.30000000, '2026-09-30 21:00:00.000000'),
+  (3, 2, 1.00000000,  5.00000000, 0.10000000, '2026-06-30 21:00:00.000000'),
+  (4, 3, 5.00000000, 15.00000000, 2.50000000, '2026-06-30 21:00:00.000000'),
+  (5, 3, 2.50000000, 10.00000000, 1.25000000, '2026-09-30 21:00:00.000000');
+
+-- key_id 3 iptal edilmiş anahtardır.
+INSERT INTO api_key (key_id, project_id, label, key_hash, key_hint, created_at, revoked_at) VALUES
+  (1, 1, 'development-key', SHA2('demo-development-key', 256), 'a9f2', '2026-07-28 09:12:00.000000', NULL),
+  (2, 2, 'research-key', SHA2('demo-research-key', 256), 'b4c8', '2026-07-30 13:40:00.000000', NULL),
+  (3, 1, 'old-ci-key', SHA2('demo-old-ci-key', 256), '0e5b', '2026-07-25 08:00:00.000000', '2026-09-15 07:30:00.000000');
+
+INSERT INTO mcp_connection (mcp_id, project_id, name, server_url) VALUES
+  (1, 1, 'Documentation', 'https://docs.example.com/mcp'),
+  (2, 2, 'Research docs', 'https://research.example.com/mcp');
+
+-- Geçmiş kayıtlar: eski fiyat döneminde başarılı bir istek ve iptal edilmiş anahtarın eski kullanımı.
+INSERT INTO inference_request
+  (request_id, idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
+   max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
+VALUES
+  (1, 'seed-old-price', 1, 1, 'success', 1248, 486, 768, fn_inference_cost(1248, 486, 768, 3.6, 18, 0.36), 4,
+   '2026-08-15 10:00:00.000000', '2026-08-15 10:00:00.000000', '2026-08-15 10:00:00.000000', '2026-08-15 10:00:01.000000'),
+  (2, 'seed-revoked-key', 3, 1, 'success', 100, 50, 0, fn_inference_cost(100, 50, 0, 3.6, 18, 0.36), 4,
+   '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '2026-09-01 10:00:01.000000');
