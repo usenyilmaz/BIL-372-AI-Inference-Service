@@ -42,6 +42,8 @@ winget install Python.Python.3.12
 
 MySQL için [MySQL Installer](https://dev.mysql.com/downloads/installer/)'ı indir, **MySQL Server** ve **MySQL Shell/Client** seç, kurulumda bir root parolası belirle. Kurulumdan sonra açık terminalleri kapatıp yeniden aç ki `PATH` güncellensin.
 
+> **PowerShell notu:** Windows PowerShell betik çalıştırmayı varsayılan olarak engelleyebilir. Bu durumda `npm` komutları `npm.ps1 cannot be loaded because running scripts is disabled on this system` hatası verir. Bu README'deki `npm` komutlarını PowerShell'de `npm.cmd` olarak yaz (`npm.cmd install`, `npm.cmd run dev`, `npm.cmd test`) ya da bir kez `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` çalıştır. Command Prompt ve Git Bash'te bu kısıtlama yoktur.
+
 Windows'ta `mysql` komutu genelde `PATH`'te olmaz. Her yeni terminalde şunu çalıştır ya da bu klasörü kalıcı olarak `PATH`'e ekle:
 
 ```powershell
@@ -90,11 +92,10 @@ Sadece görev dağılımı PDF'ini yeniden üreteceksen gerekir:
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-macOS/Linux'ta etkinleştirme komutu `source .venv/bin/activate` olur.
+Bu komutlar sanal ortamı etkinleştirmeden çalışır, yani PowerShell'in betik kısıtlamasına takılmaz. PDF aracını da aynı yolla çalıştır: `.venv\Scripts\python.exe tools/build_mysql_assignment_pdf.py`. macOS/Linux'ta `source .venv/bin/activate` ile etkinleştirip `pip install -r requirements.txt` yazman yeterli.
 
 ### 4. (İsteğe bağlı) Veritabanını kur
 
@@ -166,6 +167,7 @@ macOS/Linux'ta `mysql` `PATH`'teyse `MYSQL_PWD='<root parolan>' node db/tests/ru
 
 | Belirti | Çözüm |
 | --- | --- |
+| `npm.ps1 cannot be loaded because running scripts is disabled on this system` ya da `Activate.ps1 cannot be loaded` | PowerShell betikleri engelliyor. `npm` yerine `npm.cmd` yaz (`npm.cmd run dev`, `npm.cmd test`); sanal ortamı `.venv\Scripts\activate.bat` ile Command Prompt'ta etkinleştir. Kalıcı çözüm, sadece kendi kullanıcın için: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`. |
 | `Ön izleme başlatılamadı: listen EADDRINUSE` | 3000 portu dolu. Diğer sunucuyu kapat ya da başka port kullan (`$env:PORT = 3001`). |
 | `'mysql' is not recognized` / `mysql: command not found` | MySQL `bin` klasörünü `PATH`'e ekle (yukarıdaki Windows notu) ya da testlerde `MYSQL_BIN` kullan. |
 | `ERROR 1045 (28000): Access denied` | Root parolası yanlış ya da verilmedi. `-p` ile sor ya da `MYSQL_PWD` değişkenini ayarla. |
