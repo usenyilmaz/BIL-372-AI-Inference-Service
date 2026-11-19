@@ -12,7 +12,8 @@ Uygulama **koşuyor**, yani çalışan bir beta sürümü var:
 
 1. Arayüz ve API **tek bir FastAPI süreci** üzerinden sunulur. FastAPI MySQL'e bağlanır; ön yüzdeki veriler artık veritabanından gelir ve sayfa yenilenince kaybolmaz.
 2. **Bireysel** ya da **kurumsal** kullanıcı hesap açar, giriş yapar, model seçer ve konuşur.
-3. Beta süresince katalogdaki **bütün modeller tek bir yerel modele yönlendirilir:** `qwen2.5:1.5b` (Ollama). Arayüz bunu açıkça gösterir.
+3. Beta süresince katalogdaki **bütün modeller tek bir yerel modele yönlendirilir:** **Qwen/Qwen3-0.6B** (llama.cpp `llama-server`). Arayüz bunu açıkça gösterir.
+7. Sorgu, güncelleme ve ekleme işlerinin bir kısmını ekip **kendi eliyle** yazar. Bu yerler kodda `<isim> with hand` bayrağıyla işaretlidir (bkz. "Elle yazılacak sorgular").
 4. Bireysel hesap **önce bakiye yükler, sonra kullanır.** Bireysel kullanım faturalanmaz. Kurumsal hesap kullanım faturası almaya devam eder.
 5. **Sağlayıcı** kendi hesabıyla giriş yapar; sadece kendi modellerini, fiyatlarını ve istatistiklerini görür.
 6. Aynı kurulum hem geliştiricinin bilgisayarında hem Raspberry Pi 5 üzerinde çalışır.
@@ -23,7 +24,8 @@ Uygulama **koşuyor**, yani çalışan bir beta sürümü var:
 | --- | --- | --- |
 | Backend | **FastAPI her şeyi sunar:** `index.html`, `src/`, `assets/` ve `/api/*`. Node sadece arayüz testleri (`npm test`, `npm run check`) için kalır; `serve.mjs` ve `server/` kaldırılır. | Pi'de tek süreç, tek port, tek yapılandırma. |
 | Hesap ve giriş | **19 tablo korunur.** Giriş için mevcut tablolara sütun eklenir (`password_hash`, `disabled_at`, `last_login_at`). Oturum imzalı çerezle tutulur, oturum tablosu yok. | Ara rapordaki 19 tablo değişmez; final raporunda sadece "sütun eklendi" diye açıklanır. |
-| Beta LLM | **Ollama + `qwen2.5:1.5b`** (yaklaşık 1 GB). Pi'de bellek sıkışırsa yedek olarak `qwen2.5:0.5b`. Model adı `.env` ile değişir (`LLM_MODEL`). | Aşağıdaki LLM bölümüne bakın: gpt-oss bu donanımlarda çalışmıyor. |
+| Beta LLM | **`Qwen/Qwen3-0.6B`** (GGUF, `Q8_0`), **llama.cpp `llama-server`** ile. Ollama yok. Adres ve model `.env` ile değişir (`LLM_BASE_URL`, `LLM_MODEL`). | Ekip kararı. Bu laptopta ve Pi'de CPU ile çalışır; gpt-oss bu donanımlarda çalışmıyor. |
+| Elle yazılacak sorgular | Her kişinin FastAPI'deki belirli SELECT, INSERT ve UPDATE sorgularını coding agent boş bırakır ve `<isim> with hand` bayrağıyla işaretler. Kişi o sorguyu kendi yazar. | FastAPI'yi ve SQL'i öğrenmek için. Ayrıntılar "Elle yazılacak sorgular" bölümünde. |
 | Ödeme modeli | **Bireysel hesap ön ödemeli** (bakiye yükle, kullan; kullanım faturası yok), **kurumsal hesap sonradan ödemeli** (aylık kullanım faturası, bugünkü model). Ayrıntılar aşağıdaki "Ödeme modeli" bölümünde. | Kullanıcının isteği; tasarım Yavuz'un #8'deki önerisine dayanıyor. Yeni tablo gerekmez. |
 
 ## Ödeme modeli: ne değişiyor?
@@ -53,25 +55,29 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 
 **Bu değişikliğin dokunduğu görevler:** D1–D6 (aşağıda), U2 (`reserved_amount`), Y4–Y5 (yükleme, bakiye, ekranlar).
 
-## LLM: neden gpt-oss değil, ne çalışacak?
+## LLM: Qwen3-0.6B, llama.cpp üzerinde
 
-- **gpt-oss-20b** (gpt-oss ailesinin en küçüğü) yaklaşık 16 GB bellek istiyor. Pi 5 8 GB'ta GPU olmadan çalışmaz; SSD'ye swap ile yüklense bile token başına saniyeler sürer. Bu laptop (13.7 GB RAM, ayrı GPU yok) için de sınırda ve yavaş. gpt-oss-120b hiç söz konusu değil.
+- **Neden gpt-oss değil?** gpt-oss ailesinin en küçüğü (gpt-oss-20b) yaklaşık 16 GB bellek istiyor. Pi 5 8 GB'ta GPU olmadan çalışmaz; SSD'ye swap ile yüklense bile token başına saniyeler sürer.
 - **Her model için ayrı LLM çalıştırmak mümkün değil:** her biri ayrı bellek ister. Bunun yerine katalogdaki her model (Claude, GPT, Gemini…) arka planda **aynı yerel modele** gider. İstek kaydında hem seçilen katalog modeli hem gerçekte çalışan model tutulur.
-- **`qwen2.5:1.5b`:**
-  - Ollama hem Windows'ta hem Raspberry Pi OS 64-bit'te (ARM64) çalışır.
-  - Model yaklaşık 1 GB; RAM'de 1.5–2 GB yer kaplar.
-  - Pi 5'te CPU ile saniyede birkaç token, bu laptopta daha hızlı.
-  - Türkçe yanıt verebilir.
-- **Ölçüm:** Ollama her yanıtta giriş (`prompt_eval_count`) ve çıkış (`eval_count`) token sayısını döner. Beta'da token sayıları gerçek olur, ama cache hit her zaman 0'dır.
+- **Model:** **`Qwen/Qwen3-0.6B`.** llama.cpp GGUF dosyası istediği için resmi GGUF sürümü kullanılır: `Qwen/Qwen3-0.6B-GGUF`, `Q8_0` nicemlemesi.
+  - Dosya 1 GB'ın altında; RAM'de bağlamla birlikte yaklaşık 1–1.5 GB yer kaplar.
+  - Bu laptopta da, Pi 5'te de CPU ile çalışır.
+- **Çalıştırıcı:** **llama.cpp'nin `llama-server`'ı.** Ollama kullanılmaz.
+  - `llama-server` OpenAI uyumlu bir uç nokta sunar (`/v1/chat/completions`, akış destekli). FastAPI buna `httpx` ile bağlanır.
+  - Windows: llama.cpp'nin GitHub sürümlerinden hazır CPU derlemesi.
+  - Pi: kaynak koddan `cmake` ile derlenir (ARM64).
+  - Örnek başlatma: `llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2`. Model dosyası ilk çalıştırmada indirilir; Pi'de SSD'ye kaydedilir.
+- **Qwen3'ün "düşünme" modu:** Qwen3 yanıttan önce `<think>…</think>` bloğu üretebilir. Beta'da bu kapatılır (sohbet şablonunda `enable_thinking=false` ya da istemde `/no_think`). Kapatılamayan durumda düşünme metni kullanıcıya gösterilmez. Düşünme tokenları da çıkış tokenı sayıldığı için maliyete girer; bu kabul edilir.
+- **Ölçüm:** `llama-server` yanıtındaki `usage` alanı giriş (`prompt_tokens`) ve çıkış (`completion_tokens`) token sayısını verir. Yanıt önbellekten kullanılan prompt tokenlarını da bildiriyorsa (`timings.cache_n`) bu sayı cache hit olarak yazılır; bildirmiyorsa cache hit 0'dır. Bu, U3 sırasında doğrulanır.
 - **Maliyet:** Kullanıcının seçtiği katalog modelinin fiyatıyla hesaplanır. Böylece fiyat ve fatura mantığı gerçek veriyle denenir.
 - **Kapasite:** İki sınır birlikte uygulanır:
   - Sağlayıcı bazlı `max_instances`, yani mevcut mantık.
-  - Ollama'nın gerçek eşzamanlılığı (`OLLAMA_NUM_PARALLEL`, Pi'de 1–2). Bu ikincisi, FastAPI'de genel bir semafor olarak uygulanır.
-- **İleride:** 16 GB+ bir makine ya da barındırılan bir API bulunursa sadece `LLM_BASE_URL` ve `LLM_MODEL` değişir, kod aynı kalır.
+  - `llama-server`'ın gerçek eşzamanlılığı, yani `--parallel` ile açılan slot sayısı (Pi'de 1–2). Bu, FastAPI'de genel bir semafor olarak da uygulanır, böylece slot dolunca kullanıcı beklemek yerine anlaşılır bir ret alır.
+- **Yapılandırma:** `.env` içinde `LLM_BASE_URL=http://127.0.0.1:8080/v1` ve `LLM_MODEL=qwen3-0.6b`. İleride daha büyük bir model gelirse sadece bunlar değişir, kod aynı kalır.
 
 ## Raspberry Pi 5 dağıtım notları
 
-- **İşletim sistemi:** Raspberry Pi OS **64-bit** şart; Ollama ve MySQL ARM64 ister.
+- **İşletim sistemi:** Raspberry Pi OS **64-bit** şart; llama.cpp ARM64 derlemesi ve MySQL Docker imajı bunu ister.
 - **MySQL:** Raspberry Pi OS depolarında MySQL değil MariaDB var. MariaDB bu şemayla birebir uyumlu değil (CHECK, generated column ve `CAST(... AS BINARY)` davranışları farklı). MySQL bu yüzden **Docker'da `mysql:8.4` (arm64)** olarak çalıştırılır.
 - **Bellek bütçesi (8 GB):**
 
@@ -79,12 +85,12 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
   | --- | --- |
   | MySQL | 0.5–1 GB (`innodb_buffer_pool_size` 256–512 MB) |
   | FastAPI | 0.2 GB |
-  | Ollama + model | 2 GB |
-  | Pi'deki diğer sunucular | ~4 GB |
+  | `llama-server` + Qwen3-0.6B | 1–1.5 GB |
+  | Pi'deki diğer sunucular | ~4.5 GB |
 
-  Diğer sunucular 4 GB'tan fazla kullanıyorsa 0.5B modele geçilir.
-- **Disk:** Veriler 512 GB M.2 SSD'de tutulur (MySQL volume ve Ollama model klasörü). SD kart kullanılmaz.
-- **Servisler:** Üç servis, Pi açılınca kendiliğinden başlar: `ollama` (systemd), `mysql` (Docker, `restart: unless-stopped`) ve `ukus-api` (systemd + uvicorn).
+  Bellek sıkışırsa önce `-c` (bağlam) ve `--parallel` düşürülür.
+- **Disk:** Veriler 512 GB M.2 SSD'de tutulur: MySQL volume, llama.cpp ve GGUF model dosyası. SD kart kullanılmaz.
+- **Servisler:** Üç servis, Pi açılınca kendiliğinden başlar: `llama-server` (systemd), `mysql` (Docker, `restart: unless-stopped`) ve `ukus-api` (systemd + uvicorn).
 
 ## Sorularınızın cevapları: şu an ne var, ne eksik?
 
@@ -151,18 +157,19 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | B7 | Platform yöneticisi: sağlayıcı ve ilk sağlayıcı hesabı oluşturma, parola sıfırlama. | P1 |
 | B8 | Kurumsal üye ekleme (geçici parola), rol değiştirme, üyeyi çıkarınca girişin kapanması; ilk girişte parola değişimi. | P1 |
 | B9 | Parola değiştirme, profil düzenleme, hesabı kapatma (`disabled_at`). | P1 |
-| B10 | DB uygulama hesabı ve rolü (`ukus_app`): sadece `SELECT` ve yordamlarda `EXECUTE`; finans ve inference tablolarına doğrudan yazma yok. Bugün rol sadece Anıl'ın kimlik alanı için var. | P1 |
+| B10 | DB uygulama hesabı ve rolü (`ukus_app`): `SELECT`, yordamlarda `EXECUTE`, sadece elle yazılan sorguların tablolarında `INSERT/UPDATE` (`org_user_team`, `project`, `team_project`, `org_user` ve hesap sütunları, `model_price`, `api_key`, `mcp_connection`, `ai_model.is_active`, `discount`). Finans tablolarına ve `inference_request`'e doğrudan yazma yok. Bugün rol sadece Anıl'ın kimlik alanı için var. | P1 |
+| B11 | **İsteği kim attı, bilinmiyor.** `inference_request` → `api_key` → `project` zinciri müşteriyi verir ama kurumsal üyeyi vermez. "Şu kadardan fazla harcayan üyeler" (Y-H1) bu yüzden bugün yazılamaz. Çözüm: `api_key.owner_user_id` (NULL olabilir, `org_user`'a FK; bireysel hesapta NULL). Çalışma alanından atılan istek oturumdaki üyenin anahtarıyla yapılır. Yeni tablo yok. | P0 |
 
 ### C. Inference ve LLM
 
 | # | Eksik | Öncelik |
 | --- | --- | --- |
-| C1 | Ollama entegrasyonu: FastAPI → `LLM_BASE_URL`, akış halinde yanıt (SSE), zaman aşımı, Ollama kapalıysa anlaşılır hata. | P0 |
-| C2 | İstek yaşam döngüsü gerçek akışa bağlanmalı: `sp_inference_reserve` → Ollama → `sp_inference_finish` (başarılı/hata/iptal). Kullanıcı durdurursa Ollama isteği de kesilir. | P0 |
-| C3 | İstek kaydında gerçekte çalışan model (`served_model`, ör. `qwen2.5:1.5b`) ayrıca tutulur. Bu, `inference_request` tablosuna yeni bir sütun eklemek demek. | P0 |
+| C1 | `llama-server` entegrasyonu: FastAPI → `LLM_BASE_URL` (OpenAI uyumlu `/v1/chat/completions`), akış halinde yanıt (SSE), zaman aşımı, `llama-server` kapalıysa anlaşılır hata, Qwen3 düşünme modunun kapatılması. | P0 |
+| C2 | İstek yaşam döngüsü gerçek akışa bağlanmalı: `sp_inference_reserve` → `llama-server` → `sp_inference_finish` (başarılı/hata/iptal). Kullanıcı durdurursa `llama-server` isteği de kesilir. | P0 |
+| C3 | İstek kaydında gerçekte çalışan model (`served_model`, ör. `qwen3-0.6b`) ayrıca tutulur. Bu, `inference_request` tablosuna yeni bir sütun eklemek demek. | P0 |
 | C4 | Sohbet geçmişi: oturumlar bugün sadece tarayıcı belleğinde. Beta'da sayfa yenilenince sohbet kaybolursa kabul edilebilir mi? Öneri: mesaj içeriği DB'de tutulmaz (19 tablo, gizlilik); sadece istek kayıtları kalır. | P0 karar |
-| C5 | Gerçek eşzamanlılık sınırı (Ollama semaforu) ile sağlayıcı `max_instances` limitinin birlikte uygulanması; kuyruk yok, dolunca anlaşılır ret. | P1 |
-| C6 | Arayüzde beta etiketi: "Beta: bütün modeller Qwen2.5 1.5B'ye yönlendirilir". | P0 |
+| C5 | Gerçek eşzamanlılık sınırı (`llama-server` slot sayısı ve FastAPI semaforu) ile sağlayıcı `max_instances` limitinin birlikte uygulanması; kuyruk yok, dolunca anlaşılır ret. | P1 |
+| C6 | Arayüzde beta etiketi: "Beta: bütün modeller Qwen3-0.6B'ye yönlendirilir". | P0 |
 
 ### D. Faturalama ve bakiye
 
@@ -207,10 +214,108 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 
 | # | Eksik | Öncelik |
 | --- | --- | --- |
-| G1 | Pi kurulum rehberi (`docs/pi-kurulum.md`): 64-bit OS, SSD, Docker `mysql:8.4`, Ollama ve model indirme, Python ortamı, systemd servisleri, `.env`. | P0 |
-| G2 | Yerel geliştirme için de aynı adımlar: Windows'ta Ollama, `ollama pull qwen2.5:1.5b`, uvicorn ile çalıştırma; README'de "Çalıştırma" bölümü FastAPI'ye göre güncellenir. | P0 |
+| G1 | Pi kurulum rehberi (`docs/pi-kurulum.md`): 64-bit OS, SSD, Docker `mysql:8.4`, llama.cpp derleme ve GGUF model indirme, Python ortamı, systemd servisleri, `.env`. | P0 |
+| G2 | Yerel geliştirme için de aynı adımlar: Windows'ta llama.cpp hazır CPU derlemesi, `llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0`, uvicorn ile çalıştırma; `requirements.txt`e FastAPI tarafının paketleri, sistem araçlarına llama.cpp eklenir; README'de "Çalıştırma" bölümü FastAPI'ye göre güncellenir. | P0 |
 | G3 | Yedekleme: MySQL dökümü (`mysqldump`) için günlük cron. | P2 |
 | G4 | Ağ: beta Pi'nin yerel ağında (`http://<pi-ip>:8000`) çalışır. İnternete açılacaksa HTTPS ve ters vekil (Caddy/nginx) gerekir. Öneri: Sprint 3. | P2 |
+
+## Elle yazılacak sorgular (`with hand`)
+
+FastAPI'yi ve SQL'i öğrenmek için her kişi kendi alanındaki bazı **sorgu (SELECT), ekleme (INSERT) ve güncelleme (UPDATE)** işlerini kendi eliyle yazar. Kişi görevini coding agent'a verdiğinde agent işin geri kalanını yazar, bu sorguların yerini boş bırakır ve bir bayrakla işaretler.
+
+### Bayrak
+
+- **Tam metin:** `Anıl with hand`, `Ural with hand`, `Yavuz with hand`. Arkasından görev kodu gelir: `Yavuz with hand [Y-H1]`.
+- **Bulmak için:** Editörde Ctrl+F (ya da Ctrl+Shift+F ile bütün projede) `Ural with hand` aranır. Terminalde: `git grep -n "Ural with hand" -- ":!docs"`. Bu belge de bayrak metnini içerdiği için `docs/` aramada hariç tutulur. Anıl'ın bayrağında Türkçe **ı** var; klavyede yazmak zorsa `with hand [A-` diye aranabilir.
+- **Bir görev, bir bayrak:** Her `X-Hn` kodu kodda tam olarak bir fonksiyonda geçer. Görev bitince bayrak satırı silinir; `git grep "with hand" -- ":!docs"` boş dönünce bütün elle yazma işleri bitmiş demektir.
+
+### Coding agent'ın kuralları
+
+Her kişi görevini agent'a verirken bu bölümü de verir.
+
+**Agent şunları yazar:**
+- Route ve Pydantic istek/yanıt modelleri.
+- Yetki kontrolü: oturum, rol, sahiplik.
+- Elle yazılacak fonksiyonun **imzası** ve **açıklaması**.
+- Hata eşleme, arayüz bağlantısı ve testler.
+
+**Agent şunları yazmaz:**
+- İşaretli fonksiyonun gövdesindeki SQL ve sonucun dönüştürülmesi.
+- Çözümün kendisi; yorumda, testte, commit mesajında ya da PR açıklamasında da yazmaz.
+- Başka bir yerde aynı işi yapan "yardımcı" bir sorgu.
+
+**Boş bırakılan fonksiyonun biçimi:**
+
+```python
+def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) -> list[dict]:
+    # Yavuz with hand [Y-H1]
+    # Amaç: Kurumsal hesapta seçili dönemde min_spent USD'den fazla harcayan üyeler.
+    # Girdi: organization_id (oturumdan), period 'YYYY-MM', min_spent > 0
+    # Çıktı: [{"userId", "fullName", "email", "requests", "spent"}], spent'e göre büyükten küçüğe
+    # Tablolar: org_user, api_key (owner_user_id), inference_request; sadece status='success'
+    # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
+    # Test: pytest -m hand -k Y_H1
+    raise NotImplementedError("Yavuz with hand [Y-H1]")
+```
+
+**Doldurulmamışken uygulama çökmez.**
+- Ortak bir hata işleyici `NotImplementedError`'ı `501 {"error": "hand_written_pending", "code": "Y-H1"}` olarak döner.
+- Arayüz bu durumda "Bu özellik henüz yazılmadı (Y-H1)" gösterir.
+
+**Testler:**
+- Agent, her görev için seed verisiyle beklenen sonucu kontrol eden testler yazar ve bunları `@pytest.mark.hand` ile işaretler.
+- CI bu testleri çalıştırmaz (`pytest -m "not hand"`), böylece boş fonksiyonlar CI'ı kırmızıya çevirmez.
+- Test adları görev kodunu içerir (`test_Y_H1_...`), böylece kişi kendi testini `pytest -m hand -k Y_H1` ile çalıştırır.
+- Bütün görevler bitince `hand` işareti CI'a dahil edilir.
+
+### SQL yazma kuralları (herkes için)
+
+- **Ham SQL kullanılır, ORM yok.** Bağlantı Y2'deki ortak havuzdan gelir.
+- **Değerler her zaman parametre olarak verilir (`%s`).** Dinamik filtrede sadece sabit SQL parçaları birleştirilir; kullanıcıdan gelen değer asla metne eklenmez.
+- **Çok adımlı yazmalar tek transaction'dadır.** Hata olursa hepsi geri alınır.
+- **Veritabanı hataları yutulmaz.** 1062 (tekrar), 1452 (FK), 3819 (CHECK) ve 45xxx (iş kuralı) yukarı fırlatılır; ortak eşleyici bunları HTTP koduna çevirir.
+- **Müşteri ve sahiplik kimliği oturumdan gelir,** istekten değil. WHERE koşulunda mutlaka bulunur.
+- **Yetki sınırı:**
+  - Elle yazılan INSERT/UPDATE'ler sadece aşağıdaki tablolarda yapılır. `ukus_app` DB rolü (B10) bu tablolara sadece bu izinleri alır.
+  - Finans tabloları (`invoice`, `payment`, `subscription`, `subscription_discount`) ve `inference_request`'e yazma yordamlarla yapılmaya devam eder.
+
+### Anıl Serdar Ünal — kimlik ve hesap
+
+| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| --- | --- | --- | --- | --- |
+| A-H1 | SELECT | `POST /api/auth/login` | E-postaya göre hesabı bulmak: bireysel kullanıcı, kurumsal üye ve sağlayıcı içinden hesap türü, kimlik, parola özeti, `disabled_at` | Üç tablo, `UNION ALL`; kapalı hesap da döner, kontrol Python'da |
+| A-H2 | SELECT | `GET /api/org/members?team=` | Organizasyon üyelerini takımlarıyla birlikte listelemek; takım filtresi isteğe bağlı | `LEFT JOIN org_user_team`, `team`; `JSON_ARRAYAGG` ya da `GROUP_CONCAT` |
+| A-H3 | SELECT | `GET /api/projects` | Oturumdaki kullanıcının görebileceği projeler, her biri için bu ayki istek sayısı ve maliyet. Bireysel: kendi projeleri; kurumsal yönetici: hepsi; geliştirici/görüntüleyici: sadece kendi takımlarının projeleri | `org_user_team` → `team_project`; `DISTINCT`; istekler için `LEFT JOIN api_key` → `inference_request` |
+| A-H4 | INSERT | `POST /api/org/teams/{id}/members` | Üyeyi takıma eklemek | `org_user_team`'e `organization_id` de yazılır; başka organizasyon → 1452, tekrar → 1062 |
+| A-H5 | INSERT | `POST /api/projects` | Yeni proje ve seçilen takımlara bağlanması | `project` + `team_project`, tek transaction; `LAST_INSERT_ID()` |
+| A-H6 | UPDATE | `PATCH /api/org/members/{id}` | Üyenin rolünü değiştirmek; son yönetici yönetici olmaktan çıkarılamaz | Aynı transaction'da yöneticileri `FOR UPDATE` ile say |
+| A-H7 | UPDATE | `POST /api/auth/login`, `DELETE /api/account` | Başarılı girişte `last_login_at`; hesabı kapatınca `disabled_at` | WHERE'de oturumdaki kimlik; `UTC_TIMESTAMP(6)` |
+
+### Ural Şenyılmaz — modeller, erişim, inference, sağlayıcı
+
+| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| --- | --- | --- | --- | --- |
+| U-H1 | SELECT | `GET /api/models` | Katalog: yayındaki modeller, sağlayıcı adı, şu an geçerli fiyat ve varsa planlanmış sonraki fiyat | Grup başına en yeni satır: `valid_from <= şimdi`; alt sorgu ya da `ROW_NUMBER() OVER (PARTITION BY ...)` |
+| U-H2 | SELECT | `GET /api/requests` | İstek kayıtları: proje, model, durum ve tarih filtreleri; 20'şerli sayfa ve toplam sayı | Dinamik WHERE (sadece sabit parçalar), `LIMIT/OFFSET`; toplam için ayrı `COUNT(*)` |
+| U-H3 | SELECT | `GET /api/provider/stats?period=` | Sağlayıcının kendi modelleri için dönem bazında istek sayısı, başarı oranı, token, cache hit ve gelir; müşteri bilgisi yok | `GROUP BY` model; `SUM(CASE WHEN ...)`; dönem sınırları `fn_billing_period_start/end` |
+| U-H4 | INSERT | `POST /api/provider/models/{id}/prices` | Yeni fiyat dönemi; geçmiş tarih reddedilir; sadece kendi modeli | `(model_id, valid_from)` tekrarı → 1062; sahiplik WHERE/JOIN ile |
+| U-H5 | INSERT | `POST /api/keys` | API anahtarı oluşturmak; düz anahtar sadece cevapta bir kez döner | Anahtar ve SHA-256 Python'da; DB'ye `key_hash`, `key_hint`, `project_id`, `owner_user_id` (B11) |
+| U-H6 | UPDATE | `PATCH /api/mcp/{id}` | MCP bağlantısının adı, URL'si ya da açık/kapalı durumu; sadece kendi müşterisinin projesindeki bağlantı | `JOIN`'li UPDATE (`mcp_connection` ↔ `project`); URL denetimi Python'da |
+| U-H7 | UPDATE | `PATCH /api/provider/models/{id}` | Modeli yayından kaldırmak / yayına almak (`is_active`); sadece kendi modeli | Etkilenen satır 0 ise 404; geçmiş istekler değişmez |
+
+### Yavuz Selim Oktar — faturalama ve bakiye
+
+| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| --- | --- | --- | --- | --- |
+| Y-H1 | SELECT | `GET /api/org/billing/top-spenders?period=&min=` | **Örnek sorgu:** Kurumsal hesapta seçili dönemde `min` USD'den fazla harcayan üyeler: ad, e-posta, istek sayısı, toplam maliyet, büyükten küçüğe | `org_user` → `api_key.owner_user_id` → `inference_request`; sadece `success`; `GROUP BY` + `HAVING`. B11'e bağlı |
+| Y-H2 | SELECT | `GET /api/invoices` | Kurumsal faturalar: toplam, ödenen (sadece başarılı ödemeler), kalan, durum; hiç ödemesi olmayan fatura da listelenir | `LEFT JOIN payment` + `SUM(CASE ...)` ya da alt sorgu; `COALESCE` |
+| Y-H3 | SELECT | `GET /api/invoices/{id}` | Fatura detayı: model başına istek, token ve tutar dökümü | `inference_request.invoice_id` → `model_price` → `ai_model`; `GROUP BY` |
+| Y-H4 | SELECT | `GET /api/balance/history` | Bireysel bakiye hareketleri: yüklemeler (+) ve günlük harcamalar (−) tarih sırasıyla tek listede. Güncel bakiye `fn_customer_available_credit`'ten gelir | `UNION ALL`; `DATE(created_at)` ile gruplama |
+| Y-H5 | SELECT | `GET /api/org/billing/projects?period=` | Kurumsal: proje başına dönem harcaması ve toplam içindeki yüzdesi | Pencere fonksiyonu `SUM(...) OVER ()` |
+| Y-H6 | INSERT | `POST /api/admin/discounts` | Platform yöneticisi indirim kataloğuna yeni indirim ekler (ad, oran, başlangıç, bitiş) | CHECK ihlali 3819 → 400, ad tekrarı 1062 → 409 |
+| Y-H7 | UPDATE | `PATCH /api/admin/discounts/{id}` | İndirimi yeniden adlandırmak ya da erken bitirmek | `trg_discount_guard` oranı/başlangıcı değiştirmeyi ve bitişi ileri almayı reddeder (45312) → 409 |
+
+Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. Hepsi P0 akışlarında kullanılan uç noktalar olduğu için beta, bu sorgular yazılmadan çalışmaz. Tahmini süre kişi başı 1.5–2 gün.
 
 ## Sprint 0. gün: ortak kararlar (üçü birlikte, yaklaşık 1 saat)
 
@@ -231,13 +336,14 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | # | Görev | Kabul ölçütü |
 | --- | --- | --- |
 | U1 | F1: `run_ural.mjs` düzeltmesi. **1. gün, küçük ayrı PR** | `run_ural.mjs` 8.0.46'da yeşil |
-| U2 | C3 + D2: `inference_request.served_model` ve `reserved_amount` sütunları, `sp_inference_reserve`/`finish` değişiklikleri (Yavuz'un `fn_customer_available_credit` fonksiyonunu kullanır), guard tetikleyicisi, testler | Yetersiz bakiyede `45113`; maliyet ayrılan tutarı aşamaz; testler yeşil |
-| U3 | C1 + C2: FastAPI `inference` modülü: reserve → Ollama akışı (SSE) → finish; durdurma, zaman aşımı, Ollama kapalıysa hata | Çalışma alanından mesaj gönderilir, yanıt akarak gelir, istek kaydında gerçek token sayıları ve maliyet görünür |
-| U4 | C5 + C6 + A8: Ollama semaforu, beta etiketi, heartbeat ve reap zamanlayıcısı | İki sekmeden aynı anda istek gönderilince sınır uygulanır; kapatılan sekmenin isteği zaman aşımıyla kapanır |
+| U2 | C3 + D2 + B11: `inference_request.served_model` ve `reserved_amount` sütunları, `api_key.owner_user_id`, `sp_inference_reserve`/`finish` değişiklikleri (Yavuz'un `fn_customer_available_credit` fonksiyonunu kullanır), guard tetikleyicisi, testler | Yetersiz bakiyede `45113`; maliyet ayrılan tutarı aşamaz; testler yeşil |
+| U3 | C1 + C2: FastAPI `inference` modülü: reserve → `llama-server` akışı (SSE) → finish; durdurma, zaman aşımı, `llama-server` kapalıysa hata, düşünme modu kapalı, cache hit ölçümünün doğrulanması | Çalışma alanından mesaj gönderilir, yanıt akarak gelir, istek kaydında gerçek token sayıları ve maliyet görünür |
+| U4 | C5 + C6 + A8: slot sınırı ve semafor, beta etiketi, heartbeat ve reap zamanlayıcısı | İki sekmeden aynı anda istek gönderilince sınır uygulanır; kapatılan sekmenin isteği zaman aşımıyla kapanır |
 | U5 | Modeller, fiyatlar, API anahtarları ve istek kayıtları API'leri + bu ekranların bağlanması (E2) | Modeller, anahtarlar ve kayıtlar ekranları DB'den beslenir; düz anahtar sadece bir kez gösterilir |
 | U6 | B6: Sağlayıcı paneli API'si (Anıl'ın giriş altyapısıyla); sağlayıcı sadece kendi modelleri, fiyatları ve istatistikleri | Sağlayıcı A, sağlayıcı B'nin modelini düzenleyemez (403) |
 | U7 | (P1) A9: OpenAI uyumlu `/v1/chat/completions` (API anahtarıyla); arayüzdeki kod örneği gerçek adresi gösterir | `curl` ile `uk_` anahtarıyla istek atılır, istek kaydı oluşur |
 | U8 | (P1/P2) MCP API'si; E4 view'ları; F10 EXPLAIN raporu | |
+| U-H | **Elle:** U-H1 … U-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Ural with hand` bayrağıyla boş bırakır | `git grep "Ural with hand" -- ":!docs"` boş; `pytest -m hand -k U_H` yeşil |
 
 ### Anıl Serdar Ünal — hesap, giriş, yetki, kimlik
 
@@ -250,23 +356,26 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | A-5 | Projeler, organizasyon, takım ve üye API'leri + ekranları; B8 üye ekleme (geçici parola) ve rol değiştirme | Kurumsal yönetici üye ekler; üye geçici parolayla girip parolasını değiştirir; çıkarılan üye giremez |
 | A-6 | (P1) B7 platform yöneticisi (`.env` hesabı): sağlayıcı ve sağlayıcı hesabı oluşturma, parola sıfırlama; B9 parola, profil, hesap kapatma | |
 | A-7 | (P1) B10 `ukus_app` DB rolü; FastAPI bu hesapla bağlanır | Uygulama hesabıyla `INSERT INTO invoice` → 1142 |
+| A-H | **Elle:** A-H1 … A-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Anıl with hand` bayrağıyla boş bırakır | `git grep "Anıl with hand" -- ":!docs"` boş; `pytest -m hand -k A_H` yeşil |
 
 ### Yavuz Selim Oktar — FastAPI iskeleti, bakiye/faturalama, kurulum, CI, dağıtım
 
 | # | Görev | Kabul ölçütü |
 | --- | --- | --- |
 | Y1 | F6: `50_business_rules.sql`'i bölmek, kurulum sırası, CONTRIBUTING. **1. gün, küçük ayrı PR, diğer DB PR'larından önce birleşir** | Davranış değişmez; bütün testler yeşil |
-| Y2 | A1–A5: FastAPI iskeleti: uygulama, yapılandırma, DB havuzu (UTC + `sql_mode`), hata eşleme, statik dosyalar, `/api/health` (DB ve Ollama durumu), `serve.mjs`/`server/` kaldırma, `requirements.txt` ve README. **2–3. gün; herkes bunun üzerine yazar** | `uvicorn` ile tek komutta arayüz ve `/api/health` → `{"database":"ok","llm":"ok"}` |
+| Y2 | A1–A5: FastAPI iskeleti: uygulama, yapılandırma, DB havuzu (UTC + `sql_mode`), hata eşleme, statik dosyalar, `/api/health` (DB ve `llama-server` durumu), `serve.mjs`/`server/` kaldırma, `requirements.txt` ve README. **2–3. gün; herkes bunun üzerine yazar** | `uvicorn` ile tek komutta arayüz ve `/api/health` → `{"database":"ok","llm":"ok"}` |
 | Y3 | F3 + F4: tek kurulum komutu ve tek test komutu (SQL testleri + pytest) | Temiz bir makinede iki komutla kurulum ve test |
 | Y4 | D1 + D3: `invoice.kind`, `sp_topup`, `fn_customer_available_credit`, bireysel müşteriye kullanım faturası kesilmemesi, testler | Aynı referansla iki yükleme tek kayıt; bireysel müşteriye `sp_invoice_generate` fatura kesmez |
 | Y5 | D4: bakiye ve faturalama API'leri + ekranları: bireysel için bakiye, yükleme ve geçmiş; kurumsal için abonelik, indirim, fatura, ödeme | Bireysel kullanıcı bakiye yükler ve konuşur; bakiye bitince "Yetersiz bakiye" görür; kurumsal kullanıcı faturasını öder |
 | Y6 | G1 + G2: Pi kurulum rehberi, Docker `mysql:8.4`, systemd servisleri, `.env.example` | Pi yeniden başlatılınca uygulama kendiliğinden ayağa kalkar |
 | Y7 | (P1) F7 CI; D8 yuvarlama kuralı; F9 beta seed'i | PR'larda kontroller görünür |
+| Y-H | **Elle:** Y-H1 … Y-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Yavuz with hand` bayrağıyla boş bırakır | `git grep "Yavuz with hand" -- ":!docs"` boş; `pytest -m hand -k Y_H` yeşil |
 
 ### Ortak
 
 - **Ekran bağlama (E2):** Her kişi kendi alanının `src/<alan>.js` dosyasını `src/api.js` üzerinden bağlar. Genel bakış ekranı Yavuz'da kalır (CONTRIBUTING'deki sahiplik).
 - **Testler:** Her yeni uç nokta için en az bir olumlu ve bir olumsuz pytest; her yeni yordam için SQL testi.
+- **Elle yazma:** Görev agent'a verilirken "Elle yazılacak sorgular" bölümü de verilir. PR incelemesinde, elle yazılması gereken bir sorgunun agent tarafından yazılmadığı kontrol edilir.
 
 ## Bağımlılık sırası
 
@@ -274,8 +383,9 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 Gün 0      : kararlar, branch protection, API sözleşmesi
 Gün 1      : Y1 (50 bölme) ─► U1, A-1 (test çalıştırıcıları)
 Gün 2-3    : Y2 (FastAPI iskeleti) ─┬─► A-3 (auth) ─► herkesin uç noktaları
-             A-2, U2, Y4 (şema)  ───┘   Ollama'yı herkes kendi makinesine kurar
+             A-2, U2, Y4 (şema)  ───┘   herkes kendi makinesine llama.cpp + Qwen3-0.6B kurar
 Gün 4-9    : U3, U5, A-4, A-5, Y5 (uç noktalar + ekranlar), Y3
+             agent iskeleti yazar ─► herkes kendi X-H sorgularını elle yazar
 Gün 10-12  : U6, U4, Y6 (Pi), P1 işler
 Gün 13-15  : Pi'de uçtan uca deneme, hata düzeltme, demo, rapor
 ```
@@ -294,8 +404,8 @@ Y2 (FastAPI iskeleti) ile A-3 (giriş) bütün uç noktaları blokluyor. Bunlar 
 Pi'de, temiz kurulumdan sonra:
 
 1. `http://<pi-ip>:8000` açılır; `/api/health` → `database: ok`, `llm: ok`.
-2. **Bireysel:** Kayıt olunur, varsayılan proje ve API anahtarı hazır gelir. $5 yüklenir. Çalışma alanında "Claude Opus" seçilir, Türkçe bir soru sorulur, yanıt akarak gelir. Beta etiketi yanıtın Qwen2.5'ten geldiğini gösterir. İstek kayıtlarında gerçek token sayıları ve maliyet görünür, bakiye düşer. Bakiye bitince yeni istek "Yetersiz bakiye" ile reddedilir. Bireysel hesaba fatura kesilmez.
+2. **Bireysel:** Kayıt olunur, varsayılan proje ve API anahtarı hazır gelir. $5 yüklenir. Çalışma alanında "Claude Opus" seçilir, Türkçe bir soru sorulur, yanıt akarak gelir. Beta etiketi yanıtın Qwen3-0.6B'den geldiğini gösterir. İstek kayıtlarında gerçek token sayıları ve maliyet görünür, bakiye düşer. Bakiye bitince yeni istek "Yetersiz bakiye" ile reddedilir. Bireysel hesaba fatura kesilmez.
 3. **Kurumsal:** Organizasyon kaydı açılır; kayıt olan kişi yönetici olur. Bir üye geçici parolayla eklenir; üye girip parolasını değiştirir ve konuşur. Görüntüleyici rolündeki üye API anahtarı oluşturamaz. Kapanan dönem için fatura kesilir ve ödenir.
 4. **Sağlayıcı:** Platform yöneticisi bir sağlayıcı hesabı açar. Sağlayıcı girer, sadece kendi modellerini ve toplu istatistiklerini görür, yeni fiyat dönemi açar.
 5. Pi yeniden başlatılır; uygulama kendiliğinden açılır ve veriler durur.
-6. Bütün testler (Node, SQL, pytest) yeşil.
+6. Bütün testler (Node, SQL, pytest, `hand` testleri dahil) yeşil; `git grep "with hand" -- ":!docs"` boş döner.
