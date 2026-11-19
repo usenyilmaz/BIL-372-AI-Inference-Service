@@ -2,7 +2,7 @@
 
 BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe, mobil uyumlu ve etkileşimli **ön yüz prototipi**.
 
-Veritabanı, kimlik doğrulama, gerçek inference, MCP sunucusu veya ödeme entegrasyonu içermez. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
+MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altında hazırdır, ama arayüz henüz veritabanına bağlı değildir. Bağlantı [Sprint 2](docs/sprint-2-veritabani.md) kapsamındadır. Kimlik doğrulama, gerçek inference, MCP sunucusu veya ödeme entegrasyonu yoktur. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
 
 ## Temalar
 
@@ -17,25 +17,161 @@ Veritabanı için MySQL kullanılacak. Ara rapordaki 19 tablonun oluşturulması
 - [Görev dağılımı PDF](output/pdf/ukus-mysql-is-dagilimi.pdf)
 - [Düzenlenebilir belge kaynağı](docs/mysql-is-dagilimi.md)
 
-Bu teslim bir iş planıdır; MySQL tabloları ve bağlantı katmanı henüz oluşturulmamıştır. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir; bu dokümantasyon aracı ayrıca `reportlab` paketi ve Türkçe destekli sistem yazı tipi gerektirir. Web uygulamasının çalışma bağımlılıkları değişmez.
+Tablolar ve yordamlar yazıldı ve `main`'e birleşti; uygulamanın veritabanına bağlanması henüz yapılmadı. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir. Bu araç `reportlab` paketini (`requirements.txt`) ve Türkçe destekli bir sistem yazı tipini ister.
+
+## Kurulum
+
+Tüm sürüm gereksinimleri [requirements.txt](requirements.txt) içinde listelenir. Kısaca:
+
+| Araç | Sürüm | Gerekli mi? |
+| --- | --- | --- |
+| Git | 2.40+ | Evet |
+| Node.js (npm ile birlikte) | 20 LTS veya üzeri | Evet |
+| MySQL Server + `mysql` istemcisi | 8.0.4x veya 8.4 | Sadece veritabanı adımları için |
+| Python | 3.9+ | İsteğe bağlı (`serve.py`, PDF aracı) |
+
+### 1. Araçları kur
+
+**Windows** (PowerShell):
+
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Python.Python.3.12
+```
+
+MySQL için [MySQL Installer](https://dev.mysql.com/downloads/installer/)'ı indir, **MySQL Server** ve **MySQL Shell/Client** seç, kurulumda bir root parolası belirle. Kurulumdan sonra açık terminalleri kapatıp yeniden aç ki `PATH` güncellensin.
+
+Windows'ta `mysql` komutu genelde `PATH`'te olmaz. Her yeni terminalde şunu çalıştır ya da bu klasörü kalıcı olarak `PATH`'e ekle:
+
+```powershell
+$env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
+```
+
+**macOS** (Homebrew):
+
+```bash
+brew install git node mysql@8.4 python
+brew services start mysql@8.4
+```
+
+**Ubuntu / Debian:**
+
+```bash
+sudo apt install git mysql-server python3 python3-venv
+```
+
+Ubuntu'nun kendi `nodejs` paketi çoğu sürümde 20'den eskidir. Node.js'i [nodejs.org](https://nodejs.org/) ya da [nvm](https://github.com/nvm-sh/nvm) ile kur.
+
+Kurulumu doğrula:
+
+```bash
+git --version
+node -v
+npm -v
+mysql --version
+```
+
+`node -v` en az `v20` göstermeli; `mysql --version` 8.0 veya 8.4 göstermeli.
+
+### 2. Depoyu klonla ve bağımlılıkları kur
+
+```bash
+git clone https://github.com/usenyilmaz/BIL-372-AI-Inference-Service.git
+cd BIL-372-AI-Inference-Service
+npm install
+```
+
+`npm install` sadece test bağımlılığını (`jsdom`) kurar; uygulamanın kendisi paket gerektirmez.
+
+### 3. (İsteğe bağlı) Python paketleri
+
+Sadece görev dağılımı PDF'ini yeniden üreteceksen gerekir:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+macOS/Linux'ta etkinleştirme komutu `source .venv/bin/activate` olur.
+
+### 4. (İsteğe bağlı) Veritabanını kur
+
+Arayüz henüz veritabanını kullanmıyor; bu adım SQL tarafında çalışacaklar içindir. Depo klasöründeyken aşağıdaki komut `ukus` veritabanını **silip yeniden oluşturur**, 19 tabloyu ve yordamları kurar ve örnek verileri yükler. Dosya sırası önemlidir (bağımlılıklar için [docs/mysql-is-dagilimi.md](docs/mysql-is-dagilimi.md)). Komut root parolasını sorar.
+
+```bash
+mysql -u root -p --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS ukus; CREATE DATABASE ukus CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; USE ukus; source db/00_database.sql; source db/10_identity.sql; source db/seed/anil_seed.sql; source db/20_models_access.sql; source db/30_billing.sql; source db/40_inference.sql; source db/50_business_rules.sql; source db/seed/ural_seed.sql; source db/seed/yavuz_seed.sql"
+```
+
+Kurulumu doğrula. Sonuç `19` olmalı:
+
+```bash
+mysql -u root -p -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ukus' AND table_type = 'BASE TABLE';"
+```
+
+Sprint 2'de bu adımın yerini tek bir `npm run db:setup` komutu alacak.
 
 ## Çalıştırma
 
-Python 3 ile, paket kurmadan:
+### Arayüz
 
-```powershell
-python serve.py
-```
-
-Tarayıcıda **http://127.0.0.1:3000** adresini aç. Alternatif port: `python serve.py --port 3001`.
-
-Node.js 20 veya üzeri kuruluysa:
-
-```powershell
+```bash
 npm run dev
 ```
 
-Uygulamayı çalıştırmak için `npm install` gerekmez. `index.html` doğrudan tarayıcıda da açılabilir; pano işlemleri için yerel HTTP sunucusu önerilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
+Tarayıcıda **http://127.0.0.1:3000** adresini aç. Sunucunun ayakta olduğunu **http://127.0.0.1:3000/api/health** adresinden görebilirsin; şimdilik `{"ok":true,"database":"not_configured"}` döner.
+
+Başka bir port için:
+
+```powershell
+$env:PORT = 3001; npm run dev
+```
+
+macOS/Linux'ta `PORT=3001 npm run dev`.
+
+Node yoksa Python ile sadece statik ön izleme yapılabilir; `/api/*` route'ları bu modda çalışmaz:
+
+```bash
+python serve.py --port 3000
+```
+
+`index.html` doğrudan tarayıcıda da açılabilir; pano işlemleri için yerel HTTP sunucusu önerilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
+
+### Testler
+
+```bash
+npm run check
+npm test
+```
+
+`npm run check` bütün `.js`/`.mjs` dosyalarında sözdizimi kontrolü yapar, `npm test` arayüzün kullanıcı akışı testlerini çalıştırır. İkisi de MySQL gerektirmez.
+
+### Veritabanı testleri
+
+Çalışan bir MySQL ister. `run_yavuz.mjs` 19 tablonun hepsini kurar ve Ural'ın, Yavuz'un ve eşzamanlılık testlerini çalıştırır. Sadece `ukus_yavuz_test` veritabanını silip yeniden oluşturur, `ukus`'a dokunmaz.
+
+```powershell
+$env:MYSQL_BIN = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
+$env:MYSQL_PWD = "<root parolan>"
+node db/tests/run_yavuz.mjs
+Remove-Item Env:MYSQL_PWD
+```
+
+macOS/Linux'ta `mysql` `PATH`'teyse `MYSQL_PWD='<root parolan>' node db/tests/run_yavuz.mjs` yeterlidir. Sonda `0 kaldı` görmelisin. Bağlantı ayarları `MYSQL_HOST`, `MYSQL_PORT` ve `MYSQL_USER` ortam değişkenleriyle değiştirilebilir.
+
+`run_ural.mjs` ve `run_anil.mjs` şu an yeşil değil. `run_ural.mjs` faturalama tabloları geldikten sonra uyarlanacak, `run_anil.mjs` de MySQL 8.0'da duruyor. İkisi de Sprint 2'nin ilk işleri (U1, A1).
+
+### Sık karşılaşılan sorunlar
+
+| Belirti | Çözüm |
+| --- | --- |
+| `Ön izleme başlatılamadı: listen EADDRINUSE` | 3000 portu dolu. Diğer sunucuyu kapat ya da başka port kullan (`$env:PORT = 3001`). |
+| `'mysql' is not recognized` / `mysql: command not found` | MySQL `bin` klasörünü `PATH`'e ekle (yukarıdaki Windows notu) ya da testlerde `MYSQL_BIN` kullan. |
+| `ERROR 1045 (28000): Access denied` | Root parolası yanlış ya da verilmedi. `-p` ile sor ya da `MYSQL_PWD` değişkenini ayarla. |
+| `Python was not found; run without arguments to install from the Microsoft Store` | Python kurulu değil ya da Windows'un Store kısayolu araya giriyor. Python'u kur ya da *Ayarlar > Uygulamalar > Gelişmiş uygulama ayarları > Uygulama yürütme diğer adları* altından `python.exe` kısayolunu kapat. |
+| `MySQL 8.4 is required` (`run_anil.mjs`) | Bilinen durum; bu çalıştırıcı şimdilik sadece 8.4'te çalışıyor. Bütün testler için `run_yavuz.mjs`'yi kullan. |
+| Türkçe karakterler `?` görünüyor | `mysql` komutuna `--default-character-set=utf8mb4` ekle; SQL dosyalarını PowerShell `Get-Content | mysql` ile değil `source` ile yükle. |
 
 ## Ekranlar
 
@@ -78,15 +214,7 @@ Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasın
 
 ## Doğrulama
 
-Uygulamanın çalışma zamanı bağımlılığı yoktur. DOM testleri için geliştirme bağımlılığını kur:
-
-```powershell
-npm install
-npm run check
-npm test
-```
-
-Testler kullanıcı akışlarını, tema tercihlerini, sağlayıcı/model ilişkisini, eşzamanlı ortak kapasiteyi, sağlayıcı havuzlarının bağımsızlığını ve kapasitenin başarı/iptal/hata sonrasında serbest kalmasını kontrol eder. Studio ve Obsidian görünümleri ayrıca izole bir tarayıcıda masaüstü/mobil ekran görüntüleriyle incelenmiştir.
+Komutlar için yukarıdaki [Testler](#testler) bölümüne bak. Testler kullanıcı akışlarını, tema tercihlerini, sağlayıcı/model ilişkisini, eşzamanlı ortak kapasiteyi, sağlayıcı havuzlarının bağımsızlığını ve kapasitenin başarı/iptal/hata sonrasında serbest kalmasını kontrol eder. Studio ve Obsidian görünümleri ayrıca izole bir tarayıcıda masaüstü/mobil ekran görüntüleriyle incelenmiştir.
 
 ## Dosyalar
 
@@ -107,6 +235,7 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `serve.mjs` — Node ile yerel ön izleme; `server/routes/*.mjs` içindeki `/api/*` route'larını otomatik yükler.
 - `server/` — backend iskeleti (`/api/health`); veritabanı bağlantısı henüz yok.
 - `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
-- `db/` — MySQL teslim dosyaları; sahiplik ve sıralama için ayrıldı, SQL henüz yazılmadı.
+- `db/` — MySQL şeması (`00`–`50`), alan başına seed'ler (`db/seed/`) ve SQL testleri (`db/tests/`).
+- `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.
 - `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
 - `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü.

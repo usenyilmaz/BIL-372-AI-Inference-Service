@@ -1,0 +1,28 @@
+# UKUŞ AI Console — kurulum gereksinimleri
+#
+# Bu dosya iki şey içerir:
+#   1) Yorum olmayan satırlar: pip ile kurulan Python paketleri.
+#        pip install -r requirements.txt
+#   2) Yorum satırları: pip ile kurulamayan araçlar. Bunları işletim sistemine ayrıca kur.
+#      Adım adım kurulum için README.md > "Kurulum" bölümüne bak.
+#
+# ── Sistem araçları ────────────────────────────────────────────────────────────
+#   Araç           Sürüm               Gerekli mi?   Ne için?
+#   Git            2.40+               evet          depoyu klonlamak
+#   Node.js        20 LTS veya üzeri   evet          npm run dev (arayüz + /api/*), npm test, npm run check
+#   npm            10+                 evet          Node.js ile birlikte gelir; npm install
+#   MySQL Server   8.0.4x veya 8.4     veritabanı    db/*.sql kurulumu ve db/tests/run_*.mjs testleri
+#   mysql istemcisi (MySQL Server ile gelir)  veritabanı    PATH'te olmalı ya da MYSQL_BIN ile gösterilmeli
+#   Python         3.9+                isteğe bağlı  serve.py (Node'suz statik ön izleme) ve PDF aracı
+#
+# ── Node.js paketleri ──────────────────────────────────────────────────────────
+#   package.json / pnpm-lock.yaml içinde tanımlıdır; `npm install` ile kurulur.
+#   jsdom 26.1.0   yalnızca testler için (geliştirme bağımlılığı)
+#   Uygulamanın çalışma zamanı bağımlılığı yoktur; yazı tipleri assets/fonts/ içinde yereldir.
+#
+# ── Python paketleri ───────────────────────────────────────────────────────────
+# Yalnızca tools/build_mysql_assignment_pdf.py (görev dağılımı PDF'i) için gerekir.
+# serve.py sadece Python standart kütüphanesini kullanır.
+# PDF aracı ayrıca Türkçe destekli bir yazı tipi ister: Windows'ta Arial/Consolas hazırdır;
+# Linux'ta `fonts-dejavu` veya `fonts-liberation2` paketini kur.
+reportlab==4.4.4
