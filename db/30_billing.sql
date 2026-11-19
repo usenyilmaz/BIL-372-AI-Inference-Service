@@ -1,5 +1,107 @@
 -- 30_billing.sql — sahibi: Yavuz Selim Oktar
 -- Tablolar (5): subscription, discount, subscription_discount, invoice, payment.
--- Bağımlılık: 10_identity.sql (customer).
+-- Sıra: subscription, discount → subscription_discount → invoice → payment.
+-- Bağımlılık: 10_identity.sql (customer). 40_inference.sql bu dosyadaki invoice tablosuna FK verir.
 -- Arayüz karşılığı: src/billing.js, src/data/billing.js.
--- Henüz SQL yazılmadı.
+-- Tablolar arası kurallar (tek etkin abonelik değişimi, %100 indirim sınırı, faturalama, ödeme)
+-- 50_business_rules.sql içindeki Yavuz bölümündedir.
+-- Tutarlar USD, DECIMAL(20,8); oranlar yüzde, DECIMAL(5,2). Zamanlar UTC, DATETIME(6).
+
+-- Bir müşterinin aynı anda en fazla bir etkin (ended_at IS NULL) aboneliği vardır.
+-- MySQL'de kısmi UNIQUE indeks yoktur: active_customer_id yalnızca etkin satırda dolu olur,
+-- UNIQUE NULL değerleri tekrar saymaz; böylece kural doğrudan INSERT'te de korunur.
+CREATE TABLE subscription (
+  subscription_id    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  customer_id        BIGINT UNSIGNED NOT NULL,
+  plan               VARCHAR(32) NOT NULL,
+  started_at         DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+  ended_at           DATETIME(6) NULL,
+  active_customer_id BIGINT UNSIGNED AS (IF(ended_at IS NULL, customer_id, NULL)) STORED,
+  CONSTRAINT pk_subscription PRIMARY KEY (subscription_id),
+  CONSTRAINT uq_subscription_one_active UNIQUE (active_customer_id),
+  CONSTRAINT fk_subscription_customer FOREIGN KEY (customer_id)
+    REFERENCES customer (customer_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_subscription_plan CHECK (CAST(plan AS BINARY) IN (_binary'Developer', _binary'Team', _binary'Enterprise')),
+  CONSTRAINT chk_subscription_dates CHECK (ended_at IS NULL OR ended_at >= started_at),
+  INDEX ix_subscription_customer_started (customer_id, started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- valid_to hariçtir (yarı açık aralık) ve isteğe bağlıdır.
+CREATE TABLE discount (
+  discount_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(120) NOT NULL,
+  rate        DECIMAL(5,2) NOT NULL,
+  valid_from  DATETIME(6) NOT NULL,
+  valid_to    DATETIME(6) NULL,
+  CONSTRAINT pk_discount PRIMARY KEY (discount_id),
+  CONSTRAINT uq_discount_name UNIQUE (name),
+  CONSTRAINT chk_discount_rate CHECK (rate > 0 AND rate <= 100),
+  CONSTRAINT chk_discount_name CHECK (CHAR_LENGTH(TRIM(name)) > 0 AND name = TRIM(name)),
+  CONSTRAINT chk_discount_dates CHECK (valid_to IS NULL OR valid_to > valid_from)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Etkin + başlamamış indirimlerin toplamı %100'ü geçemez: sp_subscription_discount_add ve
+-- trg_subscription_discount_cap (50_business_rules.sql).
+CREATE TABLE subscription_discount (
+  subscription_id BIGINT UNSIGNED NOT NULL,
+  discount_id     BIGINT UNSIGNED NOT NULL,
+  CONSTRAINT pk_subscription_discount PRIMARY KEY (subscription_id, discount_id),
+  CONSTRAINT fk_subscription_discount_subscription FOREIGN KEY (subscription_id)
+    REFERENCES subscription (subscription_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_subscription_discount_discount FOREIGN KEY (discount_id)
+    REFERENCES discount (discount_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  INDEX ix_subscription_discount_discount (discount_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- period: Europe/Istanbul takvim ayı ('2026-10'); period_start/period_end bu ayın UTC sınırlarıdır, [start, end).
+-- discount_rate / discount_amount kesim anındaki anlık görüntüdür; Discount sonradan değişse de yeniden hesaplanmaz.
+-- status ödemelerden türetilir ve yalnızca sp_payment_record tarafından güncellenir.
+-- inference_request.invoice_id bu tablonun invoice_id alanına FK verir (40_inference.sql).
+CREATE TABLE invoice (
+  invoice_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  customer_id     BIGINT UNSIGNED NOT NULL,
+  period          CHAR(7) NOT NULL,
+  period_start    DATETIME(6) NOT NULL,
+  period_end      DATETIME(6) NOT NULL,
+  subtotal        DECIMAL(20,8) NOT NULL,
+  discount_rate   DECIMAL(5,2) NOT NULL DEFAULT 0,
+  discount_amount DECIMAL(20,8) NOT NULL DEFAULT 0,
+  total           DECIMAL(20,8) NOT NULL,
+  currency        CHAR(3) NOT NULL DEFAULT 'USD',
+  status          VARCHAR(16) NOT NULL DEFAULT 'open',
+  issued_at       DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+  CONSTRAINT pk_invoice PRIMARY KEY (invoice_id),
+  CONSTRAINT uq_invoice_customer_period_currency UNIQUE (customer_id, period, currency),
+  CONSTRAINT fk_invoice_customer FOREIGN KEY (customer_id)
+    REFERENCES customer (customer_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_invoice_period_format CHECK (REGEXP_LIKE(period, '^[0-9]{4}-(0[1-9]|1[0-2])$')),
+  CONSTRAINT chk_invoice_period_range CHECK (period_end > period_start),
+  CONSTRAINT chk_invoice_amounts CHECK (subtotal >= 0 AND discount_amount >= 0 AND discount_amount <= subtotal),
+  CONSTRAINT chk_invoice_total CHECK (total = subtotal - discount_amount),
+  CONSTRAINT chk_invoice_discount_rate CHECK (discount_rate >= 0 AND discount_rate <= 100),
+  CONSTRAINT chk_invoice_currency CHECK (CAST(currency AS BINARY) = _binary'USD'),
+  CONSTRAINT chk_invoice_status CHECK (CAST(status AS BINARY) IN (_binary'open', _binary'partial', _binary'paid'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- reference ödeme bildiriminin idempotency anahtarıdır: aynı bildirim ikinci tahsilat kaydı oluşturmaz.
+-- Müşteri/sağlayıcı üretimi olduğundan ikili karşılaştırılır ('abc' ve 'ABC' ayrı referanstır).
+-- method: arayüzdeki PAYMENT_METHODS anahtarları; 'fail' başarısız ödeme simülasyonudur.
+-- Finansal kayıt silinmez veya değiştirilmez (trg_payment_* tetikleyicileri).
+CREATE TABLE payment (
+  payment_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  invoice_id BIGINT UNSIGNED NOT NULL,
+  amount     DECIMAL(20,8) NOT NULL,
+  method     VARCHAR(16) NOT NULL,
+  reference  VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  status     VARCHAR(16) NOT NULL,
+  paid_at    DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+  CONSTRAINT pk_payment PRIMARY KEY (payment_id),
+  CONSTRAINT uq_payment_reference UNIQUE (reference),
+  CONSTRAINT fk_payment_invoice FOREIGN KEY (invoice_id)
+    REFERENCES invoice (invoice_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_payment_amount CHECK (amount > 0),
+  CONSTRAINT chk_payment_reference CHECK (CHAR_LENGTH(reference) > 0),
+  CONSTRAINT chk_payment_method CHECK (CAST(method AS BINARY) IN (_binary'saved', _binary'transfer', _binary'fail')),
+  CONSTRAINT chk_payment_status CHECK (CAST(status AS BINARY) IN (_binary'success', _binary'failed')),
+  INDEX ix_payment_invoice_status (invoice_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

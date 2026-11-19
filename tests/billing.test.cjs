@@ -66,8 +66,9 @@ test('invoices are built from billed requests and can be paid partially, once pe
   assert.equal(row.children[2].textContent.replace(/\./g,''),String(sept.length),'Only successful September requests are billed');
   assert.match(row.textContent,/%15/,'Discount snapshot: student 10% + launch 5% valid at period start');
   assert.match(q('[data-invoice-row="INV-2026-08"]').textContent,/%5\)/);
-  assert.equal(w.document.querySelector('[data-invoice-row="INV-2026-10"]'),null,'The running month is not invoiced yet');
-  assert.match(q('#invoice-table').closest('.panel').textContent,/Ekim 2026 açık dönem/);
+  const current=w.UKUS.currentPeriod();
+  assert.equal(w.document.querySelector(`[data-invoice-row="INV-${current}"]`),null,'The running month is not invoiced yet');
+  assert.match(q('#invoice-table').closest('.panel').textContent,new RegExp(`${w.UKUS.monthLabel(current)} açık dönem`));
   assert.match(q('#payment-table').textContent,/Başarısız/);
   click('[data-invoice="INV-2026-09"]');
   assert.match(q('[data-invoice-summary]').textContent,/kesim anındaki oran/);
@@ -89,7 +90,10 @@ test('invoices are built from billed requests and can be paid partially, once pe
   submit('[data-form="payment"]');
   assert.match(q('[data-invoice-row="INV-2026-09"]').textContent,/Ödendi/);
   assert.equal(w.document.querySelector('[data-pay-invoice="INV-2026-09"]'),null);
-  assert.match(q('[data-amount-due]').textContent,/\$0\.00/);
+  // Other closed months (e.g. October once November starts) may still be open; September no longer counts.
+  const others=[...w.document.querySelectorAll('[data-invoice-row]')].filter(r=>r.dataset.invoiceRow!=='INV-2026-09')
+    .reduce((s,r)=>s+Number(r.children[5].textContent.slice(1))-Number(r.children[6].textContent.slice(1)),0);
+  assert.equal(q('[data-amount-due]').textContent,`Ödenecek $${others.toFixed(2)}`);
   click('[data-page="logs"]');fill('#log-month','2026-09','change');fill('#log-status','success','change');click('[data-log]');
   assert.match(q('#modal').textContent,/INV-2026-09/);
 });
