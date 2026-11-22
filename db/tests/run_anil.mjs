@@ -179,6 +179,19 @@ async function uralIntegration() {
   // Remove only this added key before running Ural's unchanged seed-count assertions.
   await must("DELETE FROM api_key WHERE label = 'anil-test';", 'remove integration fixture');
   sqlResults(await apply('tests/ural_tests.sql'));
+  await apply('21_identity_accounts.sql');
+  const signup = (kind, mail, key) => `CALL sp_signup_${kind}('${mail}','User',${kind === 'organization' ? "'Org'," : ''}'test-digest',SHA2('${key}',256),'hint')`;
+  await must(signup('individual','beta1@example.test','one'), 'individual signup');
+  await must(signup('organization','beta2@example.test','two'), 'organization signup');
+  check('signup: first administrator', await scalar("SELECT COUNT(*) FROM org_user WHERE email='beta2@example.test' AND role='admin' AND password_hash IS NOT NULL"), 1);
+  check('signup: both default projects have keys', await scalar("SELECT COUNT(*) FROM customer JOIN project USING(customer_id) JOIN api_key USING(project_id) WHERE customer.email IN ('beta1@example.test','beta2@example.test')"), 2);
+  check('signup: provider email reserved', errno(await run(signup('individual','partners@anthropic.example.com','three'))), 45204);
+  check('signup: repeated email rejected across types', errno(await run(signup('organization','beta1@example.test','four'))), 45204);
+  check('signup: failed key creation rolls back registration', errno(await run(signup('organization','failed@example.test','two'))), 1062);
+  check('signup: rollback left no customer', await scalar("SELECT COUNT(*) FROM customer WHERE email='failed@example.test'"), 0);
+  const race = await Promise.all(['individual','organization'].map(type => run(signup(type,'race-beta@example.test',type))));
+  check('signup: simultaneous registrations produce one identity', race.map(errno).sort().join(','), '0,45204');
+  check('signup: schema still has nineteen tables', await scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'"), 19);
 }
 
 async function main() {
