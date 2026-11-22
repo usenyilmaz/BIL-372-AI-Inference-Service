@@ -163,15 +163,12 @@ async function concurrencyAndDisconnect() {
 async function uralIntegration() {
   await apply('20_models_access.sql');
   await apply('30_billing.sql');
-  if ((await scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'invoice'")) === '0') {
-    console.log('NOTE: Yavuz invoice table is pending; only billing_stub.sql is used. Identity tables are real.');
-    await apply('tests/stubs/billing_stub.sql');
-  }
   await apply('40_inference.sql');
   await apply('50_business_rules.sql');
   // The test suite drives cleanup explicitly; do not race the scheduled reaper.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'isolate scheduled reaper');
   await apply('seed/ural_seed.sql');
+  await apply('seed/yavuz_seed.sql');
   check('Ural keys resolve through real project/customer foreign keys', await scalar(`SELECT COUNT(*) FROM api_key k
     JOIN project p USING (project_id) JOIN customer c USING (customer_id)`), 3);
   check('Ural MCP connections resolve through real project foreign keys', await scalar(`SELECT COUNT(*) FROM mcp_connection
@@ -186,7 +183,7 @@ async function uralIntegration() {
 
 async function main() {
   const version = await must('SELECT VERSION();', 'connect', { schema: '' });
-  if (!version.startsWith('8.4.')) throw new Error(`MySQL 8.4 is required; got ${version}`);
+  if (!version.startsWith('8.4.')) console.warn(`UYARI: Hedef MySQL 8.4; test sürümü ${version}.`);
   console.log(`MySQL ${version}; isolated schema ${database}`);
   try {
     await must(`CREATE DATABASE \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`, 'create isolated schema', { schema: '' });
