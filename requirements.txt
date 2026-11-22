@@ -26,3 +26,4 @@
 # PDF aracı ayrıca Türkçe destekli bir yazı tipi ister: Windows'ta Arial/Consolas hazırdır;
 # Linux'ta `fonts-dejavu` veya `fonts-liberation2` paketini kur.
 reportlab==4.4.4
+-r backend/identity/requirements.txt
