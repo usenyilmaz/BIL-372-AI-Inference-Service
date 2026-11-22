@@ -212,6 +212,8 @@ def install(app):
     app.include_router(router)
     from .org import router as org_router
     app.include_router(org_router)
+    from .profile import router as profile_router
+    app.include_router(profile_router)
 
     @app.middleware("http")
     async def browser_boundary(request, call_next):

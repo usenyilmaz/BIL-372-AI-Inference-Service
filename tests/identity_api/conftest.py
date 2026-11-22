@@ -24,7 +24,7 @@ def database():
     sql("CREATE DATABASE "+name+" CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
     try:
         for file in ["00_database.sql","10_identity.sql","20_models_access.sql","21_identity_accounts.sql","22_org_management.sql","30_billing.sql",
-                     "40_inference.sql","50_business_rules.sql","seed/anil_seed.sql","seed/ural_seed.sql","seed/yavuz_seed.sql"]:
+                     "23_provider_account.sql","40_inference.sql","50_business_rules.sql","seed/anil_seed.sql","seed/ural_seed.sql","seed/yavuz_seed.sql"]:
             sql((ROOT/"db"/file).read_text(encoding="utf8"),True)
         yield name
     finally:
