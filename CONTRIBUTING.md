@@ -11,10 +11,10 @@ Dağılım, [MySQL görev dağılımı](docs/mysql-is-dagilimi.md) ile aynıdır
 | Kimlik, organizasyon, takım, proje | Anıl Serdar Ünal | `src/identity.js` | `src/data/identity.js` | `tests/identity.test.cjs` | `db/00_database.sql`, `db/10_identity.sql` |
 | Sağlayıcı, model, fiyat | Ural Şenyılmaz | `src/models.js` | `src/data/models.js` | `tests/models.test.cjs` | `db/20_models_access.sql` |
 | API anahtarı, MCP | Ural Şenyılmaz | `src/access.js` | `src/data/access.js` | `tests/access.test.cjs` | `db/20_models_access.sql` |
-| Inference isteği, kapasite, kayıtlar | Ural Şenyılmaz | `src/inference.js` | `src/data/inference.js` | `tests/inference.test.cjs` | `db/40_inference.sql` |
-| Abonelik, indirim, fatura, ödeme | Yavuz Selim Oktar | `src/billing.js` | `src/data/billing.js` | `tests/billing.test.cjs` | `db/30_billing.sql` |
+| Inference isteği, kapasite, kayıtlar | Ural Şenyılmaz | `src/inference.js` | `src/data/inference.js` | `tests/inference.test.cjs` | `db/40_inference.sql`, `db/50_business_rules.sql` |
+| Abonelik, indirim, fatura, ödeme | Yavuz Selim Oktar | `src/billing.js` | `src/data/billing.js` | `tests/billing.test.cjs` | `db/30_billing.sql`, `db/51_rules_billing.sql` |
 | Genel bakış paneli | Yavuz Selim Oktar | `src/overview.js` | — | `tests/overview.test.cjs` | — |
-| Bütünleştirme kuralları | Yavuz (koordinasyon) | — | — | — | `db/50_business_rules.sql` (her sahip kendi bölümüne yazar) |
+| Kurulum sırası | Yavuz (koordinasyon) | — | — | — | Dosya adındaki numara sırası: `db/NN_*.sql`, sonra `seed/anil` → `seed/ural` → `seed/yavuz` |
 
 Backend route'ları da aynı alanlara göre ayrılır: `server/routes/identity.mjs` (Anıl), `server/routes/models.mjs`, `server/routes/access.mjs`, `server/routes/inference.mjs` (Ural), `server/routes/billing.mjs` (Yavuz). Sunucu bu klasördeki her `.mjs` dosyasını kendisi yükler; yeni dosya eklemek için `serve.mjs`'yi düzenlemen gerekmez.
 
@@ -53,7 +53,7 @@ U.register({
 2. Her gün `main`'i kendi dalına al (`git pull --rebase origin main` veya merge). PR'ları 1–2 günden uzun açık tutma.
 3. Ortak dosyada veya ortak bir alan adında (ör. `customer_id` tipi, durum değerleri, DTO alan adları) değişiklik gerekiyorsa önce ayrı, küçük bir PR aç ve diğer iki kişiye haber ver. Kendi alanındaki PR'a karıştırma.
 4. PR'dan önce `npm run check` ve `npm test` çalıştır. İkisi de geçmeden merge etme.
-5. Merge sırası SQL bağımlılığını izler: Anıl (`00`, `10`) → Ural (`20`) → Yavuz (`30`) → Ural (`40`) → Yavuz (`50`). Arayüz PR'ları bu sırayı beklemek zorunda değildir.
+5. Merge sırası SQL bağımlılığını izler: Anıl (`00`, `10`, `2x` hesap dosyaları) → Ural (`20`) → Yavuz (`30`) → Ural (`40`, `50_business_rules`) → Yavuz (`51_rules_billing`). Şema dosyaları adlarındaki numara sırasıyla kurulur; yeni dosya eklerken boş bir numara seç ve bağımlı olduğu dosyalardan büyük olsun. Arayüz PR'ları bu sırayı beklemek zorunda değildir.
 6. İnceleme çaprazdır: Anıl Ural'ın, Ural Yavuz'un, Yavuz Anıl'ın PR'ını gözden geçirir.
 
 ## Komutlar

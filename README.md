@@ -102,7 +102,7 @@ Bu komutlar sanal ortamı etkinleştirmeden çalışır, yani PowerShell'in beti
 Arayüz henüz veritabanını kullanmıyor; bu adım SQL tarafında çalışacaklar içindir. Depo klasöründeyken aşağıdaki komut `ukus` veritabanını **silip yeniden oluşturur**, 19 tabloyu ve yordamları kurar ve örnek verileri yükler. Dosya sırası önemlidir (bağımlılıklar için [docs/mysql-is-dagilimi.md](docs/mysql-is-dagilimi.md)). Komut root parolasını sorar.
 
 ```bash
-mysql -u root -p --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS ukus; CREATE DATABASE ukus CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; USE ukus; source db/00_database.sql; source db/10_identity.sql; source db/seed/anil_seed.sql; source db/20_models_access.sql; source db/30_billing.sql; source db/40_inference.sql; source db/50_business_rules.sql; source db/seed/ural_seed.sql; source db/seed/yavuz_seed.sql"
+mysql -u root -p --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS ukus; CREATE DATABASE ukus CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; USE ukus; source db/00_database.sql; source db/10_identity.sql; source db/seed/anil_seed.sql; source db/20_models_access.sql; source db/30_billing.sql; source db/40_inference.sql; source db/50_business_rules.sql; source db/51_rules_billing.sql; source db/seed/ural_seed.sql; source db/seed/yavuz_seed.sql"
 ```
 
 Kurulumu doğrula. Sonuç `19` olmalı:

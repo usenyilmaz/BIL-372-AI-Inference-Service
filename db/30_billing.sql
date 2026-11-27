@@ -4,7 +4,7 @@
 -- Bağımlılık: 10_identity.sql (customer). 40_inference.sql bu dosyadaki invoice tablosuna FK verir.
 -- Arayüz karşılığı: src/billing.js, src/data/billing.js.
 -- Tablolar arası kurallar (tek etkin abonelik değişimi, %100 indirim sınırı, faturalama, ödeme)
--- 50_business_rules.sql içindeki Yavuz bölümündedir.
+-- 51_rules_billing.sql içindedir.
 -- Tutarlar USD, DECIMAL(20,8); oranlar yüzde, DECIMAL(5,2). Zamanlar UTC, DATETIME(6).
 
 -- Bir müşterinin aynı anda en fazla bir etkin (ended_at IS NULL) aboneliği vardır.
@@ -41,7 +41,7 @@ CREATE TABLE discount (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Etkin + başlamamış indirimlerin toplamı %100'ü geçemez: sp_subscription_discount_add ve
--- trg_subscription_discount_cap (50_business_rules.sql).
+-- trg_subscription_discount_cap (51_rules_billing.sql).
 CREATE TABLE subscription_discount (
   subscription_id BIGINT UNSIGNED NOT NULL,
   discount_id     BIGINT UNSIGNED NOT NULL,
