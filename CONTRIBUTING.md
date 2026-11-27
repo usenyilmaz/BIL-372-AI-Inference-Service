@@ -12,7 +12,7 @@ Dağılım, [MySQL görev dağılımı](docs/mysql-is-dagilimi.md) ile aynıdır
 | Sağlayıcı, model, fiyat | Ural Şenyılmaz | `src/models.js` | `src/data/models.js` | `tests/models.test.cjs` | `db/20_models_access.sql` |
 | API anahtarı, MCP | Ural Şenyılmaz | `src/access.js` | `src/data/access.js` | `tests/access.test.cjs` | `db/20_models_access.sql` |
 | Inference isteği, kapasite, kayıtlar | Ural Şenyılmaz | `src/inference.js` | `src/data/inference.js` | `tests/inference.test.cjs` | `db/40_inference.sql`, `db/50_business_rules.sql` |
-| Abonelik, indirim, fatura, ödeme | Yavuz Selim Oktar | `src/billing.js` | `src/data/billing.js` | `tests/billing.test.cjs` | `db/30_billing.sql`, `db/51_rules_billing.sql` |
+| Abonelik, indirim, fatura, ödeme, bakiye | Yavuz Selim Oktar | `src/billing.js`, `src/billing-live.js` | `src/data/billing.js` | `tests/billing.test.cjs`, `tests/billing-live.test.cjs`, `tests/api/test_billing*.py` | `db/30_billing.sql`, `db/51_rules_billing.sql`; API: `backend/billing/` |
 | Genel bakış paneli | Yavuz Selim Oktar | `src/overview.js` | — | `tests/overview.test.cjs` | — |
 | Kurulum sırası | Yavuz (koordinasyon) | — | — | — | Dosya adındaki numara sırası: `db/NN_*.sql`, sonra `seed/anil` → `seed/ural` → `seed/yavuz` |
 

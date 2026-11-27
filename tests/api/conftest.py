@@ -21,6 +21,7 @@ def clean_env(monkeypatch):
     saved = {name: os.environ.get(name) for name in MYSQL_VARS}
     for name in MYSQL_VARS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SESSION_SECRET", secrets.token_urlsafe(48))   # identity (A-3) refuses to start without it
     return saved
 
 
@@ -58,6 +59,56 @@ def database():
 
 
 @pytest.fixture
+def sql(database, db_client):
+    """Root connection to the test schema, for arranging data the API cannot create (e.g. past requests)."""
+    import pymysql
+    from backend.db import settings
+    conn = pymysql.connect(**settings(), autocommit=True, cursorclass=pymysql.cursors.DictCursor, charset="utf8mb4")
+
+    def run(text, args=None):
+        with conn.cursor() as cur:
+            cur.execute(text, args)
+            return cur.fetchall()
+    yield run
+    conn.close()
+
+
+@pytest.fixture
+def as_user(db_client):
+    """Sign in as a seed account. Uses Anıl's session cookie when backend.identity is installed,
+    otherwise overrides backend.session.current_user (identity not merged yet)."""
+    from types import SimpleNamespace
+    from backend import session
+
+    accounts = {
+        ("organization", 1): dict(customerId="1", role="admin", name="Demo Kullanıcı", email="user@example.com"),
+        ("organization", 2): dict(customerId="1", role="developer", name="Platform Üyesi", email="platform@example.com"),
+        ("individual", 2): dict(customerId="2", role=None, name="Demo Kullanıcı", email="user@example.com"),
+        ("admin", 0): dict(customerId=None, role=None, name="Platform yöneticisi", email="admin@example.test"),
+    }
+
+    def signin(kind, ident):
+        db_client.cookies.clear()
+        db_client.app.dependency_overrides.pop(session.current_user, None)
+        if "backend.identity.auth" in db_client.app.state.domains:
+            from starlette.responses import Response
+            from backend.identity import auth
+            with auth.connect() as conn:
+                if kind != "admin":
+                    table, key = {"individual": ("individual_user", "customer_id"), "organization": ("org_user", "user_id")}[kind]
+                    auth.run(conn, f"UPDATE {table} SET password_hash=%s WHERE {key}=%s", (auth.hashes.hash("test-password-123"), ident))
+                row = auth.row_by_id(conn, kind, ident)
+            response = Response()
+            auth.issue_cookie(response, kind, row)
+            db_client.cookies.set(auth.COOKIE, response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1])
+        else:
+            user = SimpleNamespace(kind=kind, id=str(ident), mustChangePassword=False, **accounts[(kind, ident)])
+            db_client.app.dependency_overrides[session.current_user] = lambda: user
+        return db_client
+    return signin
+
+
+@pytest.fixture
 def db_client(database, clean_env, monkeypatch):
     for name in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_PWD"):
         if clean_env[name] is not None:
@@ -65,5 +116,12 @@ def db_client(database, clean_env, monkeypatch):
     monkeypatch.setenv("MYSQL_USER", clean_env["MYSQL_USER"] or "root")
     monkeypatch.setenv("MYSQL_PWD", clean_env["MYSQL_PWD"] or "")
     monkeypatch.setenv("MYSQL_DATABASE", database)
+    monkeypatch.setenv("SESSION_SECRET", secrets.token_urlsafe(48))
+    monkeypatch.setenv("ADMIN_EMAIL", "admin@example.test")
+    try:
+        from argon2 import PasswordHasher
+        monkeypatch.setenv("ADMIN_PASSWORD_HASH", PasswordHasher().hash("test-only-password"))
+    except ImportError:
+        pass
     with TestClient(app_module.create_app(), headers={"X-UKUS-Request": "1"}) as client:
         yield client
