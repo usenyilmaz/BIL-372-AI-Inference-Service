@@ -9,11 +9,18 @@
 --   45302 CUSTOMER_NOT_FOUND        45307 PERIOD_NOT_CLOSED         45312 IMMUTABLE_RECORD
 --   45303 SUBSCRIPTION_NOT_ACTIVE   45308 INVOICE_NOT_FOUND         45313 INVOICE_MISMATCH
 --   45304 DISCOUNT_NOT_FOUND        45309 REQUESTS_STILL_RUNNING    45314 ALREADY_INVOICED
---   45305 DISCOUNT_EXPIRED          45310 OVERPAYMENT
+--   45305 DISCOUNT_EXPIRED          45310 OVERPAYMENT               45315 NOT_PREPAID
 -- Yordamlar Ural'ınkiler gibi kendi READ COMMITTED transaction'ını açar; açık transaction içinden çağrı 1568 ile reddedilir.
 -- Kilit sırası her zaman customer -> subscription -> invoice -> inference_request -> payment.
 -- Dönemler Europe/Istanbul takvim ayıdır. Türkiye 2016'dan beri sabit UTC+03:00 kullandığından dönüşüm
 -- saat dilimi tablosu gerektirmeyen sabit ofsetle yapılır (CONVERT_TZ '+03:00').
+--
+-- Ödeme modeli müşteri türünden gelir (Sprint 2):
+--   organization -> sonradan ödemeli: kapanan her ay için kullanım faturası (sp_invoice_generate), sonra ödeme.
+--   individual   -> ön ödemeli: önce yükleme (sp_topup), istekler bakiyeden düşer; kullanım faturası kesilmez.
+-- Bakiye saklanmaz, değişmeyen kayıtlardan hesaplanır (fn_customer_available_credit):
+--   başarılı yüklemeler − faturaya bağlanmamış başarılı isteklerin maliyeti − çalışan isteklerin ayrılmış tutarı.
+-- Faturaya bağlı istekler (beta öncesi sonradan ödemeli geçmiş) bakiyeden düşmez.
 
 DROP TRIGGER IF EXISTS trg_subscription_guard;
 DROP TRIGGER IF EXISTS trg_subscription_no_delete;
@@ -28,12 +35,14 @@ DROP TRIGGER IF EXISTS trg_payment_no_delete;
 DROP TRIGGER IF EXISTS trg_inference_request_invoice_link;
 DROP FUNCTION IF EXISTS fn_billing_period_start;
 DROP FUNCTION IF EXISTS fn_billing_period_end;
+DROP FUNCTION IF EXISTS fn_customer_available_credit;
 DROP PROCEDURE IF EXISTS sp_subscription_change;
 DROP PROCEDURE IF EXISTS sp_discount_create;
 DROP PROCEDURE IF EXISTS sp_subscription_discount_add;
 DROP PROCEDURE IF EXISTS sp_subscription_discount_remove;
 DROP PROCEDURE IF EXISTS sp_invoice_generate;
 DROP PROCEDURE IF EXISTS sp_payment_record;
+DROP PROCEDURE IF EXISTS sp_topup;
 
 DELIMITER $$
 
@@ -215,7 +224,8 @@ BEGIN
 END$$
 
 -- Kapanmış bir dönem için müşterinin faturalanmamış başarılı isteklerinden fatura keser ve istekleri aynı transaction'da bağlar.
--- p_outcome: created | existing (aynı müşteri+dönem için tekrar çağrı aynı faturayı döndürür) | empty (istek yok, fatura kesilmez).
+-- p_outcome: created | existing (aynı müşteri+dönem için tekrar çağrı aynı faturayı döndürür) | empty (istek yok, fatura kesilmez)
+--            | prepaid (bireysel müşteri ön ödemelidir; kullanım faturası kesilmez, istekler bağlanmaz).
 -- İsteğin müşterisi api_key -> project -> customer ile bulunur; dönem isteğin created_at anına göredir, [start, end).
 -- İndirim oranı dönem başlangıcında etkin olan aboneliğin o anda geçerli indirimlerinin toplamıdır (arayüzle aynı).
 -- Yuvarlama yalnızca indirim tutarında, 8 ondalığa yapılır; total = subtotal - discount_amount tam eşitliktir.
@@ -241,6 +251,7 @@ BEGIN
 
   body: BEGIN
     DECLARE v_locked BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE v_type VARCHAR(16) DEFAULT NULL;
     DECLARE v_count BIGINT UNSIGNED DEFAULT 0;
     DECLARE v_subtotal, v_discount DECIMAL(20,8) DEFAULT 0;
     DECLARE v_rate DECIMAL(5,2) DEFAULT 0;
@@ -249,13 +260,18 @@ BEGIN
 
     START TRANSACTION;
     -- Müşteri satırı kilidi aynı müşteri için eşzamanlı faturalamayı sıraya sokar.
-    SELECT customer_id INTO v_locked FROM customer WHERE customer_id = p_customer_id FOR UPDATE;
+    SELECT customer_id, customer_type INTO v_locked, v_type FROM customer WHERE customer_id = p_customer_id FOR UPDATE;
     IF v_locked IS NULL THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45302, MESSAGE_TEXT = 'CUSTOMER_NOT_FOUND';
     END IF;
+    IF v_type = 'individual' THEN
+      SET p_outcome = 'prepaid';
+      COMMIT;
+      LEAVE body;
+    END IF;
 
     SELECT invoice_id INTO p_invoice_id FROM invoice
-      WHERE customer_id = p_customer_id AND period = p_period AND currency = 'USD';
+      WHERE customer_id = p_customer_id AND kind = 'usage' AND period = p_period AND currency = 'USD';
     IF p_invoice_id IS NOT NULL THEN
       SET p_outcome = 'existing';
       COMMIT;
@@ -385,6 +401,104 @@ BEGIN
   END;
 END$$
 
+-- Ön ödemeli (bireysel) müşterinin şu an harcayabileceği tutar; kurumsal ya da olmayan müşteri için NULL.
+-- Yalnızca okur. Tutarlı sonuç için çağıran müşteri satırını kilitler (sp_topup, Ural'ın sp_inference_reserve'i).
+-- Çalışan isteklerin ayrılmış tutarı inference_request.reserved_amount sütunundan gelir (Sprint 2, U2). Sütun henüz
+-- yoksa ayrılmış tutar 0 sayılır: MySQL yordamdaki deyimin sütunlarını deyim ilk çalıştığında çözer, CREATE anında değil.
+CREATE FUNCTION fn_customer_available_credit(p_customer_id BIGINT UNSIGNED)
+RETURNS DECIMAL(20,8) NOT DETERMINISTIC READS SQL DATA
+BEGIN
+  DECLARE v_topups, v_charged, v_held DECIMAL(20,8) DEFAULT 0;
+  IF NOT EXISTS (SELECT 1 FROM customer WHERE customer_id = p_customer_id AND customer_type = 'individual') THEN
+    RETURN NULL;
+  END IF;
+  SET v_topups = (SELECT COALESCE(SUM(pay.amount), 0) FROM payment pay JOIN invoice i ON i.invoice_id = pay.invoice_id
+                  WHERE i.customer_id = p_customer_id AND i.kind = 'topup' AND pay.status = 'success');
+  SET v_charged = (SELECT COALESCE(SUM(r.cost), 0) FROM inference_request r
+                   JOIN api_key k ON k.key_id = r.key_id JOIN project p ON p.project_id = k.project_id
+                   WHERE p.customer_id = p_customer_id AND r.status = 'success' AND r.invoice_id IS NULL);
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
+             AND table_name = 'inference_request' AND column_name = 'reserved_amount') THEN
+    SET v_held = (SELECT COALESCE(SUM(r.reserved_amount), 0) FROM inference_request r
+                  JOIN api_key k ON k.key_id = r.key_id JOIN project p ON p.project_id = k.project_id
+                  WHERE p.customer_id = p_customer_id AND r.status = 'running');
+  END IF;
+  RETURN v_topups - v_charged - v_held;
+END$$
+
+-- Ön ödemeli bakiye yükleme: topup faturası ve ödemesi tek transaction'da yazılır. Gerçek para alınmaz (simülasyon).
+-- Tutar 0.01–1000 USD, en çok 2 ondalık. method: saved | transfer | fail ('fail' başarısız ödeme simülasyonudur).
+-- Aynı reference ile tekrar çağrı yeni kayıt açmaz, ilk yüklemeyi döndürür (p_replayed = TRUE);
+-- aynı reference başka müşteri/tutar/yöntemle gelirse 45311.
+-- Başarısız ödeme faturayı açık bırakır; bakiye artmaz. Aynı faturaya sp_payment_record ile yeniden ödenebilir.
+-- Müşteri satırı kilitlenir: aynı müşterinin eşzamanlı yüklemeleri ve istek ayırmaları sıraya girer.
+CREATE PROCEDURE sp_topup(
+  IN  p_customer_id BIGINT UNSIGNED,
+  IN  p_amount DECIMAL(20,8),
+  IN  p_method VARCHAR(16),
+  IN  p_reference VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  OUT p_invoice_id BIGINT UNSIGNED,
+  OUT p_payment_status VARCHAR(16),
+  OUT p_replayed BOOLEAN
+)
+BEGIN
+  SET p_invoice_id = NULL, p_payment_status = NULL, p_replayed = FALSE;
+  IF p_customer_id IS NULL OR p_amount IS NULL OR p_amount < 0.01 OR p_amount > 1000 OR p_amount <> ROUND(p_amount, 2)
+     OR p_reference IS NULL OR p_reference = ''
+     OR p_method IS NULL OR CAST(p_method AS BINARY) NOT IN (_binary'saved', _binary'transfer', _binary'fail') THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45301,
+      MESSAGE_TEXT = 'INVALID_ARGUMENT: customer, amount 0.01-1000 (2 decimals), reference, method saved|transfer|fail';
+  END IF;
+
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
+  body: BEGIN
+    DECLARE v_locked, v_existing_customer BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE v_type, v_existing_kind, v_existing_method VARCHAR(16) DEFAULT NULL;
+    DECLARE v_existing_amount DECIMAL(20,8) DEFAULT NULL;
+    DECLARE v_now DATETIME(6) DEFAULT NULL;
+    DECLARE v_period CHAR(7) DEFAULT NULL;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+
+    START TRANSACTION;
+    SELECT customer_id, customer_type INTO v_locked, v_type FROM customer WHERE customer_id = p_customer_id FOR UPDATE;
+    IF v_locked IS NULL THEN
+      SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45302, MESSAGE_TEXT = 'CUSTOMER_NOT_FOUND';
+    END IF;
+    IF v_type <> 'individual' THEN
+      SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45315, MESSAGE_TEXT = 'NOT_PREPAID: organizations are invoiced monthly';
+    END IF;
+
+    SELECT pay.invoice_id, pay.status, pay.amount, pay.method, i.customer_id, i.kind
+      INTO p_invoice_id, p_payment_status, v_existing_amount, v_existing_method, v_existing_customer, v_existing_kind
+      FROM payment pay JOIN invoice i ON i.invoice_id = pay.invoice_id WHERE pay.reference = p_reference;
+    IF p_invoice_id IS NOT NULL THEN
+      IF v_existing_customer <> p_customer_id OR v_existing_kind <> 'topup' OR v_existing_amount <> p_amount
+         OR CAST(v_existing_method AS BINARY) <> CAST(p_method AS BINARY) THEN
+        SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45311, MESSAGE_TEXT = 'PAYMENT_REFERENCE_CONFLICT';
+      END IF;
+      SET p_replayed = TRUE;
+      COMMIT;
+      LEAVE body;
+    END IF;
+
+    SET v_now = UTC_TIMESTAMP(6);
+    SET v_period = DATE_FORMAT(CONVERT_TZ(v_now, '+00:00', '+03:00'), '%Y-%m');
+    INSERT INTO invoice (customer_id, kind, period, period_start, period_end, subtotal, total, status, issued_at)
+      VALUES (p_customer_id, 'topup', v_period, fn_billing_period_start(v_period), fn_billing_period_end(v_period),
+              p_amount, p_amount, 'open', v_now);
+    SET p_invoice_id = LAST_INSERT_ID();
+    SET p_payment_status = IF(p_method = 'fail', 'failed', 'success');
+    INSERT INTO payment (invoice_id, amount, method, reference, status, paid_at)
+      VALUES (p_invoice_id, p_amount, p_method, p_reference, p_payment_status, v_now);
+    IF p_payment_status = 'success' THEN
+      UPDATE invoice SET status = 'paid' WHERE invoice_id = p_invoice_id;
+    END IF;
+    COMMIT;
+  END;
+END$$
+
 -- Tetikleyiciler: yordamları atlayan doğrudan yazmalara karşı son savunma.
 -- Abonelikte yalnızca etkin aboneliği sonlandırmak (ended_at NULL -> değer) serbesttir.
 CREATE TRIGGER trg_subscription_guard BEFORE UPDATE ON subscription FOR EACH ROW
@@ -432,7 +546,7 @@ END$$
 -- Kesilmiş faturada yalnızca durum (ödemelerden türetilen) değişebilir.
 CREATE TRIGGER trg_invoice_guard BEFORE UPDATE ON invoice FOR EACH ROW
 BEGIN
-  IF NEW.customer_id <> OLD.customer_id OR NEW.period <> OLD.period
+  IF NEW.customer_id <> OLD.customer_id OR NEW.kind <> OLD.kind OR NEW.period <> OLD.period
      OR NEW.period_start <> OLD.period_start OR NEW.period_end <> OLD.period_end
      OR NEW.subtotal <> OLD.subtotal OR NEW.discount_rate <> OLD.discount_rate
      OR NEW.discount_amount <> OLD.discount_amount OR NEW.total <> OLD.total
@@ -472,13 +586,17 @@ FOLLOWS trg_inference_request_guard
 BEGIN
   DECLARE v_invoice_customer, v_request_customer BIGINT UNSIGNED DEFAULT NULL;
   DECLARE v_start, v_end DATETIME(6) DEFAULT NULL;
+  DECLARE v_kind VARCHAR(16) DEFAULT NULL;
   IF NOT (NEW.invoice_id <=> OLD.invoice_id) THEN
     IF OLD.invoice_id IS NOT NULL THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45314, MESSAGE_TEXT = 'ALREADY_INVOICED';
     END IF;
     IF NEW.status = 'success' THEN
-      SELECT customer_id, period_start, period_end INTO v_invoice_customer, v_start, v_end
+      SELECT customer_id, period_start, period_end, kind INTO v_invoice_customer, v_start, v_end, v_kind
         FROM invoice WHERE invoice_id = NEW.invoice_id;
+      IF v_kind = 'topup' THEN
+        SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45313, MESSAGE_TEXT = 'INVOICE_MISMATCH: requests are not linked to top-ups';
+      END IF;
       IF v_invoice_customer IS NOT NULL THEN
         SET v_request_customer = (SELECT p.customer_id FROM api_key k JOIN project p ON p.project_id = k.project_id
                                   WHERE k.key_id = NEW.key_id);

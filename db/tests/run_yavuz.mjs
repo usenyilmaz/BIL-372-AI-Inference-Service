@@ -109,14 +109,15 @@ async function concurrency() {
     WHERE invoice_id = ${invoice} AND status = 'success'`), 1);
   check('eşzamanlı ödeme: fatura ödendi', await scalar(`SELECT status FROM invoice WHERE invoice_id = ${invoice}`), 'paid');
 
-  // 3) Aynı referansla eşzamanlı iki bildirim: tek kayıt, ikisi de aynı ödemeyi görür.
-  await must(`CALL sp_invoice_generate(2, '2026-10', @i, @o);`, 'bireysel Ekim faturası');
-  const indInvoice = await scalar(`SELECT invoice_id FROM invoice WHERE customer_id = 2 AND period = '2026-10'`);
-  const same = () => run(`CALL sp_payment_record(${indInvoice}, 0.001, 'saved', 'ref_race_same', @p, @s, @i, @r); SELECT CONCAT_WS('|', @p, @r);`);
-  const { results: dup } = await withRowHeld(`SELECT invoice_id FROM invoice WHERE invoice_id = ${indInvoice} FOR UPDATE`, [same, same]);
+  // 3) Aynı referansla eşzamanlı iki bakiye yüklemesi: tek kayıt, ikisi de aynı yüklemeyi görür, bakiye bir kez artar.
+  const before = await scalar('SELECT fn_customer_available_credit(2)');
+  const same = () => run(`CALL sp_topup(2, 4, 'saved', 'ref_race_same', @i, @s, @r); SELECT CONCAT_WS('|', @i, @r);`);
+  const { results: dup } = await withRowHeld('SELECT customer_id FROM customer WHERE customer_id = 2 FOR UPDATE', [same, same]);
   check('aynı referans eşzamanlı: ikisi de hatasız', dup.filter(r => r.code === 0).length, 2);
-  check('aynı referans eşzamanlı: aynı ödeme kimliği', dup[0].out.split('|')[0], dup[1].out.split('|')[0]);
+  check('aynı referans eşzamanlı: aynı yükleme', dup[0].out.split('|')[0], dup[1].out.split('|')[0]);
+  check('aynı referans eşzamanlı: biri tekrar', dup.map(r => r.out.split('|')[1]).sort().join(','), '0,1');
   check('aynı referans eşzamanlı: tek kayıt', await scalar(`SELECT COUNT(*) FROM payment WHERE reference = 'ref_race_same'`), 1);
+  check('aynı referans eşzamanlı: bakiye bir kez arttı', await scalar(`SELECT fn_customer_available_credit(2) - ${before}`), '4.00000000');
 }
 
 async function main() {
