@@ -127,6 +127,19 @@ Tarayıcıda **http://127.0.0.1:3000** adresini aç. Arayüz ve `/api/*` tek bir
 
 Başka adres/port için `.env`'de `HOST` ve `PORT` (Pi'de `HOST=0.0.0.0`, `PORT=8000`) ya da doğrudan uvicorn: `uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000`.
 
+### Yerel LLM (llama-server)
+
+Beta'da katalogdaki bütün modeller tek bir yerel modele gider: **Qwen3-0.6B**, llama.cpp `llama-server` ile. Sohbet etmek için uygulamayla birlikte çalışır durumda olmalı (`.env`: `LLM_BASE_URL=http://127.0.0.1:8080/v1`).
+
+- **Windows:** [llama.cpp sürümleri](https://github.com/ggml-org/llama.cpp/releases) sayfasından `llama-*-bin-win-cpu-x64.zip` dosyasını indirip bir klasöre aç.
+- **macOS:** `brew install llama.cpp`. **Linux:** kaynak koddan derle ([docs/pi-kurulum.md](docs/pi-kurulum.md) > 4).
+
+```bash
+llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2
+```
+
+Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Raspberry Pi 5 dağıtımı için: [docs/pi-kurulum.md](docs/pi-kurulum.md).
+
 Backend olmadan sadece statik ön izleme için `python serve.py --port 3000` kullanılabilir; `/api/*` bu modda çalışmaz ve arayüz demo verisiyle açılır. `index.html` doğrudan tarayıcıda da açılabilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
 
 ### Testler
@@ -228,6 +241,7 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
 - `db/` — MySQL şeması (`00`–`51`), alan başına seed'ler (`db/seed/`) ve SQL testleri (`db/tests/`).
 - `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
+- `deploy/` — Raspberry Pi dağıtımı: `docker-compose.yml` (MySQL 8.4), `systemd/` (llama-server, ukus-api); rehber [docs/pi-kurulum.md](docs/pi-kurulum.md).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.
 - `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
 - `tests/api/` — backend testleri (pytest).

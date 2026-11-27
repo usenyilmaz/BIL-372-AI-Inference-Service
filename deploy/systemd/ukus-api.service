@@ -1,0 +1,21 @@
+# UKUŞ: FastAPI (arayüz + /api/*). Ayarlar uygulama klasöründeki .env'den okunur. Kurulum: docs/pi-kurulum.md
+#   sudo cp deploy/systemd/ukus-api.service /etc/systemd/system/ && sudo systemctl enable --now ukus-api
+# MySQL (Docker) ve llama-server henüz hazır değilse uygulama yine açılır; /api/health hazır olunca "ok" döner.
+[Unit]
+Description=UKUS API (FastAPI + uvicorn)
+After=network-online.target docker.service llama-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ukus
+Group=ukus
+WorkingDirectory=/mnt/ssd/ukus/app
+ExecStart=/mnt/ssd/ukus/app/.venv/bin/uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
