@@ -71,7 +71,7 @@ test('invoices are built from billed requests and can be paid partially, once pe
   assert.match(q('#invoice-table').closest('.panel').textContent,new RegExp(`${w.UKUS.monthLabel(current)} açık dönem`));
   assert.match(q('#payment-table').textContent,/Başarısız/);
   click('[data-invoice="INV-2026-09"]');
-  assert.match(q('[data-invoice-summary]').textContent,/kesim anındaki oran/);
+  assert.match(q('[data-invoice-summary]').textContent,/dönem başında geçerli oran/);
   assert.match(q('#modal').textContent,/Claude Sonnet/);
   click('[data-pay-invoice="INV-2026-09"]');
   const total=Number(q('[name="amount"]').value);
@@ -86,7 +86,7 @@ test('invoices are built from billed requests and can be paid partially, once pe
   q('[data-form="payment"]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
   assert.match(q('#toast').textContent,/zaten işlendi/,'Same reference is not charged twice');
   click('[data-pay-invoice="INV-2026-09"]');
-  assert.equal(Number(q('[name="amount"]').value),Number((total-0.5).toFixed(2)));
+  assert.equal(Number(q('[name="amount"]').value),Number((total-0.5).toFixed(8)),'Remaining is offered to the 8th decimal, like SQL');
   submit('[data-form="payment"]');
   assert.match(q('[data-invoice-row="INV-2026-09"]').textContent,/Ödendi/);
   assert.equal(w.document.querySelector('[data-pay-invoice="INV-2026-09"]'),null);

@@ -9,11 +9,13 @@
 
   // Invoices are issued per customer and closed month; payments settle them.
   const periodStart = key => fromLocalInput(`${key}-01T00:00`);
-  const cents = n => Math.round(n*100)/100;
+  // Tek yuvarlama kuralı (SQL ile aynı, 51_rules_billing.sql): tutarlar 8 ondalığa yuvarlanır, indirim tutarı tek yerde
+  // round8(ara toplam × oran / 100) olarak hesaplanır, toplam = ara toplam − indirim. Ekranda 2 ondalık gösterilir.
+  const round8 = n => Math.round(n*1e8)/1e8;
   const customerOf = log => U.project(log.project)?.customer;
   const invoicePayments = inv => state.payments.filter(p=>p.invoice===inv.id);
-  const paidAmount = inv => cents(invoicePayments(inv).filter(p=>p.status==='success').reduce((s,p)=>s+p.amount,0));
-  const remaining = inv => cents(inv.total-paidAmount(inv));
+  const paidAmount = inv => round8(invoicePayments(inv).filter(p=>p.status==='success').reduce((s,p)=>s+p.amount,0));
+  const remaining = inv => round8(inv.total-paidAmount(inv));
   const invoiceStatus = inv => remaining(inv)<=0?'paid':paidAmount(inv)>0?'partial':'open';
   const INVOICE_STATUS = {paid:['Ödendi',''],partial:['Kısmen ödendi','warn'],open:['Bekliyor','warn']};
   const invoiceStatusView = inv => `<span class="status ${INVOICE_STATUS[invoiceStatus(inv)][1]}"><span class="dot"></span>${INVOICE_STATUS[invoiceStatus(inv)][0]}</span>`;
@@ -37,8 +39,8 @@
         const start=periodStart(key),end=periodStart(shiftMonth(key,1)),items=logs.filter(l=>monthKey(l.createdAt)===key);
         const sub=state.subscriptions.find(s=>s.customer===c.id&&s.startedAt<=start&&(!s.endedAt||s.endedAt>start));
         const rate=sub?rateSum(subDiscounts(sub).filter(d=>d.validFrom<=start&&(!d.validTo||d.validTo>start))):0;
-        const subtotal=items.reduce((s,l)=>s+cost(l),0),discount=cents(subtotal*rate/100);
-        const inv={id:`INV-${c.type==='organization'?'':'P-'}${key}`,customer:c.id,period:key,start,end,issuedAt:end,requests:items.length,subtotal,rate,discount,total:cents(subtotal-discount),currency:'USD'};
+        const subtotal=round8(items.reduce((s,l)=>s+cost(l),0)),discount=round8(subtotal*rate/100);
+        const inv={id:`INV-${c.type==='organization'?'':'P-'}${key}`,customer:c.id,period:key,start,end,issuedAt:end,requests:items.length,subtotal,rate,discount,total:round8(subtotal-discount),currency:'USD'};
         for(const l of items)l.invoice=inv.id;
         state.invoices.push(inv);
       }
@@ -97,7 +99,7 @@
   function invoicesPanel(){
     const invoices=state.invoices.filter(i=>i.customer===customer().id).sort((a,b)=>b.period.localeCompare(a.period));
     const open=customerLogs().filter(l=>l.status==='success'&&!l.invoice), payments=state.payments.filter(p=>invoices.some(i=>i.id===p.invoice)).sort((a,b)=>b.at.localeCompare(a.at));
-    const due=cents(invoices.reduce((s,i)=>s+remaining(i),0));
+    const due=round8(invoices.reduce((s,i)=>s+remaining(i),0));
     return [
       `<div class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Faturalar</h2><span class="tag mono ${due>0?'':'muted'}" data-amount-due>Ödenecek ${money(due)}</span></div>`,
       '<div class="table-wrap"><table id="invoice-table"><thead><tr><th>Fatura no</th><th>Dönem</th><th>İstek</th><th>Ara toplam</th><th>İndirim</th><th>Toplam</th><th>Ödenen</th><th>Durum</th><th>İşlem</th></tr></thead>',
@@ -113,7 +115,7 @@
       `<p class="mono">${inv.id} · ${monthLabel(inv.period)}</p>`,
       `<dl class="detail-list"><div class="detail-row"><dt>Fatura toplamı</dt><dd>${money(inv.total)}</dd></div><div class="detail-row"><dt>Ödenen</dt><dd>${money(paidAmount(inv))}</dd></div><div class="detail-row"><dt>Kalan</dt><dd class="accent">${money(remaining(inv))}</dd></div></dl>`,
       `<form data-form="payment" data-invoice-id="${inv.id}" style="margin-top:18px"><input type="hidden" name="reference" value="ref_${uid().replaceAll('-','').slice(0,12)}">`,
-      field('Tutar (USD)','amount','','number',`min="0.01" max="${remaining(inv)}" step="0.01" value="${remaining(inv).toFixed(2)}"`),
+      field('Tutar (USD)','amount','','number',`min="0.00000001" max="${remaining(inv)}" step="any" value="${remaining(inv)}"`),
       `<div class="form-field"><label for="field-method">Ödeme yöntemi</label><select id="field-method" name="method">${Object.entries(PAYMENT_METHODS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>`,
       '<p class="muted small">Kısmi ödeme yapılabilir; fazla ödeme reddedilir. Kart veya hesap bilgisi istenmez, gerçek tahsilat yapılmaz.</p>',
       actions('Demo ödemeyi gönder'),'</form>'
@@ -121,7 +123,7 @@
   }
   function invoiceDetail(inv){
     const items=state.logs.filter(l=>l.invoice===inv.id), byModel=D.models.map(m=>[m,items.filter(l=>l.model===m.id)]).filter(([,ls])=>ls.length);
-    const summary=[['İstek sayısı',num(inv.requests)],['Ara toplam',money(inv.subtotal)],[`İndirim (%${inv.rate}, kesim anındaki oran)`,`−${money(inv.discount)}`],['Toplam',money(inv.total)],['Ödenen',money(paidAmount(inv))],['Kalan',money(remaining(inv))],['Durum',invoiceStatusView(inv)]];
+    const summary=[['İstek sayısı',num(inv.requests)],['Ara toplam',money(inv.subtotal)],[`İndirim (%${inv.rate}, dönem başında geçerli oran)`,`−${money(inv.discount)}`],['Toplam',money(inv.total)],['Ödenen',money(paidAmount(inv))],['Kalan',money(remaining(inv))],['Durum',invoiceStatusView(inv)]];
     openModal(`Fatura ${inv.id}`,[
       `<p>${escape(state.customers.find(c=>c.id===inv.customer).name)} · ${fmtDate(inv.start)} – ${fmtDate(inv.end)} (bitiş hariç) · kesim ${fmtDate(inv.issuedAt)}</p>`,
       `<dl class="detail-list" data-invoice-summary>${summary.map(([l,v])=>`<div class="detail-row"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`,
@@ -186,7 +188,7 @@
     },
     forms:{
       payment:(f,v)=>{
-        const inv=state.invoices.find(i=>i.id===f.dataset.invoiceId),amount=cents(Number(v.amount));
+        const inv=state.invoices.find(i=>i.id===f.dataset.invoiceId),amount=round8(Number(v.amount));
         // The reference is the idempotency key: the same submission is never recorded twice.
         if(state.payments.some(p=>p.reference===v.reference)){toast('Bu ödeme zaten işlendi; ikinci tahsilat kaydı oluşturulmadı.');return;}
         if(!Number.isFinite(amount)||amount<=0){toast('Pozitif bir tutar gir.');return;}
