@@ -46,13 +46,15 @@ def database():
            "--host=" + os.getenv("MYSQL_HOST", "127.0.0.1"), "--port=" + os.getenv("MYSQL_PORT", "3306"),
            "--user=" + os.getenv("MYSQL_USER", "root")]
 
-    def sql(text, schema=True):
-        subprocess.run(cmd + ([name] if schema else []), input=text.encode(), check=True)
+    def sql(text, schema=True, label="sql"):
+        result = subprocess.run(cmd + ([name] if schema else []), input=text.encode(), capture_output=True)
+        if result.returncode:
+            raise RuntimeError(f"{label}: {result.stderr.decode('utf8', 'replace').strip()}")
 
-    sql(f"CREATE DATABASE {name} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci", schema=False)
+    sql(f"CREATE DATABASE {name} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;", schema=False, label="create")
     try:
         for path in schema_files():
-            sql(path.read_text(encoding="utf8"))
+            sql(path.read_text(encoding="utf8"), label=path.name)
         yield name
     finally:
         sql(f"DROP DATABASE {name}", schema=False)

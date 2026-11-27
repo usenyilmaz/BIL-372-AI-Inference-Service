@@ -39,15 +39,15 @@ def test_health_llm_ok_when_models_endpoint_answers(client, monkeypatch):
 def failing(client):
     router = APIRouter()
 
-    @router.get("/api/test/mysql/{code}")
+    @router.get("/test/mysql/{code}")
     def mysql(code: int):
         raise pymysql.err.OperationalError(code, "SIGNAL")
 
-    @router.get("/api/test/hand")
+    @router.get("/test/hand")
     def hand():
         raise NotImplementedError("Yavuz with hand [Y-H2]")
 
-    @router.get("/api/test/number")
+    @router.get("/test/number")
     def number(value: int):
         return value
 
@@ -62,22 +62,22 @@ def failing(client):
     (9999, 500, "database_error"),
 ])
 def test_mysql_errors_map_to_http(failing, code, status, error):
-    response = failing.get(f"/api/test/mysql/{code}")
+    response = failing.get(f"/test/mysql/{code}")
     assert response.status_code == status
     assert response.json()["error"] == error and response.json()["code"] == code % 65536
     assert response.json()["message"]
 
 
 def test_hand_written_placeholder_returns_501(failing):
-    response = failing.get("/api/test/hand")
+    response = failing.get("/test/hand")
     assert response.status_code == 501
     assert response.json() == {"error": "hand_written_pending", "code": "Y-H2", "message": "Bu özellik henüz yazılmadı (Y-H2)."}
 
 
 def test_validation_and_unknown_routes_use_the_same_body(failing):
-    assert failing.get("/api/test/number?value=x").json() == {
+    assert failing.get("/test/number?value=x").json() == {
         "error": "validation_error", "code": 422, "message": "Formdaki bilgileri kontrol edin."}
-    missing = failing.get("/api/nothing-here")
+    missing = failing.get("/nothing-here")
     assert missing.status_code == 404 and missing.json()["error"] == "not_found"
 
 
