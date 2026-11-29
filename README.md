@@ -132,13 +132,18 @@ Başka adres/port için `.env`'de `HOST` ve `PORT` (Pi'de `HOST=0.0.0.0`, `PORT=
 Beta'da katalogdaki bütün modeller tek bir yerel modele gider: **Qwen3-0.6B**, llama.cpp `llama-server` ile. Sohbet etmek için uygulamayla birlikte çalışır durumda olmalı (`.env`: `LLM_BASE_URL=http://127.0.0.1:8080/v1`).
 
 - **Windows:** [llama.cpp sürümleri](https://github.com/ggml-org/llama.cpp/releases) sayfasından `llama-*-bin-win-cpu-x64.zip` dosyasını indirip bir klasöre aç.
+  - **Smart App Control açıksa** (Windows 11; *Windows Güvenliği > Uygulama ve tarayıcı denetimi*) imzasız `llama-server.exe` çalışmaz (`0xC0E90002`). Kapatmak yerine WSL'de çalıştır:
+    - **Kurulum:** `llama-*-bin-ubuntu-x64.tar.gz`'yi WSL'de `~/llama.cpp/<sürüm>/` altına aç ve `~/llama.cpp/current`'ı `llama-server`'ın klasörüne bağla (ayrıntı [deploy/wsl/llama-server.sh](deploy/wsl/llama-server.sh) başında).
+    - **Başlatma:** `wsl -d Ubuntu -- bash deploy/wsl/llama-server.sh`. WSL, `127.0.0.1:8080`'i Windows'a yansıtır; `.env` değişmez.
 - **macOS:** `brew install llama.cpp`. **Linux:** kaynak koddan derle ([docs/pi-kurulum.md](docs/pi-kurulum.md) > 4).
 
 ```bash
 llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2
 ```
 
-Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Raspberry Pi 5 dağıtımı için: [docs/pi-kurulum.md](docs/pi-kurulum.md).
+Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Bu ayarlarla (CPU, Q8_0) ilk token yaklaşık 0,4 sn'de gelir; aynı istem tekrar gönderilince giriş tokenlarının çoğu önbellekten okunur ve cache hit olarak ücretlendirilir. Raspberry Pi 5 dağıtımı için: [docs/pi-kurulum.md](docs/pi-kurulum.md).
+
+**Canlı demo (GitHub Pages):** main'e her birleşmede arayüzün demo sürümü https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/ adresine yayınlanır (`.github/workflows/pages.yml`). Orada API yoktur; arayüz demo verisiyle açılır.
 
 Backend olmadan sadece statik ön izleme için `python serve.py --port 3000` kullanılabilir; `/api/*` bu modda çalışmaz ve arayüz demo verisiyle açılır. `index.html` doğrudan tarayıcıda da açılabilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
 

@@ -1,0 +1,2 @@
+# Shell betikleri Linux/WSL'de çalışır: Windows checkout'unda da LF kalmalı (CRLF ile bash satır sonu hatası verir).
+*.sh text eol=lf
