@@ -127,7 +127,7 @@ async function main() {
   await must(`DROP DATABASE IF EXISTS \`${DB}\`; CREATE DATABASE \`${DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`, 'veritabanı', '');
 
   for (const file of ['00_database.sql', '10_identity.sql', 'seed/anil_seed.sql', '20_models_access.sql', '30_billing.sql',
-    '40_inference.sql', '50_business_rules.sql', '51_rules_billing.sql']) await applyFile(file);
+    '40_inference.sql', '50_business_rules.sql', '51_rules_billing.sql', '60_views_usage.sql']) await applyFile(file);
   // Testler zaman aşımını kendileri tetikler; arka plan temizliği yarışmasın.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'zamanlanmış temizliği durdur');
   await applyFile('seed/ural_seed.sql');

@@ -1,4 +1,4 @@
--- After 00..51 and 21..23. Select the target database first.
+-- After 00..60 (all numbered files). Select the target database first.
 -- Bootstrap once with the deployment account. A fresh, local-only application user
 -- is required; MySQL returns its generated password to the installer exactly once.
 -- Keep this password in MYSQL_PWD and set MYSQL_USER=ukus_app in the API environment.
@@ -38,6 +38,8 @@ GRANT EXECUTE ON PROCEDURE sp_provider_set_limit TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_api_key_revoke TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_mcp_connection_add TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_ai_model_add TO 'ukus_runtime'@'%';
+GRANT EXECUTE ON PROCEDURE sp_mcp_connection_delete TO 'ukus_runtime'@'%';
+GRANT SELECT ON v_usage_daily TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_subscription_change TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_discount_create TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_subscription_discount_add TO 'ukus_runtime'@'%';

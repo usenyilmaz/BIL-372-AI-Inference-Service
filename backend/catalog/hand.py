@@ -81,6 +81,7 @@ def provider_stats(conn, provider_id: int, period: str) -> list[dict]:
     # Tablolar: ai_model, model_price, inference_request; dönem: created_at, [fn_billing_period_start(period),
     #           fn_billing_period_end(period)) (51_rules_billing.sql)
     # İpucu: GROUP BY model; SUM(CASE WHEN ...); istek olmayan modeller için LEFT JOIN ve COALESCE
+    #        Doğrudan tablolardan; v_usage_daily (60_views_usage.sql) kullanılmaz.
     # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
     # Test: pytest -m hand -k U_H3
     raise NotImplementedError("Ural with hand [U-H3]")
@@ -113,3 +114,20 @@ def set_model_active(conn, provider_id: int, model_id: int, active: bool) -> boo
     # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
     # Test: pytest -m hand -k U_H7
     raise NotImplementedError("Ural with hand [U-H7]")
+
+
+def update_mcp_connection(conn, customer_id: int, mcp_id: int, name: str | None, server_url: str | None,
+                          is_enabled: bool | None) -> bool:
+    # Ural with hand [U-H6]
+    # Amaç: MCP bağlantısının adını, URL'sini ya da açık/kapalı durumunu değiştirmek; yalnızca oturumdaki müşterinin
+    #       projesindeki bağlantı. None verilen alan değişmez (en az biri verilir).
+    # Girdi: customer_id (oturumdan), mcp_id, name / server_url / is_enabled (None = değiştirme).
+    #        URL biçimi ve rol/takım yetkisi çağıranda denetlenmiştir (URL denetimi Python'da).
+    # Çıktı: True: bağlantı bu müşterinin (artık istenen değerlerde); False: yok ya da başka müşterinin (çağıran 404)
+    # Tablolar: mcp_connection ↔ project (müşteri project.customer_id'dedir)
+    # Hatalar: aynı projede aynı ad → 1062 (yukarı fırlatılır)
+    # İpucu: JOIN'li UPDATE; değişmeyecek alanlar için COALESCE ya da yalnızca sabit SET parçaları
+    # Dikkat: PyMySQL'de cursor.rowcount *değişen* satır sayısıdır; değerler zaten aynıysa 0 döner, ama sonuç True olmalı.
+    # Kural: parametreli sorgu (%s); kullanıcıdan gelen değer asla SQL metnine eklenmez
+    # Test: pytest -m hand -k U_H6
+    raise NotImplementedError("Ural with hand [U-H6]")

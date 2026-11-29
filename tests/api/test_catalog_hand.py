@@ -290,3 +290,34 @@ def test_U_H3_stats_per_model_for_the_period_without_customer_data(db_client, sq
         assert (april["requests"], Decimal(april["revenue"])) == (1, Decimal("9"))
     finally:
         sql("UPDATE inference_request SET status = 'cancelled', finished_at = created_at WHERE status = 'running' AND price_id = %s", (price_id,))
+
+
+# ---- U-H6: MCP bağlantısını güncelleme -----------------------------------------------------------------------------
+
+def test_U_H6_update_name_url_and_switch_only_for_own_connection(as_user, sql):
+    client = as_user("individual", 2)
+    created = client.post("/api/mcp", json={"projectId": 3, "name": "U-H6 " + uuid.uuid4().hex[:6], "serverUrl": "https://a.example.com/mcp"})
+    assert created.status_code == 201, created.text
+    mcp = created.json()["id"]
+
+    off = client.patch(f"/api/mcp/{mcp}", json={"isEnabled": False})
+    assert off.status_code == 200, off.text
+    assert off.json()["isEnabled"] is False and off.json()["serverUrl"] == "https://a.example.com/mcp"   # diğer alanlar durur
+    assert client.patch(f"/api/mcp/{mcp}", json={"isEnabled": False}).status_code == 200                 # aynı değer: 404 değil
+
+    new_name = "U-H6 yeni " + uuid.uuid4().hex[:6]
+    changed = client.patch(f"/api/mcp/{mcp}", json={"name": new_name, "serverUrl": "https://b.example.com/mcp/v2"}).json()
+    assert (changed["name"], changed["serverUrl"], changed["isEnabled"]) == (new_name, "https://b.example.com/mcp/v2", False)
+    row = sql("SELECT name, server_url, is_enabled FROM mcp_connection WHERE mcp_id = %s", (mcp,))[0]
+    assert (row["name"], row["server_url"], row["is_enabled"]) == (new_name, "https://b.example.com/mcp/v2", 0)
+
+    other = client.post("/api/mcp", json={"projectId": 3, "name": "U-H6 other " + uuid.uuid4().hex[:6], "serverUrl": "https://c.example.com"}).json()
+    clash = client.patch(f"/api/mcp/{other['id']}", json={"name": new_name})
+    assert clash.status_code == 409                                                        # aynı projede aynı ad (1062)
+
+    from backend.catalog import hand
+    from backend.db import Pool
+    with Pool(1).connection() as conn:
+        assert hand.update_mcp_connection(conn, 1, mcp, None, None, True) is False         # başka müşteri: dokunmaz
+        assert hand.update_mcp_connection(conn, 2, 999999, "x", None, None) is False
+    assert sql("SELECT is_enabled FROM mcp_connection WHERE mcp_id = %s", (mcp,))[0]["is_enabled"] == 0

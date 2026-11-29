@@ -25,8 +25,12 @@ def add_viewer(sql):
 
 
 def as_member(db_client, sql, user_id):
+    from argon2 import PasswordHasher
     from starlette.responses import Response
     from backend.identity import auth
+    # Oturum parola özeti olan hesap ister; seed üyelerinde yoksa verilir (test sırasından bağımsız olsun diye).
+    sql("UPDATE org_user SET password_hash = %s WHERE user_id = %s AND (password_hash IS NULL OR password_hash = 'x')",
+        (PasswordHasher().hash("member-test-password"), user_id))
     with auth.connect() as conn:
         row = auth.row_by_id(conn, "organization", user_id)
     response = Response()

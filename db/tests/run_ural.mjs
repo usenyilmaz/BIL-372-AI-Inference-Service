@@ -219,6 +219,7 @@ async function main() {
   await applyFile('40_inference.sql');
   await applyFile('50_business_rules.sql');
   if (!billingStub) await applyFile('51_rules_billing.sql');
+  await applyFile('60_views_usage.sql');
   // Testler zaman aşımı sayılarını kendi tetikler; arka plan olayı yalnızca ayrıca doğrulanır.
   await applyFile('seed/ural_seed.sql');
   if (!billingStub) await applyFile('seed/yavuz_seed.sql');
