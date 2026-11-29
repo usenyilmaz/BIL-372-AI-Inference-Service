@@ -35,6 +35,7 @@ function setup({ models = MODELS, respond }) {
   w.UKUS = {
     escape,
     api: async path => {
+      if (path === '/api/inference/config') return { beta: true, servedModel: 'qwen3-0.6b', slots: 2, availableSlots: 2 };
       if (path !== '/api/models') throw Object.assign(new Error('unexpected'), { status: 500 });
       if (models instanceof Error) throw models;
       return models;
@@ -75,7 +76,7 @@ test('a message streams in, shows the serving model and the real tokens and cost
   const s = setup({ respond: () => ({ ok: true, status: 200, body: streamOf(body, 4) }) });
   t.after(s.close);
   await s.view.open(user);
-  assert.match(s.app().querySelector('[data-beta]').textContent, /tek bir yerel modele/);
+  assert.match(s.app().querySelector('[data-beta]').textContent, /bütün modeller qwen3-0\.6b modeline yönlendirilir/);
   assert.deepEqual([...s.app().querySelectorAll('select[name="modelId"] option')].map(o => o.textContent), ['Claude Sonnet · Anthropic', 'GPT-4o · OpenAI']);
   await s.view.submit({ modelId: '3', prompt: '  Selam  ' }, user);
   const call = s.sent[0];

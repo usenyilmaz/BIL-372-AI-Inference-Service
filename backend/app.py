@@ -6,6 +6,7 @@ Run:  python -m backend            (http://127.0.0.1:3000, see backend/__main__.
 Each domain module exposes install(app) and is listed in DOMAINS. A domain that is not merged yet is skipped,
 so the app runs with whatever is on the branch. Add your module's line here in a small PR.
 """
+import asyncio
 import importlib
 import logging
 import mimetypes
@@ -55,8 +56,15 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app):
-        yield
-        pool.close()
+        # Domains may register long-running coroutines (e.g. the inference reaper) in app.state.background.
+        tasks = [asyncio.create_task(start()) for start in getattr(_app.state, "background", [])]
+        try:
+            yield
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            pool.close()
 
     app = FastAPI(title="UKUŞ API", version="0.2.0-beta", docs_url="/docs", redoc_url=None, lifespan=lifespan)
     app.state.pool = pool
