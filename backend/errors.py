@@ -37,6 +37,7 @@ MYSQL_ERRORS: dict[int, tuple[int, str, str]] = {
     45111: (404, "provider_not_found", "Sağlayıcı bulunamadı."),
     45112: (409, "immutable_record", "Bu kayıt değiştirilemez."),
     45113: (402, "insufficient_credit", "Yetersiz bakiye. Devam etmek için bakiye yükleyin."),
+    45114: (400, "key_owner_mismatch", "Anahtarın sahibi bu projenin organizasyonunda üye değil."),
     # Anıl: kimlik ve hesap (452xx)
     45201: (400, "invalid_argument", "Geçersiz değer."),
     45202: (409, "seed_conflict", "Örnek veri yalnızca boş şemaya yüklenebilir."),

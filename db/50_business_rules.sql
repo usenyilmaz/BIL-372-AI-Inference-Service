@@ -12,14 +12,17 @@
 --   45102 KEY_REVOKED           45106 NO_PRICE               45110 LIMIT_BELOW_ACTIVE
 --   45103 KEY_NOT_FOUND         45107 IDEMPOTENCY_CONFLICT   45111 PROVIDER_NOT_FOUND
 --   45104 MODEL_NOT_FOUND       45108 INVALID_ARGUMENT       45112 IMMUTABLE_RECORD
+--   45113 INSUFFICIENT_CREDIT   45114 KEY_OWNER_MISMATCH
 -- Yordamlar kendi transaction'ını açar. Açık transaction içinden çağrı SET TRANSACTION adımında 1568 ile reddedilir;
 -- çağıranın transaction'ı bozulmaz. Dış AI isteği sp_inference_reserve commit ettikten sonra yapılır.
--- Kilit sırası her zaman provider -> inference_request -> api_key.
+-- Kilit sırası her zaman customer -> provider -> inference_request -> api_key. Müşteri satırı yalnızca ön ödemeli
+-- (bireysel) hesapta kilitlenir; Yavuz'un sp_topup ve sp_invoice_generate yordamları da önce müşteriyi kilitler.
 
 DROP TRIGGER IF EXISTS trg_provider_limit_guard;
 DROP TRIGGER IF EXISTS trg_ai_model_provider_fixed;
 DROP TRIGGER IF EXISTS trg_model_price_used_fixed;
 DROP TRIGGER IF EXISTS trg_api_key_revocation_fixed;
+DROP TRIGGER IF EXISTS trg_api_key_owner_insert;
 DROP TRIGGER IF EXISTS trg_inference_request_guard;
 DROP EVENT IF EXISTS ev_inference_reap_stale;
 DROP FUNCTION IF EXISTS fn_inference_cost;
@@ -60,24 +63,32 @@ BEGIN
           ORDER BY valid_from DESC LIMIT 1);
 END$$
 
+-- p_served_model: gerçekte çalışan yerel model (beta: hepsi tek modele gider, C3). Ücret seçilen katalog modelinin fiyatıdır.
+-- Ön ödemeli (bireysel) hesapta müşteri satırı kilitlenir ve bakiyeden en çok 1 USD ayrılır; bakiye yoksa 45113 (D2).
 CREATE PROCEDURE sp_inference_reserve(
   IN  p_key_id BIGINT UNSIGNED,
   IN  p_model_id BIGINT UNSIGNED,
   IN  p_idempotency_key VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  IN  p_served_model VARCHAR(64),
   OUT p_request_id BIGINT UNSIGNED,
   OUT p_status VARCHAR(16),
   OUT p_replayed BOOLEAN
 )
 BEGIN
   SET p_request_id = NULL, p_status = NULL, p_replayed = FALSE;
-  IF p_key_id IS NULL OR p_model_id IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key = '' THEN
-    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45108, MESSAGE_TEXT = 'INVALID_ARGUMENT: key, model and idempotency key are required';
+  IF p_key_id IS NULL OR p_model_id IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key = ''
+     OR p_served_model IS NULL OR TRIM(p_served_model) = '' THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45108,
+      MESSAGE_TEXT = 'INVALID_ARGUMENT: key, model, idempotency key and served model are required';
   END IF;
 
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
   body: BEGIN
     DECLARE v_provider_id, v_project_id, v_price_id, v_existing_model BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE v_customer_id, v_customer_locked BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE v_customer_type VARCHAR(16) DEFAULT NULL;
+    DECLARE v_available, v_reserved DECIMAL(20,8) DEFAULT 0;
     DECLARE v_max_instances, v_running INT UNSIGNED DEFAULT 0;
     DECLARE v_is_active BOOLEAN DEFAULT FALSE;
     DECLARE v_revoked_at, v_now DATETIME(6) DEFAULT NULL;
@@ -89,7 +100,19 @@ BEGIN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45104, MESSAGE_TEXT = 'MODEL_NOT_FOUND';
     END IF;
 
+    -- Anahtarın müşterisi ve müşteri türü değişmez (trg_project_customer_fixed), bu yüzden transaction dışında okunur.
+    -- Transaction içinde kilitlerden önce kilitsiz okuma yapılmaz: ilk okuma görüntüyü sabitler ve running sayımı
+    -- sağlayıcı kilidini bekleyen diğer çağrının commit'ini görmezdi.
+    SELECT p.customer_id, c.customer_type INTO v_customer_id, v_customer_type
+      FROM api_key k JOIN project p ON p.project_id = k.project_id JOIN customer c ON c.customer_id = p.customer_id
+      WHERE k.key_id = p_key_id;
+
     START TRANSACTION;
+    -- Ön ödemeli hesapta müşteri kilidi sağlayıcıdan önce alınır: aynı müşterinin eşzamanlı istekleri ve
+    -- yüklemeleri bakiyeyi sırayla görür. Anahtar yoksa kilit alınmaz; KEY_NOT_FOUND aşağıda verilir.
+    IF v_customer_type = 'individual' THEN
+      SELECT customer_id INTO v_customer_locked FROM customer WHERE customer_id = v_customer_id FOR UPDATE;
+    END IF;
     SELECT max_instances INTO v_max_instances FROM provider WHERE provider_id = v_provider_id FOR UPDATE;
     SET v_now = UTC_TIMESTAMP(6);
 
@@ -131,15 +154,28 @@ BEGIN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45102, MESSAGE_TEXT = 'KEY_REVOKED';
     END IF;
 
+    -- Bakiye müşteri kilidi altında okunur (fn_customer_available_credit, 51_rules_billing.sql): başarılı yüklemeler
+    -- − başarılı isteklerin maliyeti − çalışan isteklerin ayrılmış tutarı. Bu istek için en çok 1 USD ayrılır.
+    IF v_customer_type = 'individual' THEN
+      SET v_available = COALESCE(fn_customer_available_credit(v_customer_id), 0);
+      IF v_available <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45113, MESSAGE_TEXT = 'INSUFFICIENT_CREDIT';
+      END IF;
+      SET v_reserved = LEAST(1.00000000, v_available);
+    END IF;
+
     INSERT INTO inference_request
-      (idempotency_key, key_id, price_id, status, max_instances_at_request, created_at, started_at, last_heartbeat_at)
-      VALUES (p_idempotency_key, p_key_id, v_price_id, 'running', v_max_instances, v_now, v_now, v_now);
+      (idempotency_key, key_id, price_id, status, max_instances_at_request, served_model, reserved_amount,
+       created_at, started_at, last_heartbeat_at)
+      VALUES (p_idempotency_key, p_key_id, v_price_id, 'running', v_max_instances, TRIM(p_served_model), v_reserved,
+              v_now, v_now, v_now);
     SET p_request_id = LAST_INSERT_ID(), p_status = 'running';
     COMMIT;
   END;
 END$$
 
 -- p_status: success | error | cancelled. Yalnızca success ücretlenir; ücret isteğe yazılmış price_id ile hesaplanır.
+-- Ön ödemeli istekte ücret ayrılan tutarla sınırlanır: ayrılandan fazlası bakiyeden kesilemez (D2).
 -- Bitmiş isteğe tekrar çağrı hiçbir şey değiştirmez ve 'already_finished' ile mevcut durumu döndürür.
 CREATE PROCEDURE sp_inference_finish(
   IN  p_request_id BIGINT UNSIGNED,
@@ -173,7 +209,7 @@ BEGIN
     DECLARE v_provider_id, v_locked BIGINT UNSIGNED DEFAULT NULL;
     DECLARE v_input_price, v_output_price, v_cache_price DECIMAL(18,8);
     DECLARE v_current_status VARCHAR(16);
-    DECLARE v_current_cost DECIMAL(20,8);
+    DECLARE v_current_cost, v_reserved DECIMAL(20,8);
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
     DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
@@ -188,8 +224,8 @@ BEGIN
 
     START TRANSACTION;
     SELECT provider_id INTO v_locked FROM provider WHERE provider_id = v_provider_id FOR UPDATE;
-    SELECT r.status, r.cost, p.input_price, p.output_price, p.cache_hit_price
-      INTO v_current_status, v_current_cost, v_input_price, v_output_price, v_cache_price
+    SELECT r.status, r.cost, r.reserved_amount, p.input_price, p.output_price, p.cache_hit_price
+      INTO v_current_status, v_current_cost, v_reserved, v_input_price, v_output_price, v_cache_price
       FROM inference_request r JOIN model_price p ON p.price_id = r.price_id
       WHERE r.request_id = p_request_id
       FOR UPDATE OF r;
@@ -202,6 +238,9 @@ BEGIN
 
     SET p_cost = IF(p_status = 'success',
                     fn_inference_cost(v_input, v_output, v_cache, v_input_price, v_output_price, v_cache_price), 0);
+    IF v_reserved > 0 AND p_cost > v_reserved THEN
+      SET p_cost = v_reserved;
+    END IF;
     UPDATE inference_request
       SET status = p_status, error_code = IF(p_status = 'success', NULL, p_error_code),
           input_tokens = v_input, output_tokens = v_output, cache_hit_tokens = v_cache,
@@ -337,18 +376,39 @@ BEGIN
   END IF;
 END$$
 
+-- Sahip bir kez atanır: NULL'dan üyeye geçebilir (kayıt yordamı anahtarı önce ekleyip sonra bağlar), sonra değişmez.
 CREATE TRIGGER trg_api_key_revocation_fixed BEFORE UPDATE ON api_key FOR EACH ROW
 BEGIN
   IF OLD.revoked_at IS NOT NULL AND NOT (NEW.revoked_at <=> OLD.revoked_at) THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: revocation cannot be undone';
   END IF;
+  IF OLD.owner_user_id IS NOT NULL AND NOT (NEW.owner_user_id <=> OLD.owner_user_id) THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: key owner cannot change';
+  END IF;
+  IF NEW.owner_user_id IS NOT NULL AND NOT (NEW.owner_user_id <=> OLD.owner_user_id) AND NOT EXISTS (
+       SELECT 1 FROM org_user u JOIN project p ON p.customer_id = u.organization_id
+       WHERE u.user_id = NEW.owner_user_id AND p.project_id = NEW.project_id) THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45114, MESSAGE_TEXT = 'KEY_OWNER_MISMATCH: owner is not a member of the project organization';
+  END IF;
 END$$
 
--- Bitmiş istekte yalnızca invoice_id değişebilir; anahtar, fiyat ve kapasite anlık görüntüsü hiç değişmez.
+-- Anahtarın sahibi, projenin ait olduğu organizasyonun üyesi olmalıdır (bireysel projede sahip olamaz).
+CREATE TRIGGER trg_api_key_owner_insert BEFORE INSERT ON api_key FOR EACH ROW
+BEGIN
+  IF NEW.owner_user_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM org_user u JOIN project p ON p.customer_id = u.organization_id
+       WHERE u.user_id = NEW.owner_user_id AND p.project_id = NEW.project_id) THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45114, MESSAGE_TEXT = 'KEY_OWNER_MISMATCH: owner is not a member of the project organization';
+  END IF;
+END$$
+
+-- Bitmiş istekte yalnızca invoice_id değişebilir; anahtar, fiyat, kapasite anlık görüntüsü, çalışan model ve
+-- ayrılan tutar hiç değişmez (ayrım istek bitince kendiliğinden düşer: bakiye yalnızca running istekleri sayar).
 CREATE TRIGGER trg_inference_request_guard BEFORE UPDATE ON inference_request FOR EACH ROW
 BEGIN
   IF NEW.key_id <> OLD.key_id OR NEW.price_id <> OLD.price_id OR NEW.idempotency_key <> OLD.idempotency_key
      OR NEW.max_instances_at_request <> OLD.max_instances_at_request
+     OR NEW.reserved_amount <> OLD.reserved_amount OR NOT (NEW.served_model <=> OLD.served_model)
      OR (OLD.status <> 'running' AND (
           NEW.status <> OLD.status OR NEW.cost <> OLD.cost
           OR NEW.input_tokens <> OLD.input_tokens OR NEW.output_tokens <> OLD.output_tokens

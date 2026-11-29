@@ -288,16 +288,13 @@ CALL t_err('yukleme: dogrudan indirimli yukleme', CONCAT('INSERT INTO invoice (c
 CALL t_err('fatura: ayni donem ikinci kullanim faturasi', CONCAT('INSERT INTO invoice (customer_id, period, period_start, period_end, ',
   'subtotal, total) VALUES (1, ''2026-10'', fn_billing_period_start(''2026-10''), fn_billing_period_end(''2026-10''), 1, 1)'), 1062);
 
--- U2 (Ural) inference_request.reserved_amount sütununu ekleyince çalışan isteklerin ayrılmış tutarı da düşer.
--- Sütun bu atılabilir test veritabanında geçici olarak eklenir; 40_inference.sql değişmez.
-ALTER TABLE inference_request ADD COLUMN reserved_amount DECIMAL(20,8) NOT NULL DEFAULT 0;
+-- Çalışan isteklerin ayrılmış tutarı (U2, inference_request.reserved_amount) da bakiyeden düşer.
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request, reserved_amount)
   VALUES ('y-ind-running', @k_individual, 2, 'running', 4, 1);
 SET @r_ind_running = LAST_INSERT_ID();
 CALL t_eq('bakiye: calisan istegin ayrilmis tutari duser', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '6.50000000');
 CALL sp_inference_finish(@r_ind_running, 'cancelled', 0, 0, 0, NULL, @fin_o, @fin_s, @fin_c);
 CALL t_eq('bakiye: iptal edilen istegin ayrimi kalkar', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '7.50000000');
-ALTER TABLE inference_request DROP COLUMN reserved_amount;
 
 -- ---- Anlık görüntü ----
 DELETE FROM subscription_discount WHERE subscription_id = 2;

@@ -54,7 +54,7 @@ const tableExists = async name => (await scalar(
   `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '${name}'`)) === '1';
 
 const reserveSql = (key, model, idem) =>
-  `CALL sp_inference_reserve(${key}, ${model}, '${idem}', @id, @st, @rep); SELECT CONCAT_WS('|', @id, @st, @rep);`;
+  `CALL sp_inference_reserve(${key}, ${model}, '${idem}', 'qwen3-0.6b', @id, @st, @rep); SELECT CONCAT_WS('|', @id, @st, @rep);`;
 const errno = r => (/ERROR (\d+)/.exec(r.err) || [])[1] || (r.code === 0 ? 'ok' : `exit${r.code}`);
 const running = provider => scalar(`SELECT COUNT(*) FROM inference_request r
   JOIN model_price p ON p.price_id = r.price_id JOIN ai_model m ON m.model_id = p.model_id
@@ -67,10 +67,14 @@ const finishAllRunning = async () => {
 // Sağlayıcı satırını başka bir bağlantıda kilitli tutar; böylece yarışan çağrıların gerçekten aynı anda
 // kilit beklediği sayılarak kanıtlanır, zamanlama şansına bırakılmaz.
 async function withProviderHeld(provider, starters) {
+  return withRowHeld(`SELECT provider_id FROM provider WHERE provider_id = ${provider} FOR UPDATE`, starters);
+}
+
+async function withRowHeld(lockSql, starters) {
   const holder = client();
   let holderOut = '';
   holder.stdout.on('data', d => { holderOut += d; });
-  holder.stdin.write(`START TRANSACTION; SELECT provider_id FROM provider WHERE provider_id = ${provider} FOR UPDATE; SELECT 'held';\n`);
+  holder.stdin.write(`START TRANSACTION; ${lockSql}; SELECT 'held';\n`);
   for (let i = 0; i < 100 && !holderOut.includes('held'); i++) await sleep(50);
   if (!holderOut.includes('held')) throw new Error('kilit alınamadı');
 
@@ -167,6 +171,29 @@ async function concurrency() {
     await must('CALL sp_inference_reap_stale(300, @n);', 'reap');
     check('çökme: temizlik sonrası slot boş', errno(await run(reserveSql(1, 2, 'after-crash-2'))), 'ok');
     await finishAllRunning();
+  }
+
+  // 9) Ön ödemeli bakiye (U2): 1.50 USD bakiyeli bireysel müşteriden aynı anda iki istek. Müşteri satırı kilitli
+  //    tutulur; ikisi de sıraya girer, biri 1 USD, diğeri kalan 0.50 USD ayırır. Üçüncüsü INSUFFICIENT_CREDIT alır.
+  {
+    await must('CALL sp_provider_set_limit(1, 4);', 'limit');
+    const cust = await scalar(`CALL sp_customer_create('u2-race@example.test', 'individual', 'U2 Race', @c); SELECT @c;`);
+    const key = await scalar(`INSERT INTO project (customer_id, name) VALUES (${cust}, 'u2-race');
+      INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (LAST_INSERT_ID(), 'u2-race', SHA2('u2-race-key', 256), 'u2rc');
+      SELECT LAST_INSERT_ID();`);
+    await must(`CALL sp_topup(${cust}, 1.50, 'saved', 'u2-race-topup', @i, @s, @r);`, 'yükleme');
+    const { waiting, results } = await withRowHeld(`SELECT customer_id FROM customer WHERE customer_id = ${cust} FOR UPDATE`, [
+      () => run(reserveSql(key, 1, 'credit-race-a')),
+      () => run(reserveSql(key, 1, 'credit-race-b')),
+    ]);
+    check('bakiye yarışı: iki çağrı da müşteri kilidinde bekledi', waiting >= 2, true);
+    check('bakiye yarışı: ikisi de başladı', results.filter(r => r.code === 0).length, 2);
+    check('bakiye yarışı: ayrılanlar 1 ve 0.50', await scalar(`SELECT GROUP_CONCAT(reserved_amount ORDER BY reserved_amount)
+      FROM inference_request WHERE key_id = ${key}`), '0.50000000,1.00000000');
+    check('bakiye yarışı: bakiye sıfır', await scalar(`SELECT fn_customer_available_credit(${cust})`), '0.00000000');
+    check('bakiye yarışı: üçüncü istek INSUFFICIENT_CREDIT', errno(await run(reserveSql(key, 1, 'credit-race-c'))), '45113');
+    await finishAllRunning();
+    check('bakiye yarışı: iptal sonrası bakiye geri geldi', await scalar(`SELECT fn_customer_available_credit(${cust})`), '1.50000000');
   }
 
   // 8) Zamanlanmış temizlik gerçekten kurulu ve açık mı.

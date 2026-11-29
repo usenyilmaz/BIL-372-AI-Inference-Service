@@ -42,11 +42,11 @@ CALL t_eq('yapi: alti tablo InnoDB ve utf8mb4_0900_ai_ci',
 CALL t_eq('yapi: adlandirilmis CHECK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'CHECK'
-     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '14');
+     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '16');
 CALL t_eq('yapi: adlandirilmis FK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'
-     AND table_name IN ('ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '7');
+     AND table_name IN ('ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '8');
 CALL t_eq('yapi: otomatik ad uretilmis kisit yok',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_name REGEXP '_(chk|ibfk)_[0-9]+$'
@@ -94,7 +94,7 @@ CALL t_eq('fiyat: sinirdan hemen once eski donem', CAST(fn_price_id_at(1, '2026-
 CALL t_eq('fiyat: ilk donemden once yok', fn_price_id_at(1, '2020-01-01 00:00:00'), NULL);
 
 -- ---- Mutlu yol ve eski fiyatın korunması ----
-CALL sp_inference_reserve(1, 1, 'price-old', @r1, @s1, @rep1);
+CALL sp_inference_reserve(1, 1, 'price-old', 'qwen3-0.6b', @r1, @s1, @rep1);
 CALL t_eq('ayirma: running', @s1, 'running');
 CALL t_eq('ayirma: guncel fiyat', (SELECT CAST(price_id AS CHAR) FROM inference_request WHERE request_id = @r1), '2');
 CALL t_eq('ayirma: limit anlik goruntusu', (SELECT CAST(max_instances_at_request AS CHAR) FROM inference_request WHERE request_id = @r1), '4');
@@ -115,11 +115,11 @@ CALL t_eq('eski fiyat: biten istegin maliyeti ayni', (SELECT CAST(cost AS CHAR) 
 CALL t_eq('eski fiyat: seed gecmisi ayni', (SELECT CAST(cost AS CHAR) FROM inference_request WHERE request_id = 1),
   CAST(fn_inference_cost(1248, 486, 768, 3.6, 18, 0.36) AS CHAR));
 
-CALL sp_inference_reserve(1, 1, 'price-new', @r2, @s2, @rep2);
+CALL sp_inference_reserve(1, 1, 'price-new', 'qwen3-0.6b', @r2, @s2, @rep2);
 CALL t_eq('yeni istek yeni fiyati alir, gelecektekini almaz', (SELECT CAST(price_id AS CHAR) FROM inference_request WHERE request_id = @r2), CAST(@new_price AS CHAR));
 
 -- Çalışırken yeni dönem açılsa da istek başladığı fiyatla ücretlenir.
-CALL sp_inference_reserve(1, 2, 'price-midflight', @r3, @s3, @rep3);
+CALL sp_inference_reserve(1, 2, 'price-midflight', 'qwen3-0.6b', @r3, @s3, @rep3);
 INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from) VALUES (2, 100, 100, 100, UTC_TIMESTAMP(6));
 CALL sp_inference_finish(@r3, 'success', 1000000, 0, 0, NULL, @o3, @fs3, @c3);
 CALL t_eq('eski fiyat: calisirken gelen zam uygulanmaz', CAST(@c3 AS CHAR), '1.00000000');
@@ -131,39 +131,39 @@ CALL t_eq('fiyat: kullanilmamis donem degistirilebilir', (SELECT CAST(input_pric
 CALL t_err('model: istekleri varken saglayici degismez', 'UPDATE ai_model SET provider_id = 2 WHERE model_id = 1', 45112);
 
 -- ---- Erişim ----
-CALL t_err('erisim: iptal anahtar reddedilir', "CALL sp_inference_reserve(3, 1, 'revoked-1', @x, @y, @z)", 45102);
+CALL t_err('erisim: iptal anahtar reddedilir', "CALL sp_inference_reserve(3, 1, 'revoked-1', 'qwen3-0.6b', @x, @y, @z)", 45102);
 CALL t_eq('erisim: iptal anahtarla kayit olusmadi', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE idempotency_key = 'revoked-1'), '0');
 CALL t_eq('erisim: iptal anahtarin eski kaydi duruyor', (SELECT status FROM inference_request WHERE request_id = 2), 'success');
-CALL t_err('erisim: olmayan anahtar', "CALL sp_inference_reserve(999, 1, 'nokey', @x, @y, @z)", 45103);
-CALL t_err('erisim: olmayan model', "CALL sp_inference_reserve(1, 999, 'nomodel', @x, @y, @z)", 45104);
-CALL t_err('erisim: bos idempotency anahtari', "CALL sp_inference_reserve(1, 1, '', @x, @y, @z)", 45108);
+CALL t_err('erisim: olmayan anahtar', "CALL sp_inference_reserve(999, 1, 'nokey', 'qwen3-0.6b', @x, @y, @z)", 45103);
+CALL t_err('erisim: olmayan model', "CALL sp_inference_reserve(1, 999, 'nomodel', 'qwen3-0.6b', @x, @y, @z)", 45104);
+CALL t_err('erisim: bos idempotency anahtari', "CALL sp_inference_reserve(1, 1, '', 'qwen3-0.6b', @x, @y, @z)", 45108);
 CALL t_err('erisim: iptal geri alinamaz', 'UPDATE api_key SET revoked_at = NULL WHERE key_id = 3', 45112);
 SET @rev_before = (SELECT revoked_at FROM api_key WHERE key_id = 3);
 CALL sp_api_key_revoke(3);
 CALL t_eq('erisim: tekrar iptal ilk zamani korur', (SELECT CAST(revoked_at = @rev_before AS CHAR) FROM api_key WHERE key_id = 3), '1');
 
 UPDATE ai_model SET is_active = FALSE WHERE model_id = 3;
-CALL t_err('erisim: pasif model', "CALL sp_inference_reserve(2, 3, 'inactive', @x, @y, @z)", 45105);
+CALL t_err('erisim: pasif model', "CALL sp_inference_reserve(2, 3, 'inactive', 'qwen3-0.6b', @x, @y, @z)", 45105);
 UPDATE ai_model SET is_active = TRUE WHERE model_id = 3;
 
 INSERT INTO ai_model (model_id, provider_id, name) VALUES (4, 2, 'Fiyatsiz');
-CALL t_err('erisim: fiyati olmayan model', "CALL sp_inference_reserve(2, 4, 'noprice', @x, @y, @z)", 45106);
+CALL t_err('erisim: fiyati olmayan model', "CALL sp_inference_reserve(2, 4, 'noprice', 'qwen3-0.6b', @x, @y, @z)", 45106);
 
 -- ---- Idempotency ----
-CALL sp_inference_reserve(1, 1, 'idem-1', @i1, @is1, @irep1);
+CALL sp_inference_reserve(1, 1, 'idem-1', 'qwen3-0.6b', @i1, @is1, @irep1);
 SET @running_before = (SELECT COUNT(*) FROM inference_request WHERE status = 'running');
-CALL sp_inference_reserve(1, 1, 'idem-1', @i2, @is2, @irep2);
+CALL sp_inference_reserve(1, 1, 'idem-1', 'qwen3-0.6b', @i2, @is2, @irep2);
 CALL t_eq('idempotency: ayni kayit doner', CAST(@i2 AS CHAR), CAST(@i1 AS CHAR));
 CALL t_eq('idempotency: tekrar isaretli', CAST(@irep2 AS CHAR), '1');
 CALL t_eq('idempotency: ikinci slot yok', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE status = 'running'), CAST(@running_before AS CHAR));
-CALL sp_inference_reserve(1, 1, 'IDEM-1', @i3, @is3, @irep3);
+CALL sp_inference_reserve(1, 1, 'IDEM-1', 'qwen3-0.6b', @i3, @is3, @irep3);
 CALL t_eq('idempotency: buyuk/kucuk harf ayri anahtar', CAST(@irep3 AS CHAR), '0');
-CALL sp_inference_reserve(2, 1, 'idem-1', @i4, @is4, @irep4);
+CALL sp_inference_reserve(2, 1, 'idem-1', 'qwen3-0.6b', @i4, @is4, @irep4);
 CALL t_eq('idempotency: baska anahtarin kaydi dondurulmez', CAST(@irep4 AS CHAR), '0');
-CALL t_err('idempotency: ayni anahtar baska model', "CALL sp_inference_reserve(1, 2, 'idem-1', @x, @y, @z)", 45107);
+CALL t_err('idempotency: ayni anahtar baska model', "CALL sp_inference_reserve(1, 2, 'idem-1', 'qwen3-0.6b', @x, @y, @z)", 45107);
 
 CALL sp_inference_finish(@i1, 'success', 1000000, 0, 0, NULL, @o, @f, @first_cost);
-CALL sp_inference_reserve(1, 1, 'idem-1', @i5, @is5, @irep5);
+CALL sp_inference_reserve(1, 1, 'idem-1', 'qwen3-0.6b', @i5, @is5, @irep5);
 CALL t_eq('idempotency: bitmis istek tekrar baslamaz', @is5, 'success');
 CALL t_eq('idempotency: tek kayit, tek ucret', (SELECT CONCAT(COUNT(*), '/', SUM(cost)) FROM inference_request WHERE key_id = 1 AND idempotency_key = 'idem-1'), CONCAT('1/', @first_cost));
 CALL sp_inference_finish(@i3, 'cancelled', NULL, NULL, NULL, NULL, @o, @f, @c);
@@ -171,17 +171,17 @@ CALL sp_inference_finish(@i4, 'error', NULL, NULL, NULL, 'UPSTREAM_500', @o, @f,
 
 -- ---- Kapasite: limit, ortak havuz, hata/iptal/zaman aşımı ----
 CALL sp_provider_set_limit(1, 1);
-CALL sp_inference_reserve(1, 1, 'cap-1', @c1r, @c1s, @c1p);
-CALL t_err('kapasite: limit dolu (baska model, ortak havuz)', "CALL sp_inference_reserve(1, 2, 'cap-2', @x, @y, @z)", 45101);
-CALL t_err('kapasite: limit dolu (baska proje, ortak havuz)', "CALL sp_inference_reserve(2, 2, 'cap-2b', @x, @y, @z)", 45101);
+CALL sp_inference_reserve(1, 1, 'cap-1', 'qwen3-0.6b', @c1r, @c1s, @c1p);
+CALL t_err('kapasite: limit dolu (baska model, ortak havuz)', "CALL sp_inference_reserve(1, 2, 'cap-2', 'qwen3-0.6b', @x, @y, @z)", 45101);
+CALL t_err('kapasite: limit dolu (baska proje, ortak havuz)', "CALL sp_inference_reserve(2, 2, 'cap-2b', 'qwen3-0.6b', @x, @y, @z)", 45101);
 CALL t_eq('kapasite: reddedilen istek kayit birakmaz', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE idempotency_key IN ('cap-2', 'cap-2b')), '0');
-CALL sp_inference_reserve(1, 1, 'cap-1', @c1rr, @c1rs, @c1rp);
+CALL sp_inference_reserve(1, 1, 'cap-1', 'qwen3-0.6b', @c1rr, @c1rs, @c1rp);
 CALL t_eq('kapasite: doluyken de tekrar istek ayni kaydi alir', CAST(@c1rr AS CHAR), CAST(@c1r AS CHAR));
-CALL sp_inference_reserve(2, 3, 'cap-other', @o1r, @o1s, @o1p);
+CALL sp_inference_reserve(2, 3, 'cap-other', 'qwen3-0.6b', @o1r, @o1s, @o1p);
 CALL t_eq('kapasite: baska saglayici etkilenmez', @o1s, 'running');
 
 CALL t_err('limit: aktif sayinin altina indirilemez', 'CALL sp_provider_set_limit(2, 0)', 45108);
-CALL sp_inference_reserve(2, 3, 'cap-other-2', @o2r, @o2s, @o2p);
+CALL sp_inference_reserve(2, 3, 'cap-other-2', 'qwen3-0.6b', @o2r, @o2s, @o2p);
 CALL t_err('limit: 2 aktifken 1 yapilamaz', 'CALL sp_provider_set_limit(2, 1)', 45110);
 CALL t_err('limit: dogrudan UPDATE de reddedilir', 'UPDATE provider SET max_instances = 1 WHERE provider_id = 2', 45110);
 CALL t_eq('limit: deger degismedi', (SELECT CAST(max_instances AS CHAR) FROM provider WHERE provider_id = 2), '6');
@@ -191,11 +191,11 @@ CALL t_err('limit: olmayan saglayici', 'CALL sp_provider_set_limit(999, 1)', 451
 
 CALL sp_inference_finish(@c1r, 'error', 10, 0, 0, 'UPSTREAM_500', @fo, @fs, @fc);
 CALL t_eq('hata: ucret 0', CAST(@fc AS CHAR), '0.00000000');
-CALL sp_inference_reserve(1, 2, 'cap-after-error', @ae, @aes, @aep);
+CALL sp_inference_reserve(1, 2, 'cap-after-error', 'qwen3-0.6b', @ae, @aes, @aep);
 CALL t_eq('hata: slot birakildi', @aes, 'running');
 CALL t_eq('hata: yeni istek guncel limit goruntusu', (SELECT CAST(max_instances_at_request AS CHAR) FROM inference_request WHERE request_id = @ae), '1');
 CALL sp_inference_finish(@ae, 'cancelled', 0, 0, 0, NULL, @fo, @fs, @fc);
-CALL sp_inference_reserve(1, 1, 'cap-after-cancel', @ac, @acs, @acp);
+CALL sp_inference_reserve(1, 1, 'cap-after-cancel', 'qwen3-0.6b', @ac, @acs, @acp);
 CALL t_eq('iptal: slot birakildi', @acs, 'running');
 
 -- Tekrar bitirme: slot iki kez bırakılmaz, ücret değişmez, ilk sonuç korunur.
@@ -203,7 +203,7 @@ CALL sp_inference_finish(@ae, 'success', 1000000, 1000000, 0, NULL, @fo, @fs, @f
 CALL t_eq('tekrar bitirme: already_finished', @fo, 'already_finished');
 CALL t_eq('tekrar bitirme: ilk durum korunur', @fs, 'cancelled');
 CALL t_eq('tekrar bitirme: ucret eklenmez', (SELECT CAST(cost AS CHAR) FROM inference_request WHERE request_id = @ae), '0.00000000');
-CALL t_err('tekrar bitirme: slot acilmadi, limit hala dolu', "CALL sp_inference_reserve(1, 2, 'cap-still-full', @x, @y, @z)", 45101);
+CALL t_err('tekrar bitirme: slot acilmadi, limit hala dolu', "CALL sp_inference_reserve(1, 2, 'cap-still-full', 'qwen3-0.6b', @x, @y, @z)", 45101);
 
 -- Bitirme doğrulamaları: reddedilen çağrı slotu bırakmaz.
 CALL t_err('bitis: cache > input', "CALL sp_inference_finish(@ac, 'success', 1, 1, 2, NULL, @x, @y, @z)", 45108);
@@ -224,7 +224,7 @@ CALL t_eq('zaman asimi: taze olan etkilenmez', (SELECT status FROM inference_req
 CALL t_eq('zaman asimi: durum ve kod', (SELECT CONCAT(status, '/', error_code, '/', cost) FROM inference_request WHERE request_id = @ac), 'error/TIMEOUT/0.00000000');
 CALL sp_inference_finish(@ac, 'success', 1000000, 0, 0, NULL, @fo, @fs, @fc);
 CALL t_eq('zaman asimi: gec gelen bitis ucretlendirmez', CONCAT(@fo, '/', @fs, '/', @fc), 'already_finished/error/0.00000000');
-CALL sp_inference_reserve(1, 1, 'cap-after-timeout', @at, @ats, @atp);
+CALL sp_inference_reserve(1, 1, 'cap-after-timeout', 'qwen3-0.6b', @at, @ats, @atp);
 CALL t_eq('zaman asimi: slot birakildi', @ats, 'running');
 CALL sp_inference_reap_stale(300, @reaped_again);
 CALL t_err('zaman asimi: gecersiz sure', 'CALL sp_inference_reap_stale(0, @x)', 45108);
@@ -242,7 +242,7 @@ CALL t_err('fatura: olmayan fatura', 'UPDATE inference_request SET invoice_id = 
 -- Açık transaction içinden çağrı reddedilir ve çağıranın işi bozulmaz.
 START TRANSACTION;
 INSERT INTO provider (name, email, max_instances) VALUES ('Tx', 'tx@example.com', 1);
-CALL t_err('transaction: acik transaction icinden cagri', "CALL sp_inference_reserve(2, 3, 'in-tx', @x, @y, @z)", 1568);
+CALL t_err('transaction: acik transaction icinden cagri', "CALL sp_inference_reserve(2, 3, 'in-tx', 'qwen3-0.6b', @x, @y, @z)", 1568);
 CALL t_eq('transaction: cagiranin isi durur', (SELECT CAST(COUNT(*) AS CHAR) FROM provider WHERE name = 'Tx'), '1');
 ROLLBACK;
 CALL t_eq('transaction: rollback calisir', (SELECT CAST(COUNT(*) AS CHAR) FROM provider WHERE name = 'Tx'), '0');
@@ -259,6 +259,78 @@ CALL t_err('mcp: projede ayni ad', "CALL sp_mcp_connection_add(1, 'Files', 'http
 CALL sp_inference_finish(@o1r, 'cancelled', 0, 0, 0, NULL, @fo, @fs, @fc);
 CALL sp_inference_finish(@o2r, 'cancelled', 0, 0, 0, NULL, @fo, @fs, @fc);
 CALL t_eq('temizlik: running kalmadi', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE status = 'running'), '0');
+
+-- ---- Ön ödemeli bakiye ve ayırma (U2: D2, C3) ----
+-- Bu bölüme ait yeni bir bireysel müşteri, projesi ve anahtarı; bakiye sıfırdan başlar. Seed'deki bireysel müşteri
+-- kullanılmaz: run_yavuz.mjs bu dosyayı aynı veritabanında kendi testlerinden önce çalıştırır.
+-- Önceki bölümler sağlayıcı 1'in limitini 1'e indirdi; aynı anda iki çalışan istek için yükseltilir.
+CALL sp_provider_set_limit(1, 4);
+CALL sp_customer_create('u2-individual@example.test', 'individual', 'U2 Bireysel', @ind_cust);
+INSERT INTO project (customer_id, name) VALUES (@ind_cust, 'u2-personal');
+SET @ind_proj = LAST_INSERT_ID();
+INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (@ind_proj, 'u2-individual', SHA2('u2-individual-key', 256), 'u2ik');
+SET @k_ind = LAST_INSERT_ID();
+CALL t_eq('bakiye: bireysel baslangic sifir', CAST(fn_customer_available_credit(@ind_cust) AS CHAR), '0.00000000');
+CALL t_err('bakiye: bakiyesiz istek reddedilir', "CALL sp_inference_reserve(@k_ind, 1, 'ind-empty', 'qwen3-0.6b', @x, @y, @z)", 45113);
+CALL t_eq('bakiye: reddedilen istek kayit acmaz',
+  (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE key_id = @k_ind), '0');
+CALL t_err('ayirma: calisan model zorunlu', "CALL sp_inference_reserve(@k_ind, 1, 'ind-nomodel', '  ', @x, @y, @z)", 45108);
+
+CALL sp_topup(@ind_cust, 1.50, 'saved', 'u2-topup-1', @tu_inv, @tu_st, @tu_rep);
+CALL sp_inference_reserve(@k_ind, 1, 'ind-1', 'qwen3-0.6b', @ind1, @ind1s, @ind1p);
+CALL t_eq('ayirma: ilk istek 1 USD ayirir', (SELECT CAST(reserved_amount AS CHAR) FROM inference_request WHERE request_id = @ind1), '1.00000000');
+CALL t_eq('ayirma: calisan model yazilir', (SELECT served_model FROM inference_request WHERE request_id = @ind1), 'qwen3-0.6b');
+CALL t_eq('ayirma: bakiye ayrilan kadar duser', CAST(fn_customer_available_credit(@ind_cust) AS CHAR), '0.50000000');
+CALL sp_inference_reserve(@k_ind, 1, 'ind-1', 'qwen3-0.6b', @ind1b, @ind1bs, @ind1bp);
+CALL t_eq('ayirma: tekrar gelen istek ikinci kez ayirmaz', CAST(fn_customer_available_credit(@ind_cust) AS CHAR), '0.50000000');
+CALL t_eq('ayirma: tekrar ayni kayit', CAST(@ind1b AS CHAR), CAST(@ind1 AS CHAR));
+CALL sp_inference_reserve(@k_ind, 1, 'ind-2', 'qwen3-0.6b', @ind2, @ind2s, @ind2p);
+CALL t_eq('ayirma: kalan bakiye kadar ayirir', (SELECT CAST(reserved_amount AS CHAR) FROM inference_request WHERE request_id = @ind2), '0.50000000');
+CALL t_err('bakiye: tamami ayrilinca yeni istek reddedilir', "CALL sp_inference_reserve(@k_ind, 1, 'ind-3', 'qwen3-0.6b', @x, @y, @z)", 45113);
+
+CALL t_err('degismezlik: ayrilan tutar', 'UPDATE inference_request SET reserved_amount = 5 WHERE request_id = @ind1', 45112);
+CALL t_err('degismezlik: calisan model', "UPDATE inference_request SET served_model = 'other' WHERE request_id = @ind1", 45112);
+CALL t_err('kisit: negatif ayirma', "INSERT INTO inference_request (idempotency_key, key_id, price_id, max_instances_at_request, reserved_amount) VALUES ('bad-res', 1, 2, 4, -1)", 3819);
+CALL t_err('kisit: maliyet ayrilani asamaz', "INSERT INTO inference_request (idempotency_key, key_id, price_id, status, cost, finished_at, max_instances_at_request, reserved_amount) VALUES ('bad-over', 1, 2, 'success', 2, UTC_TIMESTAMP(6), 4, 1)", 3819);
+
+-- Ayrılandan pahalı yanıt: ücret 1 USD'de kesilir (tam ücret 1 USD'nin üstündedir).
+CALL sp_inference_finish(@ind1, 'success', 100000000, 0, 0, NULL, @f1o, @f1s, @f1c);
+CALL t_eq('sinir: tam ucret ayrilandan buyuk', (SELECT CAST(fn_inference_cost(100000000, 0, 0, p.input_price, p.output_price, p.cache_hit_price) > 1 AS CHAR)
+  FROM inference_request r JOIN model_price p ON p.price_id = r.price_id WHERE r.request_id = @ind1), '1');
+CALL t_eq('sinir: ucret ayrilanla sinirli', CAST(@f1c AS CHAR), '1.00000000');
+CALL t_eq('sinir: yazilan maliyet ayrilan kadar', (SELECT CAST(cost AS CHAR) FROM inference_request WHERE request_id = @ind1), '1.00000000');
+CALL sp_inference_finish(@ind2, 'cancelled', 0, 0, 0, NULL, @f2o, @f2s, @f2c);
+CALL t_eq('bakiye: iptal ayrimi geri verir', CAST(fn_customer_available_credit(@ind_cust) AS CHAR), '0.50000000');
+
+-- Ayrılandan ucuz yanıt: gerçek maliyet kesilir.
+CALL sp_inference_reserve(@k_ind, 1, 'ind-4', 'qwen3-0.6b', @ind4, @ind4s, @ind4p);
+CALL sp_inference_finish(@ind4, 'success', 10, 5, 0, NULL, @f4o, @f4s, @f4c);
+CALL t_eq('sinir: ucuz yanitta gercek maliyet', CAST(@f4c AS CHAR), (SELECT CAST(fn_inference_cost(10, 5, 0, p.input_price, p.output_price, p.cache_hit_price) AS CHAR)
+  FROM inference_request r JOIN model_price p ON p.price_id = r.price_id WHERE r.request_id = @ind4));
+CALL t_eq('bakiye: gercek maliyet duser', CAST(fn_customer_available_credit(@ind_cust) AS CHAR), CAST(CAST(0.5 - @f4c AS DECIMAL(20,8)) AS CHAR));
+
+-- Kurumsal hesap: ayırma yok, bakiye kontrolü yok, ücret sınırlanmaz.
+CALL sp_inference_reserve(1, 1, 'org-no-hold', 'qwen3-0.6b', @org1, @org1s, @org1p);
+CALL t_eq('kurumsal: ayirma yok', (SELECT CAST(reserved_amount AS CHAR) FROM inference_request WHERE request_id = @org1), '0.00000000');
+CALL sp_inference_finish(@org1, 'success', 100000000, 0, 0, NULL, @fo1o, @fo1s, @fo1c);
+CALL t_eq('kurumsal: ucret sinirlanmaz', CAST(@fo1c > 1 AS CHAR), '1');
+
+-- ---- Anahtar sahibi (U2: B11) ----
+SET @org_cust = (SELECT customer_id FROM project WHERE project_id = 1);
+SET @org_member = (SELECT user_id FROM org_user WHERE organization_id = @org_cust ORDER BY user_id LIMIT 1);
+SET @org_member2 = (SELECT user_id FROM org_user WHERE organization_id = @org_cust ORDER BY user_id LIMIT 1 OFFSET 1);
+INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (1, @org_member, 'u2-owned', SHA2('u2-owned-key', 256), 'u2ow');
+SET @k_owned = LAST_INSERT_ID();
+CALL t_eq('sahip: uye anahtari eklenir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key WHERE key_id = @k_owned), CAST(@org_member AS CHAR));
+CALL t_err('sahip: bireysel projede sahip olamaz', "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (@ind_proj, @org_member, 'x', SHA2('u2-x1', 256), 'x')", 45114);
+CALL t_err('sahip: olmayan uye', "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (1, 999999, 'x', SHA2('u2-x2', 256), 'x')", 45114);
+CALL t_err('sahip: sahip degistirilemez', 'UPDATE api_key SET owner_user_id = @org_member2 WHERE key_id = @k_owned', 45112);
+INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (1, 'u2-later', SHA2('u2-later-key', 256), 'u2lt');
+SET @k_later = LAST_INSERT_ID();
+UPDATE api_key SET owner_user_id = @org_member WHERE key_id = @k_later;
+CALL t_eq('sahip: sahipsiz anahtar sonradan baglanir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key WHERE key_id = @k_later), CAST(@org_member AS CHAR));
+CALL t_err('sahip: baska organizasyonun projesine baglanamaz', 'UPDATE api_key SET owner_user_id = @org_member WHERE key_id = @k_ind', 45114);
+CALL t_eq('temizlik: U2 sonrasi running kalmadi', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE status = 'running'), '0');
 
 SELECT line FROM t_result ORDER BY seq;
 
