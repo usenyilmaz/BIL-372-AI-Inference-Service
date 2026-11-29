@@ -9,18 +9,26 @@
 # ── Sistem araçları ────────────────────────────────────────────────────────────
 #   Araç           Sürüm               Gerekli mi?   Ne için?
 #   Git            2.40+               evet          depoyu klonlamak
-#   Node.js        20 LTS veya üzeri   evet          npm run dev (arayüz + /api/*), npm test, npm run check
+#   Node.js        20 LTS veya üzeri   evet          npm test, npm run check (arayüz testleri); npm run dev Python'u başlatır
 #   npm            10+                 evet          Node.js ile birlikte gelir; npm install
 #   MySQL Server   8.0.4x veya 8.4     veritabanı    db/*.sql kurulumu ve db/tests/run_*.mjs testleri
 #   mysql istemcisi (MySQL Server ile gelir)  veritabanı    PATH'te olmalı ya da MYSQL_BIN ile gösterilmeli
-#   Python         3.9+                isteğe bağlı  serve.py (Node'suz statik ön izleme) ve PDF aracı
+#   Python         3.10+               evet          backend (FastAPI): arayüz + /api/*; PDF aracı
+#   llama.cpp      llama-server        LLM için      yerel Qwen3-0.6B (docs/sprint-2-veritabani.md > LLM)
 #
 # ── Node.js paketleri ──────────────────────────────────────────────────────────
 #   package.json / pnpm-lock.yaml içinde tanımlıdır; `npm install` ile kurulur.
 #   jsdom 26.1.0   yalnızca testler için (geliştirme bağımlılığı)
 #   Uygulamanın çalışma zamanı bağımlılığı yoktur; yazı tipleri assets/fonts/ içinde yereldir.
 #
-# ── Python paketleri ───────────────────────────────────────────────────────────
+# ── Python paketleri: backend ──────────────────────────────────────────────────
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+PyMySQL[rsa]>=1.1,<2
+httpx>=0.27,<1
+pytest>=8,<10
+
+# ── Python paketleri: PDF aracı ────────────────────────────────────────────────
 # Yalnızca tools/build_mysql_assignment_pdf.py (görev dağılımı PDF'i) için gerekir.
 # serve.py sadece Python standart kütüphanesini kullanır.
 # PDF aracı ayrıca Türkçe destekli bir yazı tipi ister: Windows'ta Arial/Consolas hazırdır;

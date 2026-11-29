@@ -2,7 +2,7 @@
 
 BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe, mobil uyumlu ve etkileşimli **ön yüz prototipi**.
 
-MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altında hazırdır, ama arayüz henüz veritabanına bağlı değildir. Bağlantı [Sprint 2](docs/sprint-2-veritabani.md) kapsamındadır. Kimlik doğrulama, gerçek inference, MCP sunucusu veya ödeme entegrasyonu yoktur. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
+Arayüz ve API tek bir FastAPI sürecinden sunulur (`backend/`); MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altındadır. Ekranların API'ye bağlanması [Sprint 2](docs/sprint-2-veritabani.md) kapsamında sürüyor; bağlanmamış ekranlar demo verisiyle çalışır. Gerçek inference, MCP sunucusu veya gerçek ödeme entegrasyonu yoktur. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
 
 ## Temalar
 
@@ -27,8 +27,9 @@ Tüm sürüm gereksinimleri [requirements.txt](requirements.txt) içinde listele
 | --- | --- | --- |
 | Git | 2.40+ | Evet |
 | Node.js (npm ile birlikte) | 20 LTS veya üzeri | Evet |
-| MySQL Server + `mysql` istemcisi | 8.0.4x veya 8.4 | Sadece veritabanı adımları için |
-| Python | 3.9+ | İsteğe bağlı (`serve.py`, PDF aracı) |
+| MySQL Server + `mysql` istemcisi | 8.0.4x veya 8.4 | Evet |
+| Python | 3.10+ | Evet (backend) |
+| llama.cpp `llama-server` | güncel sürüm | LLM için (bkz. [Sprint 2](docs/sprint-2-veritabani.md)) |
 
 ### 1. Araçları kur
 
@@ -84,82 +85,82 @@ cd BIL-372-AI-Inference-Service
 npm install
 ```
 
-`npm install` sadece test bağımlılığını (`jsdom`) kurar; uygulamanın kendisi paket gerektirmez.
+`npm install` sadece arayüz testlerinin bağımlılığını (`jsdom`) kurar.
 
-### 3. (İsteğe bağlı) Python paketleri
+### 3. Python ortamı
 
-Sadece görev dağılımı PDF'ini yeniden üreteceksen gerekir:
+Backend (FastAPI) ve testleri Python 3.10+ ister. Sanal ortamı depo klasöründe kur:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Bu komutlar sanal ortamı etkinleştirmeden çalışır, yani PowerShell'in betik kısıtlamasına takılmaz. PDF aracını da aynı yolla çalıştır: `.venv\Scripts\python.exe tools/build_mysql_assignment_pdf.py`. macOS/Linux'ta `source .venv/bin/activate` ile etkinleştirip `pip install -r requirements.txt` yazman yeterli.
+macOS/Linux'ta `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`. Komutlar sanal ortamı etkinleştirmeden çalışır, yani PowerShell'in betik kısıtlamasına takılmaz. Bu README'deki `python` komutlarını Windows'ta `.venv\Scripts\python.exe`, macOS/Linux'ta `.venv/bin/python` olarak yaz.
 
-### 4. (İsteğe bağlı) Veritabanını kur
-
-Arayüz henüz veritabanını kullanmıyor; bu adım SQL tarafında çalışacaklar içindir. Depo klasöründeyken aşağıdaki komut `ukus` veritabanını **silip yeniden oluşturur**, 19 tabloyu ve yordamları kurar ve örnek verileri yükler. Dosya sırası önemlidir (bağımlılıklar için [docs/mysql-is-dagilimi.md](docs/mysql-is-dagilimi.md)). Komut root parolasını sorar.
+### 4. Ayarlar (`.env`)
 
 ```bash
-mysql -u root -p --default-character-set=utf8mb4 -e "DROP DATABASE IF EXISTS ukus; CREATE DATABASE ukus CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; USE ukus; source db/00_database.sql; source db/10_identity.sql; source db/seed/anil_seed.sql; source db/20_models_access.sql; source db/30_billing.sql; source db/40_inference.sql; source db/50_business_rules.sql; source db/seed/ural_seed.sql; source db/seed/yavuz_seed.sql"
+cp .env.example .env      # Windows: copy .env.example .env
 ```
 
-Kurulumu doğrula. Sonuç `19` olmalı:
+`.env` içinde en az `MYSQL_USER`, `MYSQL_PWD` ve `SESSION_SECRET` doldurulur; her değişkenin açıklaması `.env.example`'dadır. `.env` commit edilmez. Ortamda tanımlı bir değişken `.env`'deki değerin önüne geçer.
+
+### 5. Veritabanını kur
 
 ```bash
-mysql -u root -p -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ukus' AND table_type = 'BASE TABLE';"
+python -m tools.db_setup            # 'ukus' yoksa kurar
+python -m tools.db_setup --reset    # 'ukus'u silip yeniden kurar
 ```
 
-Sprint 2'de bu adımın yerini tek bir `npm run db:setup` komutu alacak.
+Komut `db/` altındaki numaralı şema dosyalarını ad sırasıyla (`00`, `10`, `2x`, `30`, `40`, `50`, `51` …), sonra örnek verileri (`anil` → `ural` → `yavuz`) yükler ve tablo sayısını yazar (`19`). Kurulum yönetici hesabıyla yapılır: varsayılan `root`, parola `MYSQL_SETUP_PWD`'den okunur ya da sorulur. Başka veritabanı için `--database ukus_dev`, örnek verisiz kurulum için `--no-seed`. `mysql` `PATH`'te değilse `MYSQL_BIN` ile gösterilir.
 
 ## Çalıştırma
 
-### Arayüz
+### Uygulama (arayüz + API)
 
 ```bash
-npm run dev
+python -m backend          # ya da: npm run dev (aynı komutu .venv ile, otomatik yeniden yüklemeyle başlatır)
 ```
 
-Tarayıcıda **http://127.0.0.1:3000** adresini aç. Sunucunun ayakta olduğunu **http://127.0.0.1:3000/api/health** adresinden görebilirsin; şimdilik `{"ok":true,"database":"not_configured"}` döner.
+Tarayıcıda **http://127.0.0.1:3000** adresini aç. Arayüz ve `/api/*` tek bir FastAPI sürecinden gelir. **http://127.0.0.1:3000/api/health** veritabanı ve LLM durumunu gösterir: `{"ok":true,"database":"ok","llm":"ok"}`. Ayarlanmamış olan `not_configured`, ulaşılamayan `error` döner. API belgesi **http://127.0.0.1:3000/docs** adresindedir.
 
-Başka bir port için:
+Başka adres/port için `.env`'de `HOST` ve `PORT` (Pi'de `HOST=0.0.0.0`, `PORT=8000`) ya da doğrudan uvicorn: `uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000`.
 
-```powershell
-$env:PORT = 3001; npm run dev
-```
+### Yerel LLM (llama-server)
 
-macOS/Linux'ta `PORT=3001 npm run dev`.
+Beta'da katalogdaki bütün modeller tek bir yerel modele gider: **Qwen3-0.6B**, llama.cpp `llama-server` ile. Sohbet etmek için uygulamayla birlikte çalışır durumda olmalı (`.env`: `LLM_BASE_URL=http://127.0.0.1:8080/v1`).
 
-Node yoksa Python ile sadece statik ön izleme yapılabilir; `/api/*` route'ları bu modda çalışmaz:
+- **Windows:** [llama.cpp sürümleri](https://github.com/ggml-org/llama.cpp/releases) sayfasından `llama-*-bin-win-cpu-x64.zip` dosyasını indirip bir klasöre aç.
+- **macOS:** `brew install llama.cpp`. **Linux:** kaynak koddan derle ([docs/pi-kurulum.md](docs/pi-kurulum.md) > 4).
 
 ```bash
-python serve.py --port 3000
+llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2
 ```
 
-`index.html` doğrudan tarayıcıda da açılabilir; pano işlemleri için yerel HTTP sunucusu önerilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
+Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Raspberry Pi 5 dağıtımı için: [docs/pi-kurulum.md](docs/pi-kurulum.md).
+
+Backend olmadan sadece statik ön izleme için `python serve.py --port 3000` kullanılabilir; `/api/*` bu modda çalışmaz ve arayüz demo verisiyle açılır. `index.html` doğrudan tarayıcıda da açılabilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
 
 ### Testler
 
+Bütün testler tek komutla, tek özetle:
+
 ```bash
-npm run check
-npm test
+python -m tools.test_all            # arayüz + sözdizimi + pytest; MySQL ayarlıysa SQL testleri de
+python -m tools.test_all --no-db    # MySQL gerektirenleri atla
 ```
 
-`npm run check` bütün `.js`/`.mjs` dosyalarında sözdizimi kontrolü yapar, `npm test` arayüzün kullanıcı akışı testlerini çalıştırır. İkisi de MySQL gerektirmez.
+Tek tek:
 
-### Veritabanı testleri
+| Komut | Ne çalıştırır? | MySQL |
+| --- | --- | --- |
+| `npm test` | arayüzün kullanıcı akışı testleri (jsdom) | Hayır |
+| `npm run check` | bütün `.js`/`.mjs` dosyalarında sözdizimi kontrolü | Hayır |
+| `python -m pytest` | backend testleri; `UKUS_TEST_MYSQL=1` ile veritabanı testleri de | İsteğe bağlı |
+| `node db/tests/run_yavuz.mjs` | 19 tablo + Ural'ın, Yavuz'un ve eşzamanlılık SQL testleri (`ukus_yavuz_test` şemasında) | Evet |
 
-Çalışan bir MySQL ister. `run_yavuz.mjs` 19 tablonun hepsini kurar ve Ural'ın, Yavuz'un ve eşzamanlılık testlerini çalıştırır. Sadece `ukus_yavuz_test` veritabanını silip yeniden oluşturur, `ukus`'a dokunmaz.
-
-```powershell
-$env:MYSQL_BIN = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
-$env:MYSQL_PWD = "<root parolan>"
-node db/tests/run_yavuz.mjs
-Remove-Item Env:MYSQL_PWD
-```
-
-macOS/Linux'ta `mysql` `PATH`'teyse `MYSQL_PWD='<root parolan>' node db/tests/run_yavuz.mjs` yeterlidir. Sonda `0 kaldı` görmelisin. Bağlantı ayarları `MYSQL_HOST`, `MYSQL_PORT` ve `MYSQL_USER` ortam değişkenleriyle değiştirilebilir.
+MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a dokunmaz. Bağlantı `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_BIN` ve yönetici parolası (`MYSQL_SETUP_PWD` ya da `MYSQL_PWD`) ile verilir. PowerShell'de boş değer atamak değişkeni sildiği için parolasız yerel hesaplarda bu testler çalışmaz; root'a bir parola ver.
 
 `run_ural.mjs` ve `run_anil.mjs` şu an yeşil değil. `run_ural.mjs` faturalama tabloları geldikten sonra uyarlanacak, `run_anil.mjs` de MySQL 8.0'da duruyor. İkisi de Sprint 2'nin ilk işleri (U1, A1).
 
@@ -168,7 +169,9 @@ macOS/Linux'ta `mysql` `PATH`'teyse `MYSQL_PWD='<root parolan>' node db/tests/ru
 | Belirti | Çözüm |
 | --- | --- |
 | `npm.ps1 cannot be loaded because running scripts is disabled on this system` ya da `Activate.ps1 cannot be loaded` | PowerShell betikleri engelliyor. `npm` yerine `npm.cmd` yaz (`npm.cmd run dev`, `npm.cmd test`); sanal ortamı `.venv\Scripts\activate.bat` ile Command Prompt'ta etkinleştir. Kalıcı çözüm, sadece kendi kullanıcın için: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`. |
-| `Ön izleme başlatılamadı: listen EADDRINUSE` | 3000 portu dolu. Diğer sunucuyu kapat ya da başka port kullan (`$env:PORT = 3001`). |
+| `[Errno 10048]` / `address already in use` | 3000 portu dolu. Diğer sunucuyu kapat ya da `.env`'de başka `PORT` kullan. |
+| `{"database":"error"}` (`/api/health`) | MySQL çalışmıyor ya da `.env`'deki `MYSQL_*` değerleri yanlış. |
+| `ModuleNotFoundError: No module named 'fastapi'` | Sanal ortamın Python'unu kullan (`.venv\Scripts\python.exe -m backend`) ya da `pip install -r requirements.txt`. |
 | `'mysql' is not recognized` / `mysql: command not found` | MySQL `bin` klasörünü `PATH`'e ekle (yukarıdaki Windows notu) ya da testlerde `MYSQL_BIN` kullan. |
 | `ERROR 1045 (28000): Access denied` | Root parolası yanlış ya da verilmedi. `-p` ile sor ya da `MYSQL_PWD` değişkenini ayarla. |
 | `Python was not found; run without arguments to install from the Microsoft Store` | Python kurulu değil ya da Windows'un Store kısayolu araya giriyor. Python'u kur ya da *Ayarlar > Uygulamalar > Gelişmiş uygulama ayarları > Uygulama yürütme diğer adları* altından `python.exe` kısayolunu kapat. |
@@ -187,7 +190,7 @@ macOS/Linux'ta `mysql` `PATH`'teyse `MYSQL_PWD='<root parolan>' node db/tests/ru
 | MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, düzenleme (ad, URL, proje), silme, açma/kapatma; kimlik bilgisi gömülü (kullanıcı:parola@ veya token/anahtar parametreli) URL'ler, yerel geliştirme dışındaki HTTP adresleri ve projede tekrar eden adres/ad reddedilir |
 | Projeler | Yeni proje oluşturma, bir veya birden fazla takıma atama (bireysel hesapta takımsız), projeye geçiş, kayıtlardan hesaplanan istek/maliyet |
 | Organizasyon | Organizasyon adını düzenleme; takım oluşturma, yeniden adlandırma, silme; takım ↔ üye ve takım ↔ proje çoka-çok ilişkileri; üye ekleme (organizasyonda tekrar eden e-posta engellenir), rol ve takım düzenleme, üyeyi çıkarma (son yönetici korunur). E-posta veya davet gönderilmez |
-| Faturalandırma | Etkin abonelik ve abonelik geçmişi (plan değişince eski abonelik sona erer); abonelik indirimleri: katalogdan atama, yeni indirim tanımlama, kaldırma, geçerlilik tarihleri ve geçerli+başlamamış indirim toplamı için %100 sınırı; kayıtlardan hesaplanan dönem tahmini ve bütçe; kapanan her ay için faturalanmamış başarılı isteklerden üretilen faturalar (ara toplam, kesim anındaki indirim, toplam, ödenen, kalan), fatura detayı (model dökümü, ödemeler), ödeme ekranı (kısmi ödeme, başarısız ödeme simülasyonu, fazla ödeme ve aynı referansla tekrar ödeme reddi), ödeme geçmişi |
+| Faturalandırma | Etkin abonelik ve abonelik geçmişi (plan değişince eski abonelik sona erer); abonelik indirimleri: katalogdan atama, yeni indirim tanımlama, kaldırma, geçerlilik tarihleri ve geçerli+başlamamış indirim toplamı için %100 sınırı; kayıtlardan hesaplanan dönem tahmini ve bütçe; kapanan her ay için faturalanmamış başarılı isteklerden üretilen faturalar (ara toplam, dönem başında geçerli indirim, toplam, ödenen, kalan; tutarlar SQL ile aynı kuralla 8 ondalığa yuvarlanır), fatura detayı (model dökümü, ödemeler), ödeme ekranı (kısmi ödeme, başarısız ödeme simülasyonu, fazla ödeme ve aynı referansla tekrar ödeme reddi), ödeme geçmişi |
 | Sağlayıcı paneli | Ayrı "Sağlayıcı arayüzü" menüsü; sağlayıcı seçimi, yeni sağlayıcı ekleme, ad/e-posta düzenleme; tüm müşterilerin toplamı olarak (müşteri/proje bilgisi olmadan) dönem bazında model kullanım istatistikleri: istek, başarı oranı, token, cache hit, gelir; model ekleme, yayından kaldırma/yayına alma (kaldırılan model katalogda ve seçimde görünmez, geçmiş korunur), fiyat dönemleri ve ortak instance kapasitesi |
 
 Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır; kurumsal projeler bir veya birden fazla takıma atanabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
@@ -234,10 +237,12 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `src/overview.js` — kullanım ve maliyet paneli.
 - `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
 - `src/data/*.js` — alan başına örnek veriler.
-- `serve.mjs` — Node ile yerel ön izleme; `server/routes/*.mjs` içindeki `/api/*` route'larını otomatik yükler.
-- `server/` — backend iskeleti (`/api/health`); veritabanı bağlantısı henüz yok.
+- `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/billing`, …).
 - `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
-- `db/` — MySQL şeması (`00`–`50`), alan başına seed'ler (`db/seed/`) ve SQL testleri (`db/tests/`).
+- `db/` — MySQL şeması (`00`–`51`), alan başına seed'ler (`db/seed/`) ve SQL testleri (`db/tests/`).
+- `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
+- `deploy/` — Raspberry Pi dağıtımı: `docker-compose.yml` (MySQL 8.4), `systemd/` (llama-server, ukus-api); rehber [docs/pi-kurulum.md](docs/pi-kurulum.md).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.
 - `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
-- `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü.
+- `tests/api/` — backend testleri (pytest).
+- `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü; `tools/db_setup.py` — veritabanı kurulumu; `tools/test_all.py` — bütün testler; `tools/dev.mjs` — `npm run dev`.

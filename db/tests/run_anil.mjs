@@ -165,6 +165,7 @@ async function uralIntegration() {
   await apply('30_billing.sql');
   await apply('40_inference.sql');
   await apply('50_business_rules.sql');
+  await apply('51_rules_billing.sql');
   // The test suite drives cleanup explicitly; do not race the scheduled reaper.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'isolate scheduled reaper');
   await apply('seed/ural_seed.sql');
