@@ -19,6 +19,64 @@ Veritabanı için MySQL kullanılacak. Ara rapordaki 19 tablonun oluşturulması
 
 Tablolar ve yordamlar yazıldı ve `main`'e birleşti; uygulamanın veritabanına bağlanması henüz yapılmadı. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir. Bu araç `reportlab` paketini (`requirements.txt`) ve Türkçe destekli bir sistem yazı tipini ister.
 
+## Tek komutla çalıştırma (Windows)
+
+Git, Python 3.12, MySQL 8.0 ve WSL'de Ubuntu kuruluysa depo klasöründe tek komut yeter:
+
+```powershell
+.\run-local.cmd
+```
+
+Yapılmış adımlar atlanır, böylece her seferinde aynı komut kullanılır:
+
+1. **Python:** `.venv`'i oluşturur, paketleri kurar (`requirements.txt` değişince yeniden).
+2. **`.env`:** yoksa oluşturur (oturum anahtarı, `root`, GitHub Pages izni). MySQL parolası boşsa bir kez sorar.
+3. **Veritabanı:** MySQL bağlantısını dener, `ukus` veritabanı yoksa örnek verilerle kurar.
+4. **Model:** llama.cpp'yi WSL'e kurar (yoksa) ve llama-server + Qwen3-0.6B'yi ayrı pencerede başlatır (`127.0.0.1:8080`; ilk seferde ~640 MB model iner).
+5. **Backend:** `http://127.0.0.1:3000`'de başlatır. Ctrl+C ile durur.
+
+Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. GitHub Pages sitesi de bu sunucuyu kullanır (*Çalışma alanı > Yerel sunucuya bağlan*). Adım adım kurulum aşağıda.
+
+### MySQL root parolasını sıfırlama
+
+Parola bilinmiyorsa (`1045 Access denied`), **yönetici** PowerShell'de sırayla çalıştır. `YeniParola123` yerine kendi parolanı yaz; parolada tek tırnak (`'`) kullanma.
+
+1. Tek seferlik dosyayı oluştur. `-Encoding ascii` şart: BOM olursa MySQL dosyayı okuyamaz.
+
+   ```powershell
+   Set-Content -Path C:\mysql-init.txt -Encoding ascii -Value "ALTER USER 'root'@'localhost' IDENTIFIED BY 'YeniParola123';"
+   ```
+
+2. Servisi durdur:
+
+   ```powershell
+   Stop-Service MySQL80
+   ```
+
+3. MySQL'i dosyayla elle başlat ve `ready for connections` görünene kadar bekle. Pencereyi açık bırak.
+
+   ```powershell
+   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe" --defaults-file="C:\ProgramData\MySQL\MySQL Server 8.0\my.ini" --init-file=C:\mysql-init.txt --console
+   ```
+
+4. **İkinci** yönetici PowerShell'de kapat. Parola sorulunca yenisini yaz; kapanması yeni parolanın çalıştığını gösterir.
+
+   ```powershell
+   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqladmin.exe" -uroot -p shutdown
+   ```
+
+5. Servisi normal başlat ve parola dosyasını sil:
+
+   ```powershell
+   Start-Service MySQL80
+   ```
+
+   ```powershell
+   Remove-Item C:\mysql-init.txt
+   ```
+
+6. Yeni parolayı `.env`'deki `MYSQL_PWD` ve `MYSQL_SETUP_PWD` satırlarına yaz.
+
 ## Kurulum
 
 Tüm sürüm gereksinimleri [requirements.txt](requirements.txt) içinde listelenir. Kısaca:
