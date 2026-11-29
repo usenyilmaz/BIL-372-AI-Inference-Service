@@ -34,6 +34,7 @@ DROP PROCEDURE IF EXISTS sp_inference_reap_stale;
 DROP PROCEDURE IF EXISTS sp_provider_set_limit;
 DROP PROCEDURE IF EXISTS sp_api_key_revoke;
 DROP PROCEDURE IF EXISTS sp_mcp_connection_add;
+DROP PROCEDURE IF EXISTS sp_ai_model_add;
 
 DELIMITER $$
 
@@ -346,6 +347,40 @@ BEGIN
   END IF;
   INSERT INTO mcp_connection (project_id, name, server_url) VALUES (p_project_id, p_name, p_server_url);
   SET p_mcp_id = LAST_INSERT_ID();
+END$$
+
+-- Sağlayıcı paneli (U6): yeni model ve ilk fiyat dönemi tek transaction'da; fiyatsız model katalogda görünmez.
+-- Uygulama hesabının ai_model'e doğrudan INSERT izni yoktur (B10); model yalnızca bu yordamla eklenir.
+-- Aynı sağlayıcıda aynı ad → 1062; negatif fiyat → 3819; olmayan sağlayıcı → 45111.
+CREATE PROCEDURE sp_ai_model_add(
+  IN  p_provider_id BIGINT UNSIGNED,
+  IN  p_name VARCHAR(120),
+  IN  p_input_price DECIMAL(18,8),
+  IN  p_output_price DECIMAL(18,8),
+  IN  p_cache_hit_price DECIMAL(18,8),
+  OUT p_model_id BIGINT UNSIGNED,
+  OUT p_price_id BIGINT UNSIGNED
+)
+BEGIN
+  SET p_model_id = NULL, p_price_id = NULL;
+  IF p_provider_id IS NULL OR p_name IS NULL OR TRIM(p_name) = ''
+     OR p_input_price IS NULL OR p_output_price IS NULL OR p_cache_hit_price IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45108, MESSAGE_TEXT = 'INVALID_ARGUMENT: provider, name and three prices are required';
+  END IF;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+    START TRANSACTION;
+    IF NOT EXISTS (SELECT 1 FROM provider WHERE provider_id = p_provider_id FOR SHARE) THEN
+      SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45111, MESSAGE_TEXT = 'PROVIDER_NOT_FOUND';
+    END IF;
+    INSERT INTO ai_model (provider_id, name) VALUES (p_provider_id, TRIM(p_name));
+    SET p_model_id = LAST_INSERT_ID();
+    INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from)
+      VALUES (p_model_id, p_input_price, p_output_price, p_cache_hit_price, UTC_TIMESTAMP(6));
+    SET p_price_id = LAST_INSERT_ID();
+    COMMIT;
+  END;
 END$$
 
 -- Tetikleyiciler: yordamları atlayan doğrudan yazmalara karşı son savunma.

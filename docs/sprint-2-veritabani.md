@@ -340,7 +340,7 @@ Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. H
 | U3 | C1 + C2: FastAPI `inference` modülü: reserve → `llama-server` akışı (SSE) → finish; durdurma, zaman aşımı, `llama-server` kapalıysa hata, düşünme modu kapalı, cache hit ölçümünün doğrulanması | Çalışma alanından mesaj gönderilir, yanıt akarak gelir, istek kaydında gerçek token sayıları ve maliyet görünür |
 | U4 | C5 + C6 + A8: slot sınırı ve semafor, beta etiketi, heartbeat ve reap zamanlayıcısı | İki sekmeden aynı anda istek gönderilince sınır uygulanır; kapatılan sekmenin isteği zaman aşımıyla kapanır |
 | U5 | Modeller, fiyatlar, API anahtarları ve istek kayıtları API'leri + bu ekranların bağlanması (E2) | Modeller, anahtarlar ve kayıtlar ekranları DB'den beslenir; düz anahtar sadece bir kez gösterilir |
-| U6 | B6: Sağlayıcı paneli API'si (Anıl'ın giriş altyapısıyla); sağlayıcı sadece kendi modelleri, fiyatları ve istatistikleri | Sağlayıcı A, sağlayıcı B'nin modelini düzenleyemez (403) |
+| U6 | B6: Sağlayıcı paneli API'si (Anıl'ın giriş altyapısıyla); sağlayıcı sadece kendi modelleri, fiyatları ve istatistikleri | Sağlayıcı A, sağlayıcı B'nin modelini düzenleyemez (404: başka sağlayıcının modeli var olmayan model gibi görünür; U-H7 ile aynı kural) |
 | U7 | (P1) A9: OpenAI uyumlu `/v1/chat/completions` (API anahtarıyla); arayüzdeki kod örneği gerçek adresi gösterir | `curl` ile `uk_` anahtarıyla istek atılır, istek kaydı oluşur |
 | U8 | (P1/P2) MCP API'si; E4 view'ları; F10 EXPLAIN raporu | |
 | U-H | **Elle:** U-H1 … U-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Ural with hand` bayrağıyla boş bırakır | `git grep "Ural with hand" -- ":!docs"` boş; `pytest -m hand -k U_H` yeşil |

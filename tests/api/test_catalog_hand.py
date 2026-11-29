@@ -202,3 +202,91 @@ def test_U_H5_new_key_is_shown_once_and_stored_as_digest(as_user, sql):
     personal = as_user("individual", 2).post("/api/keys", json={"projectId": 3, "label": "u-h5-personal"})
     assert personal.status_code == 201
     assert sql("SELECT owner_user_id FROM api_key WHERE key_id = %s", (personal.json()["id"],))[0]["owner_user_id"] is None
+
+
+# ---- Sağlayıcı paneli: U-H3, U-H4, U-H7 ------------------------------------------------------------------------------
+
+def provider_client(db_client, sql, provider_id):
+    from test_provider import as_provider          # pytest bu klasörü sys.path'e ekler (__init__.py yok)
+    return as_provider(db_client, sql, provider_id)
+
+
+def new_provider_model(client, tag):
+    created = client.post("/api/provider/models", json={"name": f"U-H {tag} {uuid.uuid4().hex[:6]}", "inputPrice": "2",
+                                                        "outputPrice": "8", "cacheHitPrice": "0.2"})
+    assert created.status_code == 201, created.text
+    return created.json()["id"], created.json()["priceId"]
+
+
+def test_U_H4_new_price_period_for_own_model_only(db_client, sql):
+    client = provider_client(db_client, sql, 2)
+    model_id, first_price = new_provider_model(client, "U-H4")
+    body = {"inputPrice": "1.25", "outputPrice": "5", "cacheHitPrice": "0.125", "validFrom": "2099-03-01T09:00:00"}
+    created = client.post(f"/api/provider/models/{model_id}/prices", json=body)
+    assert created.status_code == 201, created.text
+    price_id = created.json()["id"]
+    row = sql("SELECT model_id, input_price, output_price, cache_hit_price, valid_from FROM model_price WHERE price_id = %s", (price_id,))[0]
+    assert (row["model_id"], row["input_price"], row["output_price"], row["cache_hit_price"]) == (model_id, Decimal("1.25"), Decimal("5"), Decimal("0.125"))
+    assert row["valid_from"].isoformat().startswith("2099-03-01T09:00:00")
+    assert [p["id"] for p in client.get(f"/api/provider/models/{model_id}/prices").json()] == [first_price, price_id]
+
+    again = client.post(f"/api/provider/models/{model_id}/prices", json=body)
+    assert again.status_code == 409                                     # aynı başlangıç anı (1062)
+    foreign = client.post("/api/provider/models/1/prices", json=body)    # Anthropic'in modeli
+    assert foreign.status_code == 404
+    assert sql("SELECT COUNT(*) AS n FROM model_price WHERE model_id = 1 AND valid_from = '2099-03-01 09:00:00'")[0]["n"] == 0
+    assert client.post("/api/provider/models/999999/prices", json=body).status_code == 404
+
+
+def test_U_H7_take_model_off_sale_and_back(db_client, sql):
+    client = provider_client(db_client, sql, 2)
+    model_id, _ = new_provider_model(client, "U-H7")
+    off = client.patch(f"/api/provider/models/{model_id}", json={"isActive": False})
+    assert off.status_code == 200, off.text
+    assert off.json()["isActive"] is False
+    assert sql("SELECT is_active FROM ai_model WHERE model_id = %s", (model_id,))[0]["is_active"] == 0
+    assert client.patch(f"/api/provider/models/{model_id}", json={"isActive": False}).status_code == 200   # zaten kapalı: 404 değil
+    assert client.patch(f"/api/provider/models/{model_id}", json={"isActive": True}).json()["isActive"] is True
+    assert client.patch("/api/provider/models/1", json={"isActive": False}).status_code == 404               # başka sağlayıcının
+    assert sql("SELECT is_active FROM ai_model WHERE model_id = 1")[0]["is_active"] == 1
+    assert client.patch("/api/provider/models/999999", json={"isActive": False}).status_code == 404
+
+
+def test_U_H3_stats_per_model_for_the_period_without_customer_data(db_client, sql):
+    client = provider_client(db_client, sql, 2)
+    model_id, price_id = new_provider_model(client, "U-H3")
+    idle_id, _ = new_provider_model(client, "U-H3 idle")
+    rows = [  # (durum, oluşturma UTC, giriş, çıkış, cache, maliyet)
+        ("success", "2026-03-10 10:00:00", 100, 50, 20, "0.40"),
+        ("success", "2026-03-31 20:59:59", 10, 5, 0, "0.10"),     # İstanbul 23:59:59 → Mart
+        ("success", "2026-03-31 21:00:00", 999, 999, 0, "9.00"),   # İstanbul 1 Nisan 00:00 → Nisan
+        ("error", "2026-03-12 10:00:00", 0, 0, 0, "0"),
+        ("cancelled", "2026-03-13 10:00:00", 0, 0, 0, "0"),
+        ("running", "2026-03-14 10:00:00", 0, 0, 0, "0"),
+    ]
+    for status, created, i, o, c, cost in rows:
+        sql("""INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens,
+               cache_hit_tokens, cost, max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
+               VALUES (%s, 1, %s, %s, %s, %s, %s, %s, 6, %s, %s, UTC_TIMESTAMP(6), %s)""",
+            (uuid.uuid4().hex, price_id, status, i, o, c, cost, created, created, None if status == "running" else created))
+        # Heartbeat şimdi: zamanlanmış temizlik (ev_inference_reap_stale) çalışan satırı test sırasında kapatmasın.
+    try:
+        response = client.get("/api/provider/stats?period=2026-03")
+        assert response.status_code == 200, response.text
+        stats = {s["modelId"]: s for s in response.json()}
+        s = stats[model_id]
+        assert (s["requests"], s["success"], s["errors"], s["cancelled"], s["running"]) == (5, 2, 1, 1, 1)
+        assert Decimal(s["successRate"]) == Decimal("0.5")
+        assert (s["inputTokens"], s["outputTokens"], s["cacheHitTokens"]) == (110, 55, 20)
+        assert Decimal(s["revenue"]) == Decimal("0.5")
+        idle = stats[idle_id]
+        assert (idle["requests"], idle["successRate"], Decimal(idle["revenue"])) == (0, None, Decimal("0"))
+        assert all(m not in stats for m in (1, 2))                          # Anthropic'in modelleri yok
+        assert set(s) == {"modelId", "modelName", "isActive", "requests", "success", "errors", "cancelled", "running",
+                          "successRate", "inputTokens", "outputTokens", "cacheHitTokens", "revenue"}
+        names = [x["modelName"] for x in response.json()]
+        assert names == sorted(names)
+        april = {x["modelId"]: x for x in client.get("/api/provider/stats?period=2026-04").json()}[model_id]
+        assert (april["requests"], Decimal(april["revenue"])) == (1, Decimal("9"))
+    finally:
+        sql("UPDATE inference_request SET status = 'cancelled', finished_at = created_at WHERE status = 'running' AND price_id = %s", (price_id,))

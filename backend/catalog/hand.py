@@ -65,3 +65,51 @@ def list_requests(conn, customer_id: int, member_user_id: int | None, project_id
     # Kural: parametreli sorgu (%s); kullanıcıdan gelen değer asla SQL metnine eklenmez
     # Test: pytest -m hand -k U_H2
     raise NotImplementedError("Ural with hand [U-H2]")
+
+
+def provider_stats(conn, provider_id: int, period: str) -> list[dict]:
+    # Ural with hand [U-H3]
+    # Amaç: Sağlayıcı paneli istatistikleri: sağlayıcının kendi modelleri için seçilen dönemde istek sayısı,
+    #       başarı oranı, token, cache hit ve gelir. Müşteri bilgisi (müşteri, proje, anahtar) dönmez.
+    # Girdi: provider_id (oturumdan), period 'YYYY-MM' (Europe/Istanbul takvim ayı)
+    # Çıktı: sağlayıcının bütün modelleri (yayından kaldırılmış olanlar da, hiç isteği olmayanlar da) için
+    #        [{"modelId", "modelName", "isActive", "requests", "success", "errors", "cancelled", "running",
+    #          "successRate", "inputTokens", "outputTokens", "cacheHitTokens", "revenue"}]
+    #        requests: dönemdeki bütün istekler (her durum). successRate: success / (success + errors + cancelled),
+    #        bitmiş istek yoksa None; 4 ondalık (Decimal). Token toplamları ve gelir (cost toplamı) yalnızca
+    #        başarılı isteklerden. Model adına göre sıralı.
+    # Tablolar: ai_model, model_price, inference_request; dönem: created_at, [fn_billing_period_start(period),
+    #           fn_billing_period_end(period)) (51_rules_billing.sql)
+    # İpucu: GROUP BY model; SUM(CASE WHEN ...); istek olmayan modeller için LEFT JOIN ve COALESCE
+    # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
+    # Test: pytest -m hand -k U_H3
+    raise NotImplementedError("Ural with hand [U-H3]")
+
+
+def insert_price(conn, provider_id: int, model_id: int, input_price, output_price, cache_hit_price, valid_from) -> int | None:
+    # Ural with hand [U-H4]
+    # Amaç: Sağlayıcının kendi modeli için yeni fiyat dönemi açmak. Eski dönemler değişmez; geçmiş istekler kendi
+    #       price_id'leriyle ücretlenmeye devam eder.
+    # Girdi: provider_id (oturumdan), model_id, üç fiyat (Decimal, USD / 1M token, >= 0),
+    #        valid_from (datetime, UTC; geleceğe ait olduğunu çağıran denetlemiştir)
+    # Çıktı: yeni price_id; model yoksa ya da bu sağlayıcının değilse None (çağıran 404 döner)
+    # Tablolar: model_price, ai_model (sahiplik: ai_model.provider_id)
+    # Hatalar: aynı (model_id, valid_from) → 1062; negatif fiyat → 3819. Yukarı fırlatılır.
+    # İpucu: sahiplik WHERE/JOIN ile tek sorguda; eklenen satır sayısı sahipliği söyler
+    # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
+    # Test: pytest -m hand -k U_H4
+    raise NotImplementedError("Ural with hand [U-H4]")
+
+
+def set_model_active(conn, provider_id: int, model_id: int, active: bool) -> bool:
+    # Ural with hand [U-H7]
+    # Amaç: Sağlayıcının kendi modelini yayından kaldırmak / yeniden yayına almak (ai_model.is_active).
+    #       Geçmiş istekler değişmez; yayında olmayan modelle yeni istek açılamaz (sp_inference_reserve, 45105).
+    # Girdi: provider_id (oturumdan), model_id, active
+    # Çıktı: True: model bu sağlayıcının (artık istenen durumda); False: yok ya da başka sağlayıcının (çağıran 404)
+    # Tablolar: ai_model
+    # Dikkat: PyMySQL'de cursor.rowcount *değişen* satır sayısıdır; model zaten istenen durumdaysa UPDATE 0 döner,
+    #         ama bu durumda da sonuç True olmalı (aynı isteği iki kez göndermek 404 vermez).
+    # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
+    # Test: pytest -m hand -k U_H7
+    raise NotImplementedError("Ural with hand [U-H7]")
