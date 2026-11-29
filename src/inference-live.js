@@ -9,7 +9,7 @@
   const { views, draw, back, safe, notice } = U.accounts;
   const api = U.api;
 
-  let models = null, modelId = null, messages = [], controller = null, last = null;
+  let models = null, modelId = null, messages = [], controller = null, last = null, config = null;
   const newKey = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
   const app = () => document.querySelector('#app');
   const money = v => '$' + Number(v).toFixed(6);
@@ -27,6 +27,7 @@
   }
 
   async function open(user) {
+    if (!config) config = await api('/api/inference/config').catch(() => ({ servedModel: null }));
     if (!models) {
       try { models = await api('/api/models'); }
       catch (error) { if (error.status !== 501) throw error; draw('Çalışma alanı', back + `<p class="muted">${safe(error.message)}</p>`); return; }
@@ -34,7 +35,7 @@
     if (!models.some(m => String(m.id) === String(modelId))) modelId = models[0]?.id ?? null;
     const options = models.map(m => `<option value="${safe(m.id)}" ${String(m.id) === String(modelId) ? 'selected' : ''}>${safe(m.name)} · ${safe(m.providerName)}</option>`).join('');
     draw('Çalışma alanı', back
-      + '<p class="tag" data-beta>Beta: katalogdaki bütün modeller tek bir yerel modele yönlendirilir. Ücret seçtiğin modelin fiyatıyla hesaplanır.</p>'
+      + `<p class="tag" data-beta>Beta: katalogdaki bütün modeller ${config.servedModel ? `<strong>${safe(config.servedModel)}</strong> modeline` : 'tek bir yerel modele'} yönlendirilir. Ücret seçtiğin modelin fiyatıyla hesaplanır.</p>`
       + `<div data-conversation aria-live="polite">${messages.map(bubble).join('')}</div>`
       + `<form data-live="workspace" data-op="send"><label class="field">Model<select name="modelId" ${models.length ? '' : 'disabled'}>${options}</select></label>`
       + '<label class="field">Mesaj<textarea name="prompt" required maxlength="20000"></textarea></label>'

@@ -19,6 +19,7 @@ Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurum
 (api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur (U-H5). Görüntüleyici anahtar
 oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kaydı tutulur.
 """
+import asyncio
 import json
 import uuid
 from typing import Annotated, Literal
@@ -33,7 +34,7 @@ from .. import session
 from ..catalog import hand as catalog_hand
 from ..catalog import keys, scope
 from ..db import call
-from . import llm
+from . import llm, runtime
 
 router = APIRouter(prefix="/api", tags=["inference"])
 
@@ -113,16 +114,25 @@ ERROR_MESSAGES = {
     "llm_unavailable": "Model sunucusuna ulaşılamıyor. llama-server çalışıyor mu?",
     "llm_timeout": "Model sunucusu zamanında yanıt vermedi.",
     "llm_error": "Model sunucusu yanıtı tamamlayamadı.",
+    "request_expired": "İstek zaman aşımına uğradı ve kapatıldı; ücretlendirilmedi.",
 }
 
 
-async def answer(pool, request_id: int, body: InferenceBody):
+class Expired(Exception):
+    """The database closed the request while it was streaming (heartbeat said it is no longer running)."""
+
+
+async def answer(pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None):
     finished = False
+    expired = asyncio.Event()
+    beat = asyncio.create_task(runtime.keep_alive(pool, request_id, expired)) if pool is not None else None
     try:
         yield event("start", {"requestId": str(request_id), "servedModel": llm.served_model()})
         messages = [m.model_dump() for m in body.messages]
         started = False
         async for item in llm.stream_chat(messages, body.maxTokens, body.temperature):
+            if expired.is_set():
+                raise Expired()
             if isinstance(item, llm.Delta):
                 text = item.text if started else item.text.lstrip()   # boş düşünme bloğundan kalan satır başları
                 if text:
@@ -138,20 +148,46 @@ async def answer(pool, request_id: int, body: InferenceBody):
         await run_in_threadpool(finish, pool, request_id, "error", None, exc.code)
         finished = True
         yield event("error", {"requestId": str(request_id), "error": exc.code, "message": ERROR_MESSAGES[exc.code]})
+    except Expired:
+        finished = True                          # veritabanı isteği zaman aşımıyla kapattı; ücret yok
+        yield event("error", {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]})
     finally:
-        if not finished:
-            # Kullanıcı durdurdu ya da bağlantı koptu: görev iptal edilirken de kayıt kapanmalı, slot boşalmalı.
-            with anyio.CancelScope(shield=True):
-                await run_in_threadpool(finish, pool, request_id, "cancelled", None, "client_cancelled")
+        if beat is not None:
+            beat.cancel()
+        try:
+            if not finished:
+                # Kullanıcı durdurdu ya da bağlantı koptu: görev iptal edilirken de kayıt kapanmalı, slot boşalmalı.
+                with anyio.CancelScope(shield=True):
+                    await run_in_threadpool(finish, pool, request_id, "cancelled", None, "client_cancelled")
+        finally:
+            if slots is not None:
+                slots.release()
+
+
+@router.get("/inference/config")
+def config(request: Request, user=Depends(session.current_user)):
+    """Beta etiketi için: bütün katalog modellerini yanıtlayan yerel model ve eşzamanlı slot sayısı."""
+    slots = request.app.state.llm_slots
+    return {"beta": True, "servedModel": llm.served_model(), "slots": slots.size, "availableSlots": slots.available}
 
 
 @router.post("/inference")
 async def inference(body: InferenceBody, request: Request, user=Depends(session.current_user)):
-    pool = request.app.state.pool
-    request_id = await run_in_threadpool(reserve, pool, user, body, body.idempotencyKey or uuid.uuid4().hex)
-    return StreamingResponse(answer(pool, request_id, body), media_type="text/event-stream",
+    pool, slots = request.app.state.pool, request.app.state.llm_slots
+    # Slot, veritabanında kapasite ayırmadan önce alınır: model sunucusu doluysa istek kaydı hiç açılmaz.
+    if not slots.try_acquire():
+        raise HTTPException(503, "Model sunucusu şu an meşgul (bütün slotlar dolu). Biraz sonra tekrar deneyin.")
+    try:
+        request_id = await run_in_threadpool(reserve, pool, user, body, body.idempotencyKey or uuid.uuid4().hex)
+    except BaseException:
+        slots.release()
+        raise
+    return StreamingResponse(answer(pool, request_id, body, slots), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 def install(app) -> None:
+    app.state.llm_slots = runtime.slots_from_env()
+    # backend/app.py lifespan'i app.state.background içindeki görevleri başlatır ve kapanışta durdurur.
+    app.state.background = getattr(app.state, "background", []) + [lambda: runtime.reaper(app.state.pool)]
     app.include_router(router)
