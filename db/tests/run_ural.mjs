@@ -180,14 +180,21 @@ async function main() {
 
   await applyFile('00_database.sql');
   await applyFile('10_identity.sql');
-  if (!(await tableExists('project'))) { console.log('NOT: project yok, identity_stub kullanılıyor'); await applyFile('tests/stubs/identity_stub.sql'); }
+  // Gerçek kimlik tabloları varsa project_id 1 ve 2'yi Anıl'ın seed'i verir; seed temiz 00 + 10'dan hemen sonra çalışmalıdır.
+  const identityStub = !(await tableExists('project'));
+  if (identityStub) { console.log('NOT: project yok, identity_stub kullanılıyor'); await applyFile('tests/stubs/identity_stub.sql'); }
+  else await applyFile('seed/anil_seed.sql');
   await applyFile('20_models_access.sql');
   await applyFile('30_billing.sql');
-  if (!(await tableExists('invoice'))) { console.log('NOT: invoice yok, billing_stub kullanılıyor'); await applyFile('tests/stubs/billing_stub.sql'); }
+  // Gerçek fatura tabloları varsa faturalama kuralları (51) ve invoice_id 1'i veren Yavuz'un seed'i de yüklenir.
+  const billingStub = !(await tableExists('invoice'));
+  if (billingStub) { console.log('NOT: invoice yok, billing_stub kullanılıyor'); await applyFile('tests/stubs/billing_stub.sql'); }
   await applyFile('40_inference.sql');
   await applyFile('50_business_rules.sql');
+  if (!billingStub) await applyFile('51_rules_billing.sql');
   // Testler zaman aşımı sayılarını kendi tetikler; arka plan olayı yalnızca ayrıca doğrulanır.
   await applyFile('seed/ural_seed.sql');
+  if (!billingStub) await applyFile('seed/yavuz_seed.sql');
   console.log('kurulum tamam');
 
   const out = await must(readFileSync(join(here, 'ural_tests.sql'), 'utf8'), 'ural_tests.sql');
