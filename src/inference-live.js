@@ -40,10 +40,27 @@
       + `<form data-live="workspace" data-op="send"><label class="field">Model<select name="modelId" ${models.length ? '' : 'disabled'}>${options}</select></label>`
       + '<label class="field">Mesaj<textarea name="prompt" required maxlength="20000"></textarea></label>'
       + '<button class="btn primary">Gönder</button></form>'
-      + '<p><button class="btn" type="button" data-workspace-stop hidden>Durdur</button> <button class="btn" type="button" data-workspace-clear>Yeni sohbet</button></p>');
+      + '<p><button class="btn" type="button" data-workspace-stop hidden>Durdur</button> <button class="btn" type="button" data-workspace-clear>Yeni sohbet</button></p>'
+      + `<details data-api-sample><summary>Uygulamandan çağır (OpenAI uyumlu)</summary><pre class="code-block">${safe(sample(models.find(m => String(m.id) === String(modelId))))}</pre>`
+      + '<p class="muted small">API anahtarını API anahtarları ekranından oluştur; sunucu ortam değişkeninde tut, tarayıcı koduna ekleme.</p></details>');
     if (!models.length) notice('Yayında model yok.');
     app().querySelector('[data-workspace-stop]').addEventListener('click', () => controller && controller.abort());
     app().querySelector('[data-workspace-clear]').addEventListener('click', () => { if (!controller) { messages = []; conversation(); } });
+  }
+
+  function sample(model) {
+    return `from openai import OpenAI
+import os
+
+client = OpenAI(api_key=os.environ["UKUS_API_KEY"], base_url="${location.origin}/v1")
+response = client.chat.completions.create(
+    model="${model ? model.name : 'Claude Sonnet'}",
+    messages=[{"role": "user", "content": "Merhaba, UKUŞ!"}],
+)
+print(response.choices[0].message.content)
+
+# curl ${location.origin}/v1/chat/completions -H "Authorization: Bearer $UKUS_API_KEY" \\
+#   -H "Content-Type: application/json" -d '{"model": "${model ? model.name : 'Claude Sonnet'}", "messages": [{"role": "user", "content": "Merhaba"}]}'`;
   }
 
   /* Sunucu olaylarını (event: …\ndata: …\n\n) okur; her tam olay için onEvent(ad, veri) çağrılır. */

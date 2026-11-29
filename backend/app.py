@@ -32,6 +32,7 @@ DOMAINS = [
     "backend.catalog.routes",    # Ural: model kataloğu (U3/U5), anahtarlar, istek kayıtları, sağlayıcı, MCP
     "backend.inference.routes",  # Ural: çalışma alanından inference akışı (U3)
     "backend.catalog.provider",  # Ural: sağlayıcı paneli (U6)
+    "backend.inference.openai",  # Ural: OpenAI uyumlu /v1/chat/completions (U7)
 ]
 
 

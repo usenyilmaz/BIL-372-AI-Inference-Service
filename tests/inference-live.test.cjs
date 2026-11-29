@@ -77,6 +77,10 @@ test('a message streams in, shows the serving model and the real tokens and cost
   t.after(s.close);
   await s.view.open(user);
   assert.match(s.app().querySelector('[data-beta]').textContent, /bütün modeller qwen3-0\.6b modeline yönlendirilir/);
+  const code = s.app().querySelector('[data-api-sample] pre').textContent;
+  assert.match(code, /base_url="http:\/\/localhost:3000\/v1"/);
+  assert.match(code, /model="Claude Sonnet"/);
+  assert.doesNotMatch(code, /uk_[A-Za-z0-9]/, 'No real key in the sample');
   assert.deepEqual([...s.app().querySelectorAll('select[name="modelId"] option')].map(o => o.textContent), ['Claude Sonnet · Anthropic', 'GPT-4o · OpenAI']);
   await s.view.submit({ modelId: '3', prompt: '  Selam  ' }, user);
   const call = s.sent[0];

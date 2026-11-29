@@ -105,24 +105,24 @@
   function codeView(){
     return [
       `<div class="tab-content"><div class="row between" style="margin-bottom:20px"><h2 style="margin:0">Uygulamana entegre et</h2><button class="btn" data-action="copy-code">${icon('copy')} Kopyala</button></div>`,
-      notice('Bu kod gelecekteki API entegrasyonu için bir arayüz örneğidir. Endpoint ve model kimliği temsilidir.'),
+      notice('Bu sunucunun OpenAI uyumlu uç noktası. Beta: istek seçtiğin modelin fiyatıyla ücretlenir, yanıtı yerel model üretir. Demo modunda anahtarlar örnektir.'),
       `<pre class="code-block" id="api-code">${escape(apiCode())}</pre>`,
       '<p class="muted small">API anahtarını sunucu ortam değişkenlerinde tut. Tarayıcı koduna gerçek bir anahtar ekleme.</p>',
       `<button class="btn" data-page="keys">${icon('key')} Demo API anahtarlarını yönet</button></div>`
     ].join('');
   }
   function apiCode(){
-    return `# ÖRNEK ENTEGRASYON — çalışan bir endpoint değildir
+    return `# UKUŞ AI — OpenAI uyumlu uç nokta (${location.origin}/v1)
 from openai import OpenAI
 import os
 
 client = OpenAI(
     api_key=os.environ["UKUS_API_KEY"],
-    base_url="https://api.example.com/v1"
+    base_url="${location.origin}/v1"
 )
 
 response = client.chat.completions.create(
-    model="${model().version}",
+    model="${model().name}",
     messages=[
         {"role": "user", "content": "Merhaba, UKUŞ!"}
     ],
@@ -150,7 +150,7 @@ print(response.choices[0].message.content)`;
   function demoAnswer(prompt){const q=prompt.toLocaleLowerCase('tr');
     if(q.includes('mcp'))return 'MCP, modellerin araçlara ve ek bağlama standart bir arayüzle erişmesini sağlar.\n\n1. Sol menüden MCP bağlantıları ekranını aç.\n2. Projeni seç ve bir bağlantı adı ile sunucu URL’si ekle.\n3. Bağlantıyı etkinleştir; çalışma alanının sağ panelinde görünecektir.\n\nBu demo bağlantıyı yalnızca arayüzde tanımlar. Gerçek bir MCP sunucusuna istek gönderilmez.';
     if(q.includes('karşılaştır')||q.includes('model'))return 'Model seçimini üç ölçüte göre değerlendirebilirsin:\n\n• Kalite: Kendi görevlerini temsil eden aynı istemleri her modelde dene.\n• Gecikme: İlk token süresini ve toplam yanıt süresini ölç.\n• Maliyet: Giriş, çıkış ve cache hit token fiyatlarını birlikte hesapla.\n\nModeller ekranında en fazla üç modeli seçerek bağlam ve örnek fiyatlarını yan yana görebilirsin. Ardından “Dene” ile bu çalışma alanında model değiştirebilirsin.\n\nBu metin hazır bir demo yanıtıdır; model tarafından üretilmemiştir.';
-    if(q.includes('python')||q.includes('kod'))return 'Bir inference istemcisi için istek akışını basit tutabilirsin:\n\n  import os\n  from openai import OpenAI\n\n  client = OpenAI(\n      api_key=os.environ["UKUS_API_KEY"],\n      base_url="https://api.example.com/v1"\n  )\n\n  # Endpoint ve model adı temsilidir.\n  # Çalışan API entegrasyonu sonradan eklenecek.\n\n“API örneği” sekmesinde seçtiğin model için daha ayrıntılı bir istek şablonu var. Anahtarları sunucu ortam değişkenlerinde saklayabilir, istekleri proje bazında takip edebilirsin.\n\nBu hazır örnek yanıt yerel olarak gösteriliyor; kod çalıştırılmadı.';
+    if(q.includes('python')||q.includes('kod'))return 'Bir inference istemcisi için istek akışını basit tutabilirsin:\n\n  import os\n  from openai import OpenAI\n\n  client = OpenAI(\n      api_key=os.environ["UKUS_API_KEY"],\n      base_url="<sunucu-adresi>/v1"\n  )\n\n  # model: katalogdaki model adı, ör. "Claude Sonnet".\n\n“API örneği” sekmesinde seçtiğin model için daha ayrıntılı bir istek şablonu var. Anahtarları sunucu ortam değişkenlerinde saklayabilir, istekleri proje bazında takip edebilirsin.\n\nBu hazır örnek yanıt yerel olarak gösteriliyor; kod çalıştırılmadı.';
     if(q.includes('metin')||q.includes('analiz'))return 'Metin analizi için şöyle bir akış tasarlayabilirsin:\n\n1. Amaç belirle: özetleme, sınıflandırma veya bilgi çıkarma.\n2. Sisteme çıktı biçimini ve beklentilerini açıkça ver.\n3. Uzun metinleri modelin bağlam sınırına göre parçalara ayır.\n4. Aynı bağlam tekrar kullanılıyorsa cache hit maliyetini izle.\n5. İstek kayıtlarından token sayısını, süreyi ve maliyeti karşılaştır.\n\nBu prototip metnin içeriğini analiz etmez. Görüntülediğin yanıt, arayüz akışını göstermek için hazırlanmış bir demo örneğidir.';
     return 'Mesajını aldım. Bu çalışma alanı, UKUŞ AI inference deneyimini gösteren yerel bir prototip.\n\nBurada bir model seçebilir, proje değiştirebilir ve demo sohbet akışını deneyebilirsin. Token ve maliyet göstergeleri her tamamlanan örnek istekte güncellenir. İstek detayları “İstek kayıtları” ekranına eklenir.\n\nBu yanıt önceden hazırlanmış bir demo metnidir. Mesajın bir AI sağlayıcısına gönderilmedi.';
   }
