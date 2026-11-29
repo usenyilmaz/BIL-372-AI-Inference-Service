@@ -4,7 +4,7 @@
 -- Bağımlılık: 10_identity.sql (customer). 40_inference.sql bu dosyadaki invoice tablosuna FK verir.
 -- Arayüz karşılığı: src/billing.js, src/data/billing.js.
 -- Tablolar arası kurallar (tek etkin abonelik değişimi, %100 indirim sınırı, faturalama, ödeme)
--- 50_business_rules.sql içindeki Yavuz bölümündedir.
+-- 51_rules_billing.sql içindedir.
 -- Tutarlar USD, DECIMAL(20,8); oranlar yüzde, DECIMAL(5,2). Zamanlar UTC, DATETIME(6).
 
 -- Bir müşterinin aynı anda en fazla bir etkin (ended_at IS NULL) aboneliği vardır.
@@ -41,7 +41,7 @@ CREATE TABLE discount (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Etkin + başlamamış indirimlerin toplamı %100'ü geçemez: sp_subscription_discount_add ve
--- trg_subscription_discount_cap (50_business_rules.sql).
+-- trg_subscription_discount_cap (51_rules_billing.sql).
 CREATE TABLE subscription_discount (
   subscription_id BIGINT UNSIGNED NOT NULL,
   discount_id     BIGINT UNSIGNED NOT NULL,
@@ -53,13 +53,17 @@ CREATE TABLE subscription_discount (
   INDEX ix_subscription_discount_discount (discount_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- kind = 'usage': kurumsal (sonradan ödemeli) müşterinin aylık kullanım faturası; müşteri + dönem başına bir tane.
+-- kind = 'topup': bireysel (ön ödemeli) müşterinin bakiye yüklemesi; indirim yok, ayda istenen sayıda olabilir.
+--   Başarılı ödemesi bakiyeye eklenir (fn_customer_available_credit, 51_rules_billing.sql).
 -- period: Europe/Istanbul takvim ayı ('2026-10'); period_start/period_end bu ayın UTC sınırlarıdır, [start, end).
 -- discount_rate / discount_amount kesim anındaki anlık görüntüdür; Discount sonradan değişse de yeniden hesaplanmaz.
--- status ödemelerden türetilir ve yalnızca sp_payment_record tarafından güncellenir.
+-- status ödemelerden türetilir ve yalnızca sp_payment_record / sp_topup tarafından güncellenir.
 -- inference_request.invoice_id bu tablonun invoice_id alanına FK verir (40_inference.sql).
 CREATE TABLE invoice (
   invoice_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   customer_id     BIGINT UNSIGNED NOT NULL,
+  kind            VARCHAR(16) NOT NULL DEFAULT 'usage',
   period          CHAR(7) NOT NULL,
   period_start    DATETIME(6) NOT NULL,
   period_end      DATETIME(6) NOT NULL,
@@ -70,10 +74,14 @@ CREATE TABLE invoice (
   currency        CHAR(3) NOT NULL DEFAULT 'USD',
   status          VARCHAR(16) NOT NULL DEFAULT 'open',
   issued_at       DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+  -- MySQL'de kısmi UNIQUE yok: usage_period yalnızca kullanım faturasında dolu, UNIQUE NULL'ları tekrar saymaz.
+  usage_period    CHAR(7) AS (IF(kind = 'usage', period, NULL)) STORED,
   CONSTRAINT pk_invoice PRIMARY KEY (invoice_id),
-  CONSTRAINT uq_invoice_customer_period_currency UNIQUE (customer_id, period, currency),
+  CONSTRAINT uq_invoice_customer_usage_period UNIQUE (customer_id, usage_period, currency),
   CONSTRAINT fk_invoice_customer FOREIGN KEY (customer_id)
     REFERENCES customer (customer_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_invoice_kind CHECK (CAST(kind AS BINARY) IN (_binary'usage', _binary'topup')),
+  CONSTRAINT chk_invoice_topup_shape CHECK (kind = 'usage' OR (subtotal > 0 AND discount_rate = 0 AND discount_amount = 0)),
   CONSTRAINT chk_invoice_period_format CHECK (REGEXP_LIKE(period, '^[0-9]{4}-(0[1-9]|1[0-2])$')),
   CONSTRAINT chk_invoice_period_range CHECK (period_end > period_start),
   CONSTRAINT chk_invoice_amounts CHECK (subtotal >= 0 AND discount_amount >= 0 AND discount_amount <= subtotal),

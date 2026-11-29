@@ -1,0 +1,77 @@
+"""FastAPI application: serves the interface (index.html, src/, assets/) and every /api/* route in one process.
+
+Run:  python -m backend            (http://127.0.0.1:3000, see backend/__main__.py)
+      uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000   (Raspberry Pi)
+
+Each domain module exposes install(app) and is listed in DOMAINS. A domain that is not merged yet is skipped,
+so the app runs with whatever is on the branch. Add your module's line here in a small PR.
+"""
+import importlib
+import logging
+import mimetypes
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import errors, health
+from .config import ROOT, load_dotenv
+from .db import Pool
+
+log = logging.getLogger("ukus")
+
+# Same types on every OS (Windows takes them from the registry otherwise).
+for _type, _ext in (("text/javascript", ".js"), ("text/css", ".css"), ("image/svg+xml", ".svg"), ("font/woff2", ".woff2")):
+    mimetypes.add_type(_type, _ext)
+
+DOMAINS = [
+    "backend.identity.auth",     # Anıl: giriş, oturum, hesap, organizasyon (oturum ara katmanını da kurar)
+    "backend.billing.routes",    # Yavuz: bakiye, abonelik, indirim, fatura, ödeme
+]
+
+
+def install_domains(app: FastAPI) -> list[str]:
+    installed = []
+    for name in DOMAINS:
+        try:
+            module = importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            if exc.name and name.startswith(exc.name):   # the domain itself is absent, not one of its imports
+                log.info("domain %s not present; skipped", name)
+                continue
+            raise
+        module.install(app)
+        installed.append(name)
+    return installed
+
+
+def create_app() -> FastAPI:
+    load_dotenv()
+    pool = Pool()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        pool.close()
+
+    app = FastAPI(title="UKUŞ API", version="0.2.0-beta", docs_url="/docs", redoc_url=None, lifespan=lifespan)
+    app.state.pool = pool
+    # Anıl's identity module opens its connections through this hook (backend/identity/auth.py).
+    app.state.identity_connection = app.state.pool.connection
+    app.include_router(health.router)
+    app.state.domains = install_domains(app)
+    errors.install(app)
+
+    for directory in ("src", "assets"):
+        app.mount("/" + directory, StaticFiles(directory=ROOT / directory), name=directory)
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(ROOT / "index.html")
+
+    @app.get("/styles.css", include_in_schema=False)
+    def styles():
+        return FileResponse(ROOT / "styles.css")
+
+    return app
