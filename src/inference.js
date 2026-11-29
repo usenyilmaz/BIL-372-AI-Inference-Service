@@ -39,18 +39,33 @@
   // Oturum çerezi kullanılmaz; anahtar yalnızca bu bilgisayardaki sunucuya gönderilir.
   const LOCAL_KEY = 'ukus.localKey', LOCAL_URL = 'ukus.localServer';
   const store = (() => { try { return window.localStorage; } catch { return null; } })();
-  const local = { url:(store?.getItem(LOCAL_URL) || 'http://127.0.0.1:3000').replace(/\/+$/,''), key:store?.getItem(LOCAL_KEY) || null, ready:false, probed:false };
+  // status: idle (henüz bakılmadı) | probing | ready | unreachable | llm_down | db_down | off (bu sayfada geçerli değil)
+  const local = { url:(store?.getItem(LOCAL_URL) || 'http://127.0.0.1:3000').replace(/\/+$/,''), key:store?.getItem(LOCAL_KEY) || null, ready:false, status:'idle', lastProbe:0 };
   const localOn = () => local.ready && Boolean(local.key);
-  async function probeLocal() {
-    local.probed = true;
-    if (!window.fetch || !/^https?:$/.test(location.protocol) || location.origin === local.url) return;
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2000);
+  // Chrome, herkese açık bir sitenin 127.0.0.1'e erişmesi için izin sorabilir; yanıt beklenirken istek açık kalır.
+  // Bu yüzden kısa bir zaman aşımı yok: 60 sn içinde izin verilirse yoklama başarılı olur.
+  const PROBE_TIMEOUT = 60000, REPROBE_GAP = 10000;
+  /* Yoklamayı başlatır ve durumu hemen 'probing' yapar; çizim çağırana kalır (render içinden de çağrılabilir). */
+  function startProbe() {
+    if (!window.fetch || !/^https?:$/.test(location.protocol) || location.origin === local.url) { local.status = 'off'; return; }
+    if (local.status === 'probing') return;
+    local.status = 'probing'; local.ready = false; local.lastProbe = Date.now();
+    probe();
+  }
+  async function probe() {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), PROBE_TIMEOUT);
     try {
       const health = await (await fetch(local.url + '/api/health', { signal: ctl.signal })).json();
-      local.ready = health.llm === 'ok';
-    } catch { local.ready = false; } finally { clearTimeout(timer); }
-    if (local.ready && state.page === 'playground') render();
+      local.status = health.llm !== 'ok' ? 'llm_down' : health.database !== 'ok' ? 'db_down' : 'ready';
+    } catch { local.status = 'unreachable'; } finally { clearTimeout(timer); }
+    local.ready = local.status === 'ready';
+    if (state.page === 'playground') render();
   }
+  function findLocal() { startProbe(); render(); }
+  // Sunucu sonradan açıldıysa ya da izin sonradan verildiyse: sekmeye dönünce yeniden bakılır (en sık 10 sn'de bir).
+  window.addEventListener?.('focus', () => {
+    if (!local.ready && !['idle', 'off', 'probing'].includes(local.status) && Date.now() - local.lastProbe > REPROBE_GAP) findLocal();
+  });
   async function connectLocal() {
     const rnd = (window.crypto?.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9]/g, '');
     try {
@@ -65,14 +80,23 @@
       store?.setItem(LOCAL_KEY, data.apiKey);
       toast('Yerel sunucuya bağlanıldı. Yanıtlar artık bu bilgisayardaki modelden gelir.');
     } catch (error) {
+      if (error instanceof TypeError) { local.status = 'unreachable'; local.ready = false; }
       toast(error instanceof TypeError ? 'Yerel sunucuya ulaşılamadı.' : error.message);
     }
     render();
   }
   function disconnectLocal() { local.key = null; store?.removeItem(LOCAL_KEY); toast('Yerel sunucu bağlantısı kaldırıldı; demo yanıtlara dönüldü.'); render(); }
+  const LOCAL_ERRORS = {
+    unreachable: 'Yerel sunucuya ulaşılamadı ({url}). Sunucu açık değil ya da tarayıcı yerel ağ erişimine izin vermedi.',
+    llm_down: 'Yerel sunucu açık ama model sunucusu (llama-server) çalışmıyor.',
+    db_down: 'Yerel sunucu açık ama veritabanına (MySQL) bağlanamıyor.'
+  };
   function localCaption() {
+    const retry = '<button type="button" class="link-btn" data-action="find-local">Yeniden dene</button>';
     if (localOn()) return `<span>Yanıtlar bu bilgisayardaki sunucudan gelir (${escape(local.url)}). Ücret seçtiğin modelin fiyatıyla hesaplanır. <button type="button" class="link-btn" data-action="disconnect-local">Bağlantıyı kaldır</button></span>`;
     if (local.ready) return `<span>Bu bilgisayarda UKUŞ sunucusu bulundu. <button type="button" class="link-btn" data-action="connect-local">Yerel sunucuya bağlan</button></span>`;
+    if (local.status === 'probing') return `<span data-local-status="probing">Bu bilgisayardaki UKUŞ sunucusu aranıyor… Tarayıcı yerel ağ erişimi için izin isterse <strong>İzin ver</strong>'e bas.</span>`;
+    if (LOCAL_ERRORS[local.status]) return `<span class="local-error" role="alert" data-local-status="${local.status}">${escape(LOCAL_ERRORS[local.status].replace('{url}', local.url))} Demo yanıtlar gösteriliyor. ${retry}</span>`;
     return '<span>Yanıtlar yerel olarak simüle edilir. Gerçek API çağrısı yapılmaz.</span>';
   }
   /* OpenAI uyumlu akış: data: {...} satırları, data: [DONE] ile biter. */
@@ -130,7 +154,7 @@
       releaseInstance(pending);
       Object.assign(log, { status:'error', output:0, duration:Date.now() - start, finishedAt:new Date().toISOString() });
       assistant.failed = true;
-      if (error instanceof TypeError) { local.ready = false; assistant.content += '\n\n[Yerel sunucuya ulaşılamadı. Sunucu kapandıysa demo yanıtlara dönüldü.]'; }
+      if (error instanceof TypeError) { local.ready = false; local.status = 'unreachable'; assistant.content += '\n\n[Yerel sunucuya ulaşılamadı. Sunucu kapandıysa demo yanıtlara dönüldü.]'; }
       else {
         assistant.content += `\n\n[${error.message}${error.code === 'model_not_found' ? ' Bu model yerel sunucunun kataloğunda yok; başka bir model seç.' : ''}]`;
         if (error.status === 401) { local.key = null; store?.removeItem(LOCAL_KEY); }
@@ -141,7 +165,7 @@
 
   // ---- Workspace (playground) -----------------------------------------------
   function playground() {
-    if (!local.probed) probeLocal();
+    if (local.status === 'idle') startProbe();
     const tabs=[['chat','terminal','Oturum'],['code','code','API örneği'],['trace','activity','Kayıtlar']];
     return [
       '<section class="center"><div class="tabbar" role="tablist" aria-label="Çalışma alanı sekmeleri">',
@@ -441,7 +465,7 @@ print(response.choices[0].message.content)`;
       return `<section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length?sessions.slice(0,4).map(s=>`<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join(''):`<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section>`;
     }}],
     actions:{
-      'select-model':chooseModel, 'new-chat':newChat, 'stop':stop, 'connect-local':connectLocal, 'disconnect-local':disconnectLocal,
+      'select-model':chooseModel, 'new-chat':newChat, 'stop':stop, 'connect-local':connectLocal, 'disconnect-local':disconnectLocal, 'find-local':findLocal,
       'copy-code':()=>copy(apiCode()), 'export-logs':exportLogs
     },
     click:{

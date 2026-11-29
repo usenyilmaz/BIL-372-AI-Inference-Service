@@ -18,7 +18,7 @@ const answer = sse([
   { choices: [], usage: { prompt_tokens: 44, completion_tokens: 12, total_tokens: 56, prompt_tokens_details: { cached_tokens: 43 } } },
   '[DONE]']);
 
-function server({ health = { llm: 'ok' }, chat } = {}) {
+function server({ health = { llm: 'ok', database: 'ok' }, chat } = {}) {
   const calls = [];
   const fetch = async (url, options = {}) => {
     calls.push({ url, method: options.method || 'GET', headers: options.headers || {}, body: options.body ? JSON.parse(options.body) : null, signal: options.signal });
@@ -38,7 +38,8 @@ test('without a local server the workspace stays a demo', async t => {
   const s = server({ health: new TypeError('connection refused') });
   const { q, w } = fixture(t, { before: s.before });
   await settle();
-  assert.match(q('[data-local-caption]').textContent, /simüle edilir/);
+  assert.match(q('[data-local-status="unreachable"]').textContent, /Yerel sunucuya ulaşılamadı.*Demo yanıtlar gösteriliyor/);
+  assert.ok(q('[data-action="find-local"]'));
   assert.equal(w.document.querySelector('[data-action="connect-local"]'), null);
   assert.ok(s.calls.some(c => c.url === 'http://127.0.0.1:3000/api/health'), 'Probed the local server');
 });
