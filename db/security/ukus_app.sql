@@ -1,4 +1,4 @@
--- After 00..50 and 21..23. Select the target database first.
+-- After 00..51 and 21..23. Select the target database first.
 -- Bootstrap once with the deployment account. A fresh, local-only application user
 -- is required; MySQL returns its generated password to the installer exactly once.
 -- Keep this password in MYSQL_PWD and set MYSQL_USER=ukus_app in the API environment.
@@ -43,10 +43,12 @@ GRANT EXECUTE ON PROCEDURE sp_subscription_discount_add TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_subscription_discount_remove TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_invoice_generate TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_payment_record TO 'ukus_runtime'@'%';
+GRANT EXECUTE ON PROCEDURE sp_topup TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_inference_cost TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_price_id_at TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_billing_period_start TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_billing_period_end TO 'ukus_runtime'@'%';
+GRANT EXECUTE ON FUNCTION fn_customer_available_credit TO 'ukus_runtime'@'%';
 
 CREATE USER 'ukus_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
 GRANT 'ukus_runtime'@'%' TO 'ukus_app'@'localhost';
