@@ -8,7 +8,7 @@
   const { model, providerFor, providerMark, priceAt, priceById, isActiveModel } = U;
 
   // Demo policy: only successful requests are charged; running, failed and cancelled requests cost 0.
-  const cost = log => { if(log.status!=='success')return 0; const m=priceById(log.priceId); return ((Math.max(0,log.input-log.cache)*m.input)+(log.output*m.output)+(log.cache*m.cache))/1e6; };
+  const cost = log => { if(log.status!=='success')return 0; if(log.realCost!=null)return Number(log.realCost); const m=priceById(log.priceId); return ((Math.max(0,log.input-log.cache)*m.input)+(log.output*m.output)+(log.cache*m.cache))/1e6; };
   const usage = logs => logs.reduce((u,l)=>{u.requests++;u.input+=l.input;u.output+=l.output;u.cache+=l.cache;u.cost+=cost(l);if(l.status==='error')u.errors++;if(l.status==='cancelled')u.cancelled++;return u;},{requests:0,input:0,output:0,cache:0,cost:0,errors:0,cancelled:0});
   const STATUS = {running:['Çalışıyor','warn'],success:['Başarılı',''],error:['Hata','error'],cancelled:['İptal edildi','muted']};
   const statusView = l => `<span class="status ${STATUS[l.status][1]}"><span class="dot"></span>${STATUS[l.status][0]}</span>`;
@@ -30,8 +30,118 @@
     pending.assistant.streaming = false;
   }
 
+
+  // ---- Bu bilgisayardaki sunucu ------------------------------------------------------------------------
+  // Statik sitede (GitHub Pages, serve.py) API yoktur ve çalışma alanı demo yanıt gösterir. Aynı bilgisayarda
+  // UKUŞ sunucusu çalışıyorsa (python -m backend, varsayılan http://127.0.0.1:3000; .env'de CORS_ORIGINS bu siteyi
+  // içermeli) site onu bulur. Kullanıcı "Yerel sunucuya bağlan" derse bir kez kurumsal hesap açılır (aylık fatura:
+  // bakiye gerekmez) ve API anahtarı bu tarayıcıda saklanır; mesajlar OpenAI uyumlu /v1/chat/completions'a gider.
+  // Oturum çerezi kullanılmaz; anahtar yalnızca bu bilgisayardaki sunucuya gönderilir.
+  const LOCAL_KEY = 'ukus.localKey', LOCAL_URL = 'ukus.localServer';
+  const store = (() => { try { return window.localStorage; } catch { return null; } })();
+  const local = { url:(store?.getItem(LOCAL_URL) || 'http://127.0.0.1:3000').replace(/\/+$/,''), key:store?.getItem(LOCAL_KEY) || null, ready:false, probed:false };
+  const localOn = () => local.ready && Boolean(local.key);
+  async function probeLocal() {
+    local.probed = true;
+    if (!window.fetch || !/^https?:$/.test(location.protocol) || location.origin === local.url) return;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2000);
+    try {
+      const health = await (await fetch(local.url + '/api/health', { signal: ctl.signal })).json();
+      local.ready = health.llm === 'ok';
+    } catch { local.ready = false; } finally { clearTimeout(timer); }
+    if (local.ready && state.page === 'playground') render();
+  }
+  async function connectLocal() {
+    const rnd = (window.crypto?.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9]/g, '');
+    try {
+      const response = await fetch(local.url + '/api/auth/signup', {
+        method:'POST', headers:{ 'Content-Type':'application/json', 'X-UKUS-Request':'1' },
+        body:JSON.stringify({ kind:'organization', fullName:'Yerel kullanıcı', organizationName:'Yerel çalışma alanı',
+          email:`yerel-${rnd.slice(0, 12).toLowerCase()}@example.test`, password:`${rnd}${rnd}`.slice(0, 64) })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.apiKey) throw new Error(data.message || 'Yerel hesap açılamadı.');
+      local.key = data.apiKey;
+      store?.setItem(LOCAL_KEY, data.apiKey);
+      toast('Yerel sunucuya bağlanıldı. Yanıtlar artık bu bilgisayardaki modelden gelir.');
+    } catch (error) {
+      toast(error instanceof TypeError ? 'Yerel sunucuya ulaşılamadı.' : error.message);
+    }
+    render();
+  }
+  function disconnectLocal() { local.key = null; store?.removeItem(LOCAL_KEY); toast('Yerel sunucu bağlantısı kaldırıldı; demo yanıtlara dönüldü.'); render(); }
+  function localCaption() {
+    if (localOn()) return `<span>Yanıtlar bu bilgisayardaki sunucudan gelir (${escape(local.url)}). Ücret seçtiğin modelin fiyatıyla hesaplanır. <button type="button" class="link-btn" data-action="disconnect-local">Bağlantıyı kaldır</button></span>`;
+    if (local.ready) return `<span>Bu bilgisayarda UKUŞ sunucusu bulundu. <button type="button" class="link-btn" data-action="connect-local">Yerel sunucuya bağlan</button></span>`;
+    return '<span>Yanıtlar yerel olarak simüle edilir. Gerçek API çağrısı yapılmaz.</span>';
+  }
+  /* OpenAI uyumlu akış: data: {...} satırları, data: [DONE] ile biter. */
+  async function streamLocal(pending, s) {
+    const { assistant, log, start } = pending;
+    assistant.local = true;
+    const controller = pending.controller = new AbortController();
+    const history = s.messages.filter(x => x !== assistant && x.content && !x.failed).map(x => ({ role:x.role, content:x.content }));
+    const paint = () => {
+      if (state.page === 'playground' && state.tab === 'chat' && state.currentSession === s.id) {
+        const list = $('.conversation');
+        if (list) { list.innerHTML = s.messages.map(messageView).join(''); scrollChat(); }
+      }
+    };
+    try {
+      const response = await fetch(local.url + '/v1/chat/completions', {
+        method:'POST', signal:controller.signal,
+        headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${local.key}` },
+        body:JSON.stringify({ model:model(pending.modelId).name, messages:history, stream:true, stream_options:{ include_usage:true },
+          max_tokens:state.maxTokens, temperature:state.temperature })
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw Object.assign(new Error(data.error?.message || 'Yerel sunucu isteği reddetti.'), { status:response.status, code:data.error?.code });
+      }
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      let buffer = '', usage = null, extra = null, failure = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream:!done });
+        let at;
+        while ((at = buffer.indexOf('\n\n')) >= 0) {
+          const line = buffer.slice(0, at).trim(); buffer = buffer.slice(at + 2);
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') continue;
+          const chunk = JSON.parse(data);
+          if (chunk.error) { failure = chunk.error; continue; }
+          const delta = chunk.choices?.[0]?.delta;
+          if (delta?.content) { assistant.content += delta.content; paint(); }
+          if (chunk.ukus) extra = chunk.ukus;
+          if (chunk.usage) usage = chunk.usage;
+        }
+        if (done) break;
+      }
+      if (failure) throw Object.assign(new Error(failure.message), { code:failure.code });
+      releaseInstance(pending);
+      Object.assign(log, { id:extra?.request_id ? `req_${extra.request_id}` : log.id, input:usage?.prompt_tokens || 0, output:usage?.completion_tokens || 0,
+        cache:usage?.prompt_tokens_details?.cached_tokens || 0, realCost:extra?.cost ?? null, served:extra?.served_model,
+        duration:Date.now() - start, finishedAt:new Date().toISOString(), status:'success' });
+      assistant.served = extra?.served_model;
+      assistant.stats = log;
+    } catch (error) {
+      if (error.name === 'AbortError') return;          // stop() kaydı kapattı
+      releaseInstance(pending);
+      Object.assign(log, { status:'error', output:0, duration:Date.now() - start, finishedAt:new Date().toISOString() });
+      assistant.failed = true;
+      if (error instanceof TypeError) { local.ready = false; assistant.content += '\n\n[Yerel sunucuya ulaşılamadı. Sunucu kapandıysa demo yanıtlara dönüldü.]'; }
+      else {
+        assistant.content += `\n\n[${error.message}${error.code === 'model_not_found' ? ' Bu model yerel sunucunun kataloğunda yok; başka bir model seç.' : ''}]`;
+        if (error.status === 401) { local.key = null; store?.removeItem(LOCAL_KEY); }
+      }
+    }
+    render();
+  }
+
   // ---- Workspace (playground) -----------------------------------------------
   function playground() {
+    if (!local.probed) probeLocal();
     const tabs=[['chat','terminal','Oturum'],['code','code','API örneği'],['trace','activity','Kayıtlar']];
     return [
       '<section class="center"><div class="tabbar" role="tablist" aria-label="Çalışma alanı sekmeleri">',
@@ -65,12 +175,12 @@
       <div class="composer-wrap"><form class="composer" id="chat-form" data-form="chat">
         <label class="skip-link" for="prompt">Mesajınız</label>
         <textarea id="prompt" name="prompt" placeholder="Bir soru sor veya fikrini anlat…" ${sessionPending()?'disabled':''} required aria-label="Modele mesaj gönder">${escape(state.draft)}</textarea>
-        <div class="composer-toolbar"><div class="row gap-sm"><button class="composer-model" type="button" data-action="select-model">${providerMark(model())}${escape(model().name)}${icon('down')}</button>${keySelect()}<span class="tag mono" style="font-size:8px;color:var(--dim)">DEMO</span>${capacityChip()}</div>
+        <div class="composer-toolbar"><div class="row gap-sm"><button class="composer-model" type="button" data-action="select-model">${providerMark(model())}${escape(model().name)}${icon('down')}</button>${keySelect()}${localOn()?'<span class="tag mono" style="font-size:8px" data-local-tag>YEREL MODEL</span>':'<span class="tag mono" style="font-size:8px;color:var(--dim)">DEMO</span>'}${capacityChip()}</div>
           <div class="row gap-sm"><button class="icon-btn" type="button" data-page="mcp" title="MCP bağlantıları" aria-label="MCP bağlantılarını yönet">${icon('plug')}</button>${sessionPending()
             ? `<button type="button" class="send-btn" data-action="stop" aria-label="Yanıtı durdur">${icon('stop')}</button>`
             : `<button type="submit" class="send-btn" aria-label="Mesajı gönder">${icon('arrow')}</button>`}</div>
         </div>
-      </form><div class="composer-caption"><span>Yanıtlar yerel olarak simüle edilir. Gerçek API çağrısı yapılmaz.</span><span><kbd>Enter</kbd> gönder <span style="margin:0 5px">·</span> <kbd>Shift + Enter</kbd> yeni satır</span></div></div>
+      </form><div class="composer-caption" data-local-caption>${localCaption()}<span><kbd>Enter</kbd> gönder <span style="margin:0 5px">·</span> <kbd>Shift + Enter</kbd> yeni satır</span></div></div>
       ${hasMessages ? '' : suggestionsView()}
     </div>`;
   }
@@ -78,7 +188,7 @@
     const assistant = m.role==='assistant';
     return [
       `<article class="message"><div class="message-avatar ${assistant?'assistant':''}">${assistant?icon('terminal'):'DK'}</div>`,
-      `<div><div class="message-author">${assistant?escape(model(m.model).name):'Sen'}<small>${assistant?'YEREL DEMO YANITI':' '}</small></div>`,
+      `<div><div class="message-author">${assistant?escape(model(m.model).name):'Sen'}<small>${assistant?(m.local?`YEREL MODEL${m.served?' · '+escape(m.served):''}`:'YEREL DEMO YANITI'):' '}</small></div>`,
       `<div class="message-content">${escape(m.content)}${m.streaming?'<span class="stream-cursor"></span>':''}</div>`,
       m.stats?`<div class="message-footer"><span>${num(m.stats.input)} giriş</span><span>${num(m.stats.output)} çıkış</span><span>${m.stats.duration} ms</span><span>${money(cost(m.stats),5)}</span><button class="icon-btn" style="width:18px;height:18px" data-copy-message="${m.id}" aria-label="Yanıtı kopyala">${icon('copy')}</button></div>`:'',
       '</div></article>'
@@ -190,6 +300,7 @@ print(response.choices[0].message.content)`;
     state.draft = '';
     s.messages.push({id:uid(),role:'user',content:prompt},assistant);
     render();
+    if (localOn()) { streamLocal(pending, s); return; }
     pending.timer = setInterval(() => {
       try {
         pos = Math.min(pos+18,full.length);
@@ -216,9 +327,12 @@ print(response.choices[0].message.content)`;
   function stop() {
     const pending = sessionPending();
     if (!pending) return;
+    pending.controller?.abort();                  // yerel sunucu: istek kesilir, kayıt "iptal" olur
     releaseInstance(pending);
     Object.assign(pending.log,{status:'cancelled',duration:Date.now()-pending.start,finishedAt:new Date().toISOString()});
-    pending.assistant.content += '\n\n[Demo yanıt durduruldu. İstek “İptal edildi” olarak kaydedildi ve ücretlendirilmedi.]';
+    pending.assistant.content += pending.controller
+      ? '\n\n[Yanıt durduruldu. Sunucu isteği “İptal edildi” olarak kaydetti; ücretlendirilmedi.]'
+      : '\n\n[Demo yanıt durduruldu. İstek “İptal edildi” olarak kaydedildi ve ücretlendirilmedi.]';
     render();
   }
 
@@ -327,7 +441,7 @@ print(response.choices[0].message.content)`;
       return `<section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length?sessions.slice(0,4).map(s=>`<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join(''):`<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section>`;
     }}],
     actions:{
-      'select-model':chooseModel, 'new-chat':newChat, 'stop':stop,
+      'select-model':chooseModel, 'new-chat':newChat, 'stop':stop, 'connect-local':connectLocal, 'disconnect-local':disconnectLocal,
       'copy-code':()=>copy(apiCode()), 'export-logs':exportLogs
     },
     click:{
