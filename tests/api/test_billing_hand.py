@@ -124,7 +124,7 @@ def test_Y_H5_project_spend(as_user, sql):
 
 def test_Y_H6_create_discount(as_user, sql):
     admin = as_user("admin", 0)
-    name = "El yazısı " + uuid.uuid4().hex[:6]
+    name = "El yazisi " + uuid.uuid4().hex[:6]      # ASCII: utf8mb4_0900_ai_ci 'ı' ile 'I'yı ayrı harf sayar
     created = admin.post("/api/admin/discounts", json={"name": name, "rate": "12.50", "validFrom": "2026-12-01T00:00:00+03:00"})
     assert created.status_code == 201
     row = sql("SELECT name, rate, valid_from, valid_to FROM discount WHERE discount_id = %s", (int(created.json()["id"]),))[0]

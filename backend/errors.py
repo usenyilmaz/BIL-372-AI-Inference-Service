@@ -101,7 +101,7 @@ def install(app) -> None:
 
     @app.exception_handler(NotImplementedError)
     async def pending(request, exc):
-        # Fonksiyonlar `raise NotImplementedError("Yavuz with hand [Y-H1]")` ile işaretlidir.
+        # Elle yazılacak fonksiyonlar `raise NotImplementedError("<isim> with hand [X-Hn]")` ile işaretlidir.
         text = str(exc)
         code = text.split("[")[-1].rstrip("]") if "[" in text else "pending"
         return body(501, "hand_written_pending", code, f"Bu özellik henüz yazılmadı ({code}).")

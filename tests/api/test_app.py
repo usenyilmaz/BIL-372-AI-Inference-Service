@@ -45,7 +45,7 @@ def failing(client):
 
     @router.get("/test/hand")
     def hand():
-        raise NotImplementedError("Yavuz with hand [Y-H2]")
+        raise NotImplementedError("Test with hand [T-H1]")
 
     @router.get("/test/number")
     def number(value: int):
@@ -71,7 +71,7 @@ def test_mysql_errors_map_to_http(failing, code, status, error):
 def test_hand_written_placeholder_returns_501(failing):
     response = failing.get("/test/hand")
     assert response.status_code == 501
-    assert response.json() == {"error": "hand_written_pending", "code": "Y-H2", "message": "Bu özellik henüz yazılmadı (Y-H2)."}
+    assert response.json() == {"error": "hand_written_pending", "code": "T-H1", "message": "Bu özellik henüz yazılmadı (T-H1)."}
 
 
 def test_validation_and_unknown_routes_use_the_same_body(failing):
