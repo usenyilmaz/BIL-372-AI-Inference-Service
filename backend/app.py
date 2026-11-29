@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import errors, health
+from . import cors, errors, health
 from .config import ROOT, load_dotenv
 from .db import Pool
 
@@ -75,6 +75,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.state.domains = install_domains(app)
     errors.install(app)
+    cors.install(app)                # last: wraps everything; see backend/cors.py
 
     for directory in ("src", "assets"):
         app.mount("/" + directory, StaticFiles(directory=ROOT / directory), name=directory)

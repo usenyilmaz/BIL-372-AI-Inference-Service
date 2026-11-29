@@ -9,7 +9,7 @@ const root = resolve(__dirname, '..', '..');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => readFileSync(resolve(root, m[1]), 'utf8'));
 
-function fixture(t, { storedTheme, storageUnavailable = false } = {}) {
+function fixture(t, { storedTheme, storageUnavailable = false, before } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error));
@@ -29,6 +29,7 @@ function fixture(t, { storedTheme, storageUnavailable = false } = {}) {
   w.URL.createObjectURL = () => 'blob:demo-test';
   w.URL.revokeObjectURL = () => {};
   w.HTMLAnchorElement.prototype.click = function () { download = this.download; };
+  if (before) before(w);   // ör. sahte fetch: sayfa betikleri yüklenmeden önce
   for (const script of scripts) w.eval(script);
   t.after(() => { dom.window.close(); assert.deepEqual(errors, [], 'No DOM runtime errors'); });
   const q = selector => {
