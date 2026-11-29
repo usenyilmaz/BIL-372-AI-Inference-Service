@@ -21,7 +21,8 @@ test('command menu, keyboard controls, no-result state and API sample work', t =
   assert.equal(w.document.querySelectorAll('.command-result').length, 1);
   click('.command-result'); assert.match(q('h1').textContent, /Inference kayıtları/);
   click('[data-page="playground"]'); click('[data-tab="code"]');
-  assert.match(q('#api-code').textContent, /api\.example\.com/);
+  assert.match(q('#api-code').textContent, /base_url="http:\/\/localhost:3000\/v1"/);
+  assert.doesNotMatch(q('#api-code').textContent, /api\.example\.com/);
   assert.match(q('#api-code').textContent, /os\.environ/);
   click('[data-tab="chat"]'); fill('#prompt', 'Test');
   q('#prompt').dispatchEvent(new w.KeyboardEvent('keydown', { key:'Enter', shiftKey:true, bubbles:true, cancelable:true }));

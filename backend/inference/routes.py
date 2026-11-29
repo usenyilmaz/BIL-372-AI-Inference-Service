@@ -22,6 +22,7 @@ oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kay
 import asyncio
 import json
 import uuid
+from contextlib import aclosing
 from typing import Annotated, Literal
 
 import anyio
@@ -122,35 +123,37 @@ class Expired(Exception):
     """The database closed the request while it was streaming (heartbeat said it is no longer running)."""
 
 
-async def answer(pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None):
+async def stream_events(pool, request_id: int, messages: list[dict], max_tokens: int, temperature: float,
+                        slots: runtime.Slots | None = None):
+    """The request after reservation: yields ("start" | "delta" | "done" | "error", data) and always closes the
+    request record and gives the slot back, also when the consumer stops early (close it with aclosing)."""
     finished = False
     expired = asyncio.Event()
     beat = asyncio.create_task(runtime.keep_alive(pool, request_id, expired)) if pool is not None else None
     try:
-        yield event("start", {"requestId": str(request_id), "servedModel": llm.served_model()})
-        messages = [m.model_dump() for m in body.messages]
+        yield "start", {"requestId": str(request_id), "servedModel": llm.served_model()}
         started = False
-        async for item in llm.stream_chat(messages, body.maxTokens, body.temperature):
+        async for item in llm.stream_chat(messages, max_tokens, temperature):
             if expired.is_set():
                 raise Expired()
             if isinstance(item, llm.Delta):
                 text = item.text if started else item.text.lstrip()   # boş düşünme bloğundan kalan satır başları
                 if text:
                     started = True
-                    yield event("delta", {"text": text})
+                    yield "delta", {"text": text}
             else:
                 status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
                 finished = True
-                yield event("done", {"requestId": str(request_id), "status": status, "inputTokens": item.input_tokens,
-                                     "outputTokens": item.output_tokens, "cacheHitTokens": item.cache_hit_tokens,
-                                     "cost": str(cost)})
+                yield "done", {"requestId": str(request_id), "status": status, "inputTokens": item.input_tokens,
+                               "outputTokens": item.output_tokens, "cacheHitTokens": item.cache_hit_tokens,
+                               "cost": str(cost)}
     except llm.LLMError as exc:
         await run_in_threadpool(finish, pool, request_id, "error", None, exc.code)
         finished = True
-        yield event("error", {"requestId": str(request_id), "error": exc.code, "message": ERROR_MESSAGES[exc.code]})
+        yield "error", {"requestId": str(request_id), "error": exc.code, "message": ERROR_MESSAGES[exc.code]}
     except Expired:
         finished = True                          # veritabanı isteği zaman aşımıyla kapattı; ücret yok
-        yield event("error", {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]})
+        yield "error", {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]}
     finally:
         if beat is not None:
             beat.cancel()
@@ -162,6 +165,14 @@ async def answer(pool, request_id: int, body: InferenceBody, slots: runtime.Slot
         finally:
             if slots is not None:
                 slots.release()
+
+
+async def answer(pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None):
+    """Çalışma alanı biçimi: event: start|delta|done|error."""
+    messages = [m.model_dump() for m in body.messages]
+    async with aclosing(stream_events(pool, request_id, messages, body.maxTokens, body.temperature, slots)) as events:
+        async for name, data in events:
+            yield event(name, data)
 
 
 @router.get("/inference/config")
