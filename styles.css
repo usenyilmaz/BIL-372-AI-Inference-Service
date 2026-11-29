@@ -574,3 +574,5 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 /* Yerel sunucu bağlantısı (src/inference.js): metin içi düğme */
 .link-btn{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
 .link-btn:hover{color:var(--text)}
+.local-error{color:#e0a96d}
+.local-error strong,.local-error .link-btn{color:inherit}
