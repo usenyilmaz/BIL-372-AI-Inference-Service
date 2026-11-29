@@ -210,6 +210,8 @@ def install(app):
     secret()
     app.state.identity_attempts = LoginAttempts()
     app.include_router(router)
+    from .org import router as org_router
+    app.include_router(org_router)
 
     @app.middleware("http")
     async def browser_boundary(request, call_next):
@@ -247,6 +249,6 @@ def install(app):
     async def mysql_error(request, exc):
         # MySQL error packets use uint16; PyMySQL can decode SIGNAL codes as signed.
         code = exc.args[0] % 65536 if exc.args and isinstance(exc.args[0], int) else 500
-        status = {1062:409,1452:404,3819:400,45201:400,45204:409,45205:503,1213:409}.get(code,500)
+        status = {1062:409,1452:404,3819:400,45201:400,45204:409,45205:503,45206:404,45207:409,1213:409}.get(code,500)
         message = {409:"Kayıt çakışması.",404:"Kayıt bulunamadı.",400:"Geçersiz değer.",503:"Tekrar deneyin."}.get(status,"Veritabanı işlemi tamamlanamadı.")
         return JSONResponse({"error":"database_error","code":code,"message":message},status)

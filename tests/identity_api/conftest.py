@@ -23,7 +23,7 @@ def database():
         subprocess.run(cmd+([name] if schema else []),input=text.encode(),check=True)
     sql("CREATE DATABASE "+name+" CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
     try:
-        for file in ["00_database.sql","10_identity.sql","20_models_access.sql","21_identity_accounts.sql","30_billing.sql",
+        for file in ["00_database.sql","10_identity.sql","20_models_access.sql","21_identity_accounts.sql","22_org_management.sql","30_billing.sql",
                      "40_inference.sql","50_business_rules.sql","seed/anil_seed.sql","seed/ural_seed.sql","seed/yavuz_seed.sql"]:
             sql((ROOT/"db"/file).read_text(encoding="utf8"),True)
         yield name
@@ -48,7 +48,7 @@ def as_user(client):
                 table, key = {"individual":("individual_user","customer_id"),"organization":("org_user","user_id"),
                               "provider":("provider","provider_id")}[kind]
                 auth.run(conn, f"UPDATE {table} SET password_hash=%s WHERE {key}=%s",(auth.hashes.hash(password),ident))
-            row = auth.row_by_id(conn,kind,ident)
+            row = auth.row_by_id(conn,kind,int(ident))
         response=Response()
         auth.issue_cookie(response,kind,row)
         client.cookies.clear()
