@@ -41,3 +41,27 @@ def insert_api_key(conn, project_id: int, owner_user_id: int | None, label: str,
     # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
     # Test: pytest -m hand -k U_H5
     raise NotImplementedError("Ural with hand [U-H5]")
+
+
+def list_requests(conn, customer_id: int, member_user_id: int | None, project_id: int | None, model_id: int | None,
+                  status: str | None, from_at, to_at, limit: int, offset: int) -> dict:
+    # Ural with hand [U-H2]
+    # Amaç: İstek kayıtları ekranı: müşterinin istekleri, isteğe bağlı filtrelerle, sayfa sayfa ve toplam sayıyla.
+    # Girdi: customer_id (oturumdan; her zaman WHERE'de)
+    #        member_user_id: None → müşterinin bütün projeleri (bireysel hesap, kurumsal yönetici);
+    #                        bir değer → yalnızca bu üyenin takımlarının projeleri (org_user_team → team_project)
+    #        project_id, model_id, status ('running' | 'success' | 'error' | 'cancelled'): None ise filtre yok
+    #        from_at, to_at: datetime (UTC) ya da None; aralık [from_at, to_at) ve created_at'e uygulanır
+    #        limit (20), offset (sayfa * 20; çağıran hesaplar)
+    # Çıktı: {"total": filtreye uyan bütün isteklerin sayısı (sayfadan bağımsız),
+    #         "items": [{"id", "projectId", "projectName", "keyId", "keyLabel", "modelId", "modelName", "providerName",
+    #                    "servedModel", "status", "errorCode", "inputTokens", "outputTokens", "cacheHitTokens",
+    #                    "cost", "createdAt", "finishedAt", "durationMs"}]}
+    #        En yeni önce (created_at, sonra id büyükten küçüğe). durationMs: finished_at − started_at milisaniye,
+    #        çalışan istekte None.
+    # Tablolar: inference_request → api_key → project; model_price → ai_model → provider
+    # İpucu: dinamik WHERE (yalnızca sabit SQL parçaları birleştirilir, değerler %s), LIMIT/OFFSET;
+    #        toplam için ayrı COUNT(*)
+    # Kural: parametreli sorgu (%s); kullanıcıdan gelen değer asla SQL metnine eklenmez
+    # Test: pytest -m hand -k U_H2
+    raise NotImplementedError("Ural with hand [U-H2]")
