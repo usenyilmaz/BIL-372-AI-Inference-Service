@@ -59,4 +59,6 @@ jobs:
         run: python -m pytest -q
       - name: SQL testleri (Ural + Yavuz + eşzamanlılık)
         run: node db/tests/run_yavuz.mjs
-      # run_ural.mjs (U1) ve run_anil.mjs (A-1) MySQL 8.0'da yeşil olunca buraya eklenir.
+      - name: "SQL testleri (Ural: kapasite, fiyat, erişim + eşzamanlılık)"
+        run: node db/tests/run_ural.mjs
+      # run_anil.mjs (A-1) MySQL 8.0'da yeşil olunca buraya eklenir.
