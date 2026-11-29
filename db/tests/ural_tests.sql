@@ -332,6 +332,19 @@ CALL t_eq('sahip: sahipsiz anahtar sonradan baglanir', (SELECT CAST(owner_user_i
 CALL t_err('sahip: baska organizasyonun projesine baglanamaz', 'UPDATE api_key SET owner_user_id = @org_member WHERE key_id = @k_ind', 45114);
 CALL t_eq('temizlik: U2 sonrasi running kalmadi', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE status = 'running'), '0');
 
+-- ---- Sağlayıcı paneli: model ekleme (U6) ----
+CALL sp_ai_model_add(2, '  U6 Model  ', 1.5, 6, 0.15, @u6m, @u6p);
+CALL t_eq('model ekle: ad kirpilir', (SELECT name FROM ai_model WHERE model_id = @u6m), 'U6 Model');
+CALL t_eq('model ekle: yayinda baslar', (SELECT CAST(is_active AS CHAR) FROM ai_model WHERE model_id = @u6m), '1');
+CALL t_eq('model ekle: ilk fiyat donemi', (SELECT CONCAT_WS('|', model_id, input_price, output_price, cache_hit_price) FROM model_price WHERE price_id = @u6p),
+  CONCAT_WS('|', @u6m, '1.50000000', '6.00000000', '0.15000000'));
+CALL t_eq('model ekle: fiyat simdi gecerli', CAST(fn_price_id_at(@u6m, UTC_TIMESTAMP(6)) AS CHAR), CAST(@u6p AS CHAR));
+CALL t_err('model ekle: ayni saglayicida ayni ad', "CALL sp_ai_model_add(2, 'U6 Model', 1, 1, 1, @x, @y)", 1062);
+CALL t_err('model ekle: negatif fiyat', "CALL sp_ai_model_add(2, 'U6 Negatif', -1, 1, 1, @x, @y)", 3819);
+CALL t_eq('model ekle: hata yarim model birakmaz', (SELECT CAST(COUNT(*) AS CHAR) FROM ai_model WHERE name = 'U6 Negatif'), '0');
+CALL t_err('model ekle: olmayan saglayici', "CALL sp_ai_model_add(999, 'U6 Yok', 1, 1, 1, @x, @y)", 45111);
+CALL t_err('model ekle: bos ad', "CALL sp_ai_model_add(2, '   ', 1, 1, 1, @x, @y)", 45108);
+
 SELECT line FROM t_result ORDER BY seq;
 
 -- Sorgu planı: running sayımı indeks kullanmalı.

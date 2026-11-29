@@ -30,6 +30,7 @@ DOMAINS = [
     "backend.billing.routes",    # Yavuz: bakiye, abonelik, indirim, fatura, ödeme
     "backend.catalog.routes",    # Ural: model kataloğu (U3/U5), anahtarlar, istek kayıtları, sağlayıcı, MCP
     "backend.inference.routes",  # Ural: çalışma alanından inference akışı (U3)
+    "backend.catalog.provider",  # Ural: sağlayıcı paneli (U6)
 ]
 
 
