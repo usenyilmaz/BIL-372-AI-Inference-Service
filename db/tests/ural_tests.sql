@@ -345,6 +345,31 @@ CALL t_eq('model ekle: hata yarim model birakmaz', (SELECT CAST(COUNT(*) AS CHAR
 CALL t_err('model ekle: olmayan saglayici', "CALL sp_ai_model_add(999, 'U6 Yok', 1, 1, 1, @x, @y)", 45111);
 CALL t_err('model ekle: bos ad', "CALL sp_ai_model_add(2, '   ', 1, 1, 1, @x, @y)", 45108);
 
+-- ---- MCP silme (U8) ----
+CALL sp_mcp_connection_add(1, 'U8 Silinecek', 'https://u8.example.com/mcp', @u8mcp);
+CALL sp_mcp_connection_delete(@u8mcp);
+CALL t_eq('mcp: silinir', (SELECT CAST(COUNT(*) AS CHAR) FROM mcp_connection WHERE mcp_id = @u8mcp), '0');
+CALL t_err('mcp: olmayan baglanti silinemez', 'CALL sp_mcp_connection_delete(@u8mcp)', 45108);
+
+-- ---- Günlük kullanım view'ı (U8, E4) ----
+-- Seed isteği 1: 15 Ağustos 2026, müşteri 1, proje 1, model 1, başarılı.
+CALL t_eq('view: seed gunu',
+  (SELECT CONCAT_WS('|', requests, success, input_tokens, output_tokens, cache_hit_tokens, cost) FROM v_usage_daily
+   WHERE customer_id = 1 AND project_id = 1 AND model_id = 1 AND usage_date = '2026-08-15'),
+  (SELECT CONCAT_WS('|', 1, 1, input_tokens, output_tokens, cache_hit_tokens, cost) FROM inference_request WHERE request_id = 1));
+-- İstanbul gün sınırı: 31 Mart 2025 21:30 UTC = 1 Nisan 00:30 İstanbul (Yavuz'un fatura dönemlerinden uzak). Başarısız istek sayılır ama token/maliyet eklemez.
+INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
+  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
+  ('u8-view-a', 2, 4, 'success', 100, 10, 40, 0.25, 6, '2025-03-31 21:30:00', '2025-03-31 21:30:00', '2025-03-31 21:30:00', '2025-03-31 21:30:01'),
+  ('u8-view-b', 2, 4, 'error', 900, 0, 0, 0, 6, '2025-03-31 22:00:00', '2025-03-31 22:00:00', '2025-03-31 22:00:00', '2025-03-31 22:00:01'),
+  ('u8-view-c', 2, 4, 'success', 1, 1, 0, 0.01, 6, '2025-03-31 20:59:59', '2025-03-31 20:59:59', '2025-03-31 20:59:59', '2025-03-31 21:00:00');
+CALL t_eq('view: istanbul gunu ve durumlar',
+  (SELECT CONCAT_WS('|', requests, success, errors, input_tokens, output_tokens, cache_hit_tokens, cost) FROM v_usage_daily
+   WHERE project_id = 2 AND model_id = 3 AND usage_date = '2025-04-01'), '2|1|1|100|10|40|0.25000000');
+CALL t_eq('view: sinirdan once onceki gun',
+  (SELECT CONCAT_WS('|', requests, cost) FROM v_usage_daily WHERE project_id = 2 AND model_id = 3 AND usage_date = '2025-03-31'), '1|0.01000000');
+CALL t_eq('view: saglayici kolonu', (SELECT CAST(provider_id AS CHAR) FROM v_usage_daily WHERE model_id = 3 LIMIT 1), '2');
+
 SELECT line FROM t_result ORDER BY seq;
 
 -- Sorgu planı: running sayımı indeks kullanmalı.

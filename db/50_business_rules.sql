@@ -35,6 +35,7 @@ DROP PROCEDURE IF EXISTS sp_provider_set_limit;
 DROP PROCEDURE IF EXISTS sp_api_key_revoke;
 DROP PROCEDURE IF EXISTS sp_mcp_connection_add;
 DROP PROCEDURE IF EXISTS sp_ai_model_add;
+DROP PROCEDURE IF EXISTS sp_mcp_connection_delete;
 
 DELIMITER $$
 
@@ -347,6 +348,16 @@ BEGIN
   END IF;
   INSERT INTO mcp_connection (project_id, name, server_url) VALUES (p_project_id, p_name, p_server_url);
   SET p_mcp_id = LAST_INSERT_ID();
+END$$
+
+-- MCP bağlantısını siler (U8). Bağlantının geçmişi tutulmaz, başka tablo ona bağlı değildir; uygulama hesabının
+-- mcp_connection'da DELETE izni yoktur, silme yalnızca bu yordamla yapılır. Sahiplik denetimi API'dedir.
+CREATE PROCEDURE sp_mcp_connection_delete(IN p_mcp_id BIGINT UNSIGNED)
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM mcp_connection WHERE mcp_id = p_mcp_id) THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45108, MESSAGE_TEXT = 'INVALID_ARGUMENT: MCP connection not found';
+  END IF;
+  DELETE FROM mcp_connection WHERE mcp_id = p_mcp_id;
 END$$
 
 -- Sağlayıcı paneli (U6): yeni model ve ilk fiyat dönemi tek transaction'da; fiyatsız model katalogda görünmez.
