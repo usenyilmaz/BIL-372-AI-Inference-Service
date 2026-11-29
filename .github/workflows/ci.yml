@@ -1,15 +1,46 @@
-# Her PR'da ve main'e her birleşmede: arayüz testleri, sözdizimi, backend (pytest) ve MySQL testleri.
+# Her PR'da ve main'e her birleşmede arayüz testleri ve sözdizimi çalışır. Backend (pytest) ve MySQL testleri
+# yalnızca backend'i etkileyen dosyalar değiştiğinde çalışır (aşağıdaki "changes" işi); README, belge ya da yalnızca
+# arayüz değişikliklerinde atlanır ("skipped" sayılır, başarısız değil). Elle tam çalıştırma: Actions > CI > Run workflow.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Değişiklik kontrolü
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          # Backend'i etkileyen yollar. Yeni bir backend klasörü eklenirse buraya da eklenir.
+          pattern='^(backend/|db/|tests/api/|tests/identity_api/|tools/(db_setup|test_all)\.py$|requirements\.txt$|pytest\.ini$|\.github/workflows/ci\.yml$)'
+          if [ "$EVENT" = "pull_request" ]; then range="$PR_BASE...$PR_HEAD"; base="$PR_BASE"; else range="$PUSH_BEFORE..$PUSH_AFTER"; base="$PUSH_BEFORE"; fi
+          # Elle çalıştırma, yeni dal ya da bulunamayan taban: emin olunamıyorsa backend testleri çalışır.
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"; echo "Taban belirsiz: backend testleri çalışacak."; exit 0
+          fi
+          changed=$(git diff --name-only "$range")
+          echo "$changed"
+          if echo "$changed" | grep -qE "$pattern"; then echo "backend=true" >> "$GITHUB_OUTPUT"; else echo "backend=false" >> "$GITHUB_OUTPUT"; fi
+
   interface:
     name: Arayüz (node --test, check)
     runs-on: ubuntu-latest
@@ -24,6 +55,8 @@ jobs:
 
   backend:
     name: Backend ve veritabanı (pytest, SQL testleri)
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     services:
       mysql:
