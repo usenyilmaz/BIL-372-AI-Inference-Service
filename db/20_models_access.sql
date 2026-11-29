@@ -1,6 +1,6 @@
 -- 20_models_access.sql — sahibi: Ural Şenyılmaz
 -- Tablolar (5): provider, ai_model, model_price, api_key, mcp_connection.
--- Bağımlılık: 10_identity.sql (project).
+-- Bağımlılık: 10_identity.sql (project, org_user).
 -- Arayüz karşılığı: src/models.js, src/access.js, src/data/models.js, src/data/access.js.
 -- Tablolar arası kurallar (kapasite, fiyat değişmezliği, iptal) 50_business_rules.sql içindedir.
 
@@ -44,18 +44,23 @@ CREATE TABLE model_price (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Anahtarın kendisi tutulmaz: key_hash onaltılık SHA-256 özeti, key_hint arayüzdeki son karakterlerdir.
+-- owner_user_id (B11): kurumsal hesapta anahtarı kullanan üye; bireysel hesapta ve eski anahtarlarda NULL.
+-- Üyenin projenin organizasyonuna ait olduğu 50_business_rules.sql'deki tetikleyicilerle denetlenir.
 CREATE TABLE api_key (
-  key_id     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  project_id BIGINT UNSIGNED NOT NULL,
-  label      VARCHAR(120) NOT NULL,
-  key_hash   CHAR(64) NOT NULL,
-  key_hint   VARCHAR(16) NOT NULL,
-  created_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
-  revoked_at DATETIME(6) NULL,
+  key_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  project_id    BIGINT UNSIGNED NOT NULL,
+  owner_user_id BIGINT UNSIGNED NULL,
+  label         VARCHAR(120) NOT NULL,
+  key_hash      CHAR(64) NOT NULL,
+  key_hint      VARCHAR(16) NOT NULL,
+  created_at    DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+  revoked_at    DATETIME(6) NULL,
   CONSTRAINT pk_api_key PRIMARY KEY (key_id),
   CONSTRAINT uq_api_key_hash UNIQUE (key_hash),
   CONSTRAINT fk_api_key_project FOREIGN KEY (project_id)
     REFERENCES project (project_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_api_key_owner FOREIGN KEY (owner_user_id)
+    REFERENCES org_user (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_api_key_hash_length CHECK (CHAR_LENGTH(key_hash) = 64),
   CONSTRAINT chk_api_key_revoked_after_created CHECK (revoked_at IS NULL OR revoked_at >= created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

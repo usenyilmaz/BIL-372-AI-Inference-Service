@@ -19,6 +19,10 @@ CREATE TABLE inference_request (
   cache_hit_tokens         BIGINT UNSIGNED NOT NULL DEFAULT 0,
   cost                     DECIMAL(20,8) NOT NULL DEFAULT 0,
   max_instances_at_request INT UNSIGNED NOT NULL,
+  -- Beta: seçilen katalog modeli (price_id) ile gerçekte çalışan yerel model ayrı tutulur (C3). Eski kayıtlarda NULL.
+  served_model             VARCHAR(64) NULL,
+  -- Ön ödemeli bireysel hesapta istek başlarken bakiyeden ayrılan tutar (en çok 1 USD); kurumsal hesapta 0 (D2).
+  reserved_amount          DECIMAL(20,8) NOT NULL DEFAULT 0,
   created_at               DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
   started_at               DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
   last_heartbeat_at        DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
@@ -40,6 +44,9 @@ CREATE TABLE inference_request (
   CONSTRAINT chk_inference_finished_matches_status CHECK ((status = 'running') = (finished_at IS NULL)),
   CONSTRAINT chk_inference_finished_after_started CHECK (finished_at IS NULL OR finished_at >= started_at),
   CONSTRAINT chk_inference_max_instances CHECK (max_instances_at_request > 0),
+  CONSTRAINT chk_inference_reserved_non_negative CHECK (reserved_amount >= 0),
+  -- Ayrılan tutar varsa (bireysel) maliyet onu aşamaz; kurumsal istekte ayırma yoktur, sınır da yoktur.
+  CONSTRAINT chk_inference_cost_within_reserve CHECK (reserved_amount = 0 OR cost <= reserved_amount),
   INDEX ix_inference_status_price (status, price_id),
   INDEX ix_inference_status_heartbeat (status, last_heartbeat_at),
   INDEX ix_inference_status_created (status, created_at),
