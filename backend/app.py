@@ -28,6 +28,8 @@ for _type, _ext in (("text/javascript", ".js"), ("text/css", ".css"), ("image/sv
 DOMAINS = [
     "backend.identity.auth",     # Anıl: giriş, oturum, hesap, organizasyon (oturum ara katmanını da kurar)
     "backend.billing.routes",    # Yavuz: bakiye, abonelik, indirim, fatura, ödeme
+    "backend.catalog.routes",    # Ural: model kataloğu (U3/U5), anahtarlar, istek kayıtları, sağlayıcı, MCP
+    "backend.inference.routes",  # Ural: çalışma alanından inference akışı (U3)
 ]
 
 

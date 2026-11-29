@@ -1,0 +1,185 @@
+"""Çalışma alanından inference (U3: C1 + C2).
+
+POST /api/inference  → text/event-stream
+
+    sp_inference_reserve  (kapasite, bakiye, fiyat; commit eder, kilit tutmaz)
+      → llama-server akışı (backend.inference.llm)
+      → sp_inference_finish (success | error | cancelled, gerçek token sayılarıyla)
+
+Akıştan önce oluşan hatalar (bakiye yok 45113, kapasite dolu 45101, anahtar yok…) normal JSON hata gövdesiyle ve
+HTTP koduyla döner. Akış başladıktan sonra olaylar:
+
+    event: start  data: {"requestId", "servedModel"}
+    event: delta  data: {"text"}
+    event: done   data: {"requestId", "status": "success", "inputTokens", "outputTokens", "cacheHitTokens", "cost"}
+    event: error  data: {"requestId", "error", "message"}         (istek 'error' olarak kapanmıştır, ücret yok)
+
+Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
+Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurumsal üyede üyenin kendi anahtarı
+(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur (U-H5). Görüntüleyici anahtar
+oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kaydı tutulur.
+"""
+import json
+import uuid
+from typing import Annotated, Literal
+
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from starlette.concurrency import run_in_threadpool
+
+from .. import session
+from ..catalog import hand as catalog_hand
+from ..catalog import keys
+from ..db import call
+from . import llm
+
+router = APIRouter(prefix="/api", tags=["inference"])
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(min_length=1, max_length=20000)]
+
+
+class InferenceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    modelId: int = Field(gt=0)
+    messages: list[Message] = Field(min_length=1, max_length=50)
+    projectId: int | None = Field(default=None, gt=0)
+    maxTokens: int = Field(default=512, ge=1, le=4096)
+    temperature: float = Field(default=0.7, ge=0, le=2)
+    # İstemci aynı mesajı yeniden gönderirse ikinci kayıt ve ikinci ücret oluşmaz.
+    idempotencyKey: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,128}$")] | None = None
+
+    @field_validator("messages")
+    @classmethod
+    def ends_with_user(cls, messages):
+        if messages[-1].role != "user":
+            raise ValueError("son mesaj kullanıcıdan olmalı")
+        return messages
+
+
+def one(conn, sql: str, args: tuple):
+    with conn.cursor() as cur:
+        cur.execute(sql, args)
+        return cur.fetchone()
+
+
+def member_project(conn, user, project_id: int | None) -> int:
+    """A project of the member's organization that the member may use: any for an admin, otherwise one of the
+    member's teams' projects. With project_id the check is for that project; without it the first one is used."""
+    org = session.customer_id(user)
+    if user.role == "admin":
+        sql = "SELECT p.project_id FROM project p WHERE p.customer_id = %s"
+        args: tuple = (org,)
+    else:
+        sql = ("SELECT p.project_id FROM project p"
+               " JOIN team_project tp ON tp.project_id = p.project_id"
+               " JOIN org_user_team ut ON ut.team_id = tp.team_id"
+               " WHERE p.customer_id = %s AND ut.user_id = %s")
+        args = (org, int(user.id))
+    if project_id is not None:
+        sql += " AND p.project_id = %s"
+        args += (project_id,)
+    row = one(conn, sql + " ORDER BY p.project_id LIMIT 1", args)
+    if not row:
+        raise HTTPException(404, "Proje bulunamadı.")
+    return row["project_id"]
+
+
+def workspace_key(conn, user, project_id: int | None) -> int:
+    """The key a workspace request runs under. The customer always comes from the session."""
+    customer = session.customer_id(user)
+    if user.kind == "individual":
+        sql = ("SELECT k.key_id FROM api_key k JOIN project p ON p.project_id = k.project_id"
+               " WHERE p.customer_id = %s AND k.revoked_at IS NULL")
+        args: tuple = (customer,)
+        if project_id is not None:
+            sql += " AND p.project_id = %s"
+            args += (project_id,)
+        row = one(conn, sql + " ORDER BY k.key_id LIMIT 1", args)
+        if not row:
+            raise HTTPException(409, "Etkin API anahtarı yok. API anahtarları ekranından bir anahtar oluşturun.")
+        return row["key_id"]
+
+    project = member_project(conn, user, project_id)
+    row = one(conn, "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
+                    " ORDER BY key_id LIMIT 1", (project, int(user.id)))
+    if row:
+        return row["key_id"]
+    if user.role == "viewer":
+        raise HTTPException(403, "Görüntüleyici rolü API anahtarı oluşturamaz; yöneticinizden rol isteyin.")
+    _plain, key_hash, key_hint = keys.generate()   # çalışma alanı anahtarı kullanıcıya gösterilmez
+    return catalog_hand.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
+
+
+def reserve(pool, user, body: InferenceBody, idempotency_key: str) -> int:
+    with pool.connection() as conn:
+        key_id = workspace_key(conn, user, body.projectId)
+        request_id, status, replayed = call(conn, "sp_inference_reserve",
+                                            (key_id, body.modelId, idempotency_key, llm.served_model()), out=3)
+    if replayed:
+        raise HTTPException(409, "Bu istek zaten gönderildi.")
+    return int(request_id)
+
+
+def finish(pool, request_id: int, status: str, usage: llm.Usage | None = None, error_code: str | None = None):
+    counts = (usage.input_tokens, usage.output_tokens, usage.cache_hit_tokens) if usage else (0, 0, 0)
+    with pool.connection() as conn:
+        _outcome, final_status, cost = call(conn, "sp_inference_finish", (request_id, status, *counts, error_code), out=3)
+    return final_status, cost
+
+
+def event(name: str, data: dict) -> str:
+    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+ERROR_MESSAGES = {
+    "llm_unavailable": "Model sunucusuna ulaşılamıyor. llama-server çalışıyor mu?",
+    "llm_timeout": "Model sunucusu zamanında yanıt vermedi.",
+    "llm_error": "Model sunucusu yanıtı tamamlayamadı.",
+}
+
+
+async def answer(pool, request_id: int, body: InferenceBody):
+    finished = False
+    try:
+        yield event("start", {"requestId": str(request_id), "servedModel": llm.served_model()})
+        messages = [m.model_dump() for m in body.messages]
+        started = False
+        async for item in llm.stream_chat(messages, body.maxTokens, body.temperature):
+            if isinstance(item, llm.Delta):
+                text = item.text if started else item.text.lstrip()   # boş düşünme bloğundan kalan satır başları
+                if text:
+                    started = True
+                    yield event("delta", {"text": text})
+            else:
+                status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
+                finished = True
+                yield event("done", {"requestId": str(request_id), "status": status, "inputTokens": item.input_tokens,
+                                     "outputTokens": item.output_tokens, "cacheHitTokens": item.cache_hit_tokens,
+                                     "cost": str(cost)})
+    except llm.LLMError as exc:
+        await run_in_threadpool(finish, pool, request_id, "error", None, exc.code)
+        finished = True
+        yield event("error", {"requestId": str(request_id), "error": exc.code, "message": ERROR_MESSAGES[exc.code]})
+    finally:
+        if not finished:
+            # Kullanıcı durdurdu ya da bağlantı koptu: görev iptal edilirken de kayıt kapanmalı, slot boşalmalı.
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(finish, pool, request_id, "cancelled", None, "client_cancelled")
+
+
+@router.post("/inference")
+async def inference(body: InferenceBody, request: Request, user=Depends(session.current_user)):
+    pool = request.app.state.pool
+    request_id = await run_in_threadpool(reserve, pool, user, body, body.idempotencyKey or uuid.uuid4().hex)
+    return StreamingResponse(answer(pool, request_id, body), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def install(app) -> None:
+    app.include_router(router)
