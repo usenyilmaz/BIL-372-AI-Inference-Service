@@ -227,30 +227,33 @@
   });
 
   // ---- Event dispatch -------------------------------------------------------
-  // A button runs the handler of its first data-* key that a module registered under `click`.
-  document.addEventListener('click',e=>{
-    const b=e.target.closest('button,a[data-page]');if(!b)return;
-    if(b.disabled)return;
-    const d=b.dataset;
-    for(const key in registry.click) if(d[key]){registry.click[key](d[key],b);return;}
-  });
-  // Forms carry data-form="<name>"; a form with a name field must not be submitted with an empty name.
-  document.addEventListener('submit',e=>{
-    const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();
-    const v=Object.fromEntries(new FormData(f));for(const key in v)v[key]=v[key].trim();
-    if(f.elements.name&&!v.name){f.elements.name.setCustomValidity('Lütfen bir ad gir.');f.elements.name.reportValidity();f.elements.name.addEventListener('input',()=>f.elements.name.setCustomValidity(''),{once:true});return;}
-    registry.forms[f.dataset.form]?.(f,v);
-  });
-  // input/change handlers are keyed by a CSS selector the event target must match.
-  const fieldEvent = map => e => { if(!(e.target instanceof Element))return; for(const [selector,fn] of Object.entries(map)) if(e.target.matches(selector)) fn(e.target,e); };
-  document.addEventListener('input',fieldEvent(registry.input));
-  document.addEventListener('change',fieldEvent(registry.change));
-  document.addEventListener('keydown',e=>{ for(const fn of registry.keydown) fn(e); });
-  $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
-  window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'playground'));
+  function bindDemoEvents() {
+    // A button runs the handler of its first data-* key that a module registered under `click`.
+    document.addEventListener('click',e=>{
+      const b=e.target.closest('button,a[data-page]');if(!b)return;
+      if(b.disabled)return;
+      const d=b.dataset;
+      for(const key in registry.click) if(d[key]){registry.click[key](d[key],b);return;}
+    });
+    // Forms carry data-form="<name>"; a form with a name field must not be submitted with an empty name.
+    document.addEventListener('submit',e=>{
+      const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();
+      const v=Object.fromEntries(new FormData(f));for(const key in v)v[key]=v[key].trim();
+      if(f.elements.name&&!v.name){f.elements.name.setCustomValidity('Lütfen bir ad gir.');f.elements.name.reportValidity();f.elements.name.addEventListener('input',()=>f.elements.name.setCustomValidity(''),{once:true});return;}
+      registry.forms[f.dataset.form]?.(f,v);
+    });
+    // input/change handlers are keyed by a CSS selector the event target must match.
+    const fieldEvent = map => e => { if(!(e.target instanceof Element))return; for(const [selector,fn] of Object.entries(map)) if(e.target.matches(selector)) fn(e.target,e); };
+    document.addEventListener('input',fieldEvent(registry.input));
+    document.addEventListener('change',fieldEvent(registry.change));
+    document.addEventListener('keydown',e=>{ for(const fn of registry.keydown) fn(e); });
+    $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
+    window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'playground'));
+  }
 
   // src/main.js calls this after every module has registered.
   U.start = () => {
+    bindDemoEvents();
     emit('init');
     setTheme(readTheme(), false);
     navigate(location.hash.slice(1)||'playground');
