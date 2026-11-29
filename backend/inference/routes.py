@@ -31,7 +31,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import session
 from ..catalog import hand as catalog_hand
-from ..catalog import keys
+from ..catalog import keys, scope
 from ..db import call
 from . import llm
 
@@ -62,34 +62,6 @@ class InferenceBody(BaseModel):
         return messages
 
 
-def one(conn, sql: str, args: tuple):
-    with conn.cursor() as cur:
-        cur.execute(sql, args)
-        return cur.fetchone()
-
-
-def member_project(conn, user, project_id: int | None) -> int:
-    """A project of the member's organization that the member may use: any for an admin, otherwise one of the
-    member's teams' projects. With project_id the check is for that project; without it the first one is used."""
-    org = session.customer_id(user)
-    if user.role == "admin":
-        sql = "SELECT p.project_id FROM project p WHERE p.customer_id = %s"
-        args: tuple = (org,)
-    else:
-        sql = ("SELECT p.project_id FROM project p"
-               " JOIN team_project tp ON tp.project_id = p.project_id"
-               " JOIN org_user_team ut ON ut.team_id = tp.team_id"
-               " WHERE p.customer_id = %s AND ut.user_id = %s")
-        args = (org, int(user.id))
-    if project_id is not None:
-        sql += " AND p.project_id = %s"
-        args += (project_id,)
-    row = one(conn, sql + " ORDER BY p.project_id LIMIT 1", args)
-    if not row:
-        raise HTTPException(404, "Proje bulunamadı.")
-    return row["project_id"]
-
-
 def workspace_key(conn, user, project_id: int | None) -> int:
     """The key a workspace request runs under. The customer always comes from the session."""
     customer = session.customer_id(user)
@@ -100,13 +72,13 @@ def workspace_key(conn, user, project_id: int | None) -> int:
         if project_id is not None:
             sql += " AND p.project_id = %s"
             args += (project_id,)
-        row = one(conn, sql + " ORDER BY k.key_id LIMIT 1", args)
+        row = scope.one(conn, sql + " ORDER BY k.key_id LIMIT 1", args)
         if not row:
             raise HTTPException(409, "Etkin API anahtarı yok. API anahtarları ekranından bir anahtar oluşturun.")
         return row["key_id"]
 
-    project = member_project(conn, user, project_id)
-    row = one(conn, "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
+    project = scope.project(conn, user, project_id)
+    row = scope.one(conn, "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
                     " ORDER BY key_id LIMIT 1", (project, int(user.id)))
     if row:
         return row["key_id"]

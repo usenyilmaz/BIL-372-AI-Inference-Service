@@ -1,18 +1,33 @@
-"""Model kataloğu (U3'te çalışma alanı için; U5 fiyat, anahtar ve istek kayıtlarıyla genişletir).
+"""Model kataloğu, fiyat dönemleri, API anahtarları ve istek kayıtları (U5).
 
-GET /api/models (U-H1): yayındaki modeller ve geçerli fiyatları. Oturum gerekir (giriş ara katmanı /api/* için).
+GET    /api/models                    (U-H1) yayındaki modeller ve geçerli/sonraki fiyat
+GET    /api/models/{id}/prices               modelin bütün fiyat dönemleri (eskiden yeniye)
+GET    /api/keys[?projectId=]                hesabın görebildiği anahtarlar (düz anahtar hiç dönmez)
+POST   /api/keys                      (U-H5) yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
+DELETE /api/keys/{id}                        anahtarı iptal eder (sp_api_key_revoke; geri alınamaz)
+GET    /api/requests                  (U-H2) istek kayıtları: proje, model, durum, tarih filtresi; 20'şerli sayfa
+
+Yetki: müşteri her zaman oturumdan. Kurumsal geliştirici/görüntüleyici yalnızca takımlarının projelerini görür;
+görüntüleyici anahtar oluşturamaz ve iptal edemez; geliştirici yalnızca kendi anahtarını iptal eder; yönetici ve
+bireysel hesap kendi müşterisinin bütün anahtarlarını. Başka müşterinin kaydı 404 döner (var olduğu belli olmaz).
 """
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import session
-from ..db import connection
-from . import hand
+from ..db import call, connection
+from . import hand, keys, scope
 
 router = APIRouter(prefix="/api", tags=["catalog"])
+PAGE_SIZE = 20
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class CatalogModel(BaseModel):
@@ -30,9 +45,171 @@ class CatalogModel(BaseModel):
     nextValidFrom: datetime | None = None
 
 
+class PricePeriod(BaseModel):
+    id: int
+    inputPrice: Decimal
+    outputPrice: Decimal
+    cacheHitPrice: Decimal
+    validFrom: datetime
+
+
+class KeySummary(BaseModel):
+    id: int
+    label: str
+    hint: str
+    projectId: int
+    projectName: str
+    ownerUserId: int | None
+    ownerName: str | None
+    createdAt: datetime
+    revokedAt: datetime | None
+
+
+class NewKey(Body):
+    projectId: int = Field(gt=0)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class CreatedKey(BaseModel):
+    id: int
+    key: str            # düz anahtar: yalnızca bu cevapta
+    hint: str
+    projectId: int
+    label: str
+
+
+class RequestLog(BaseModel):
+    id: int
+    projectId: int
+    projectName: str
+    keyId: int
+    keyLabel: str
+    modelId: int
+    modelName: str
+    providerName: str
+    servedModel: str | None
+    status: str
+    errorCode: str | None
+    inputTokens: int
+    outputTokens: int
+    cacheHitTokens: int
+    cost: Decimal
+    createdAt: datetime
+    finishedAt: datetime | None
+    durationMs: int | None
+
+
+class RequestPage(BaseModel):
+    items: list[RequestLog]
+    total: int
+    page: int
+    pageSize: int
+
+
+def rows(conn, sql: str, args: tuple) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(sql, args)
+        return cur.fetchall()
+
+
+# ---- Modeller ve fiyatlar -------------------------------------------------------------------------------------------
+
 @router.get("/models", response_model=list[CatalogModel])
 def models(user=Depends(session.current_user), conn=Depends(connection)):
     return hand.list_models(conn)
+
+
+@router.get("/models/{model_id}/prices", response_model=list[PricePeriod])
+def model_prices(model_id: int, user=Depends(session.current_user), conn=Depends(connection)):
+    periods = rows(conn, """SELECT mp.price_id AS id, mp.input_price AS inputPrice, mp.output_price AS outputPrice,
+                                   mp.cache_hit_price AS cacheHitPrice, mp.valid_from AS validFrom
+                            FROM model_price mp JOIN ai_model m ON m.model_id = mp.model_id
+                            WHERE mp.model_id = %s AND m.is_active
+                            ORDER BY mp.valid_from""", (model_id,))
+    if not periods:
+        raise HTTPException(404, "Model bulunamadı.")
+    return periods
+
+
+# ---- API anahtarları -------------------------------------------------------------------------------------------------
+
+def key_row(conn, user, key_id: int) -> dict:
+    """The key, if the account may see it; 404 otherwise."""
+    customer = session.customer_id(user)
+    sql = ("SELECT k.key_id, k.owner_user_id, k.revoked_at FROM api_key k JOIN project p ON p.project_id = k.project_id"
+           " WHERE k.key_id = %s AND p.customer_id = %s")
+    args: tuple = (key_id, customer)
+    if scope.team_limited(user):
+        sql += (" AND EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
+                " WHERE tp.project_id = p.project_id AND ut.user_id = %s)")
+        args += (int(user.id),)
+    row = scope.one(conn, sql, args)
+    if not row:
+        raise HTTPException(404, "API anahtarı bulunamadı.")
+    return row
+
+
+@router.get("/keys", response_model=list[KeySummary])
+def list_keys(projectId: int | None = Query(default=None, gt=0), user=Depends(session.current_user),
+              conn=Depends(connection)):
+    customer = session.customer_id(user)
+    sql = ("SELECT k.key_id AS id, k.label, k.key_hint AS hint, k.project_id AS projectId, p.name AS projectName,"
+           " k.owner_user_id AS ownerUserId, u.full_name AS ownerName, k.created_at AS createdAt, k.revoked_at AS revokedAt"
+           " FROM api_key k JOIN project p ON p.project_id = k.project_id"
+           " LEFT JOIN org_user u ON u.user_id = k.owner_user_id"
+           " WHERE p.customer_id = %s")
+    args: tuple = (customer,)
+    if scope.team_limited(user):
+        sql += (" AND EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
+                " WHERE tp.project_id = p.project_id AND ut.user_id = %s)")
+        args += (int(user.id),)
+    if projectId is not None:
+        sql += " AND p.project_id = %s"
+        args += (projectId,)
+    return rows(conn, sql + " ORDER BY k.revoked_at IS NOT NULL, k.created_at DESC, k.key_id DESC", args)
+
+
+@router.post("/keys", status_code=201, response_model=CreatedKey)
+def create_key(body: NewKey, user=Depends(session.current_user), conn=Depends(connection)):
+    if user.kind == "organization" and user.role == "viewer":
+        raise HTTPException(403, "Görüntüleyici rolü API anahtarı oluşturamaz.")
+    project_id = scope.project(conn, user, body.projectId)
+    plain, key_hash, hint = keys.generate()
+    key_id = hand.insert_api_key(conn, project_id, scope.member_id(user), body.label, key_hash, hint)
+    return CreatedKey(id=key_id, key=plain, hint=hint, projectId=project_id, label=body.label)
+
+
+@router.delete("/keys/{key_id}", status_code=204)
+def revoke_key(key_id: int, user=Depends(session.current_user), conn=Depends(connection)):
+    if user.kind == "organization" and user.role == "viewer":
+        raise HTTPException(403, "Görüntüleyici rolü API anahtarı iptal edemez.")
+    row = key_row(conn, user, key_id)
+    if user.kind == "organization" and user.role == "developer" and row["owner_user_id"] != int(user.id):
+        raise HTTPException(403, "Geliştirici yalnızca kendi anahtarını iptal edebilir.")
+    if row["revoked_at"] is None:
+        call(conn, "sp_api_key_revoke", (key_id,))
+    return Response(status_code=204)
+
+
+# ---- İstek kayıtları ------------------------------------------------------------------------------------------------
+
+@router.get("/requests", response_model=RequestPage)
+def requests(projectId: int | None = Query(default=None, gt=0), modelId: int | None = Query(default=None, gt=0),
+             status: Literal["running", "success", "error", "cancelled"] | None = None,
+             dateFrom: date | None = Query(default=None, alias="from"), dateTo: date | None = Query(default=None, alias="to"),
+             page: int = Query(default=1, ge=1, le=100000),
+             user=Depends(session.current_user), conn=Depends(connection)):
+    customer = session.customer_id(user)
+    if projectId is not None:
+        scope.project(conn, user, projectId)           # başka müşterinin ya da takım dışının projesi → 404
+    if dateFrom and dateTo and dateTo < dateFrom:
+        raise HTTPException(400, "Bitiş tarihi başlangıçtan önce olamaz.")
+    # Tarihler UTC gün olarak alınır; bitiş günü dahildir: [from 00:00, to+1 00:00).
+    from_at = datetime.combine(dateFrom, time.min) if dateFrom else None
+    to_at = datetime.combine(dateTo + timedelta(days=1), time.min) if dateTo else None
+    result = hand.list_requests(conn, customer, scope.member_id(user) if scope.team_limited(user) else None,
+                                projectId, modelId, status, from_at, to_at, PAGE_SIZE, (page - 1) * PAGE_SIZE)
+    return RequestPage(items=result["items"], total=result["total"], page=page, pageSize=PAGE_SIZE)
 
 
 def install(app) -> None:
