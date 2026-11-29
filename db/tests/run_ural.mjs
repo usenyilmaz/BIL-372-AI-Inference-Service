@@ -81,7 +81,9 @@ async function withRowHeld(lockSql, starters) {
   const pending = starters.map(start => start());
   let waiting = 0;
   for (let i = 0; i < 200; i++) {
-    waiting = Number(await scalar(`SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'`));
+    // performance_schema.data_lock_waits anlıktır. information_schema.innodb_trx bir önbellekten okunur ve ancak
+    // 0,1 sn hiç okunmadığında tazelenir; bu döngü ondan sık okuduğunda (CI'da) eski görüntüde takılı kalıyordu.
+    waiting = Number(await scalar('SELECT COUNT(DISTINCT REQUESTING_ENGINE_TRANSACTION_ID) FROM performance_schema.data_lock_waits'));
     if (waiting >= starters.length) break;
     await sleep(50);
   }

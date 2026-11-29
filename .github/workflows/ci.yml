@@ -55,10 +55,13 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Kurulum komutu (19 tablo)
         run: python -m tools.db_setup --database ukus_ci --reset
+      # Her test adımı öncekiler kalsa da çalışır: hangi çalıştırıcının kaldığı tek bakışta görünür.
       - name: Backend testleri (pytest, MySQL dahil)
         run: python -m pytest -q
       - name: SQL testleri (Ural + Yavuz + eşzamanlılık)
+        if: ${{ !cancelled() }}
         run: node db/tests/run_yavuz.mjs
       - name: "SQL testleri (Ural: kapasite, fiyat, erişim + eşzamanlılık)"
+        if: ${{ !cancelled() }}
         run: node db/tests/run_ural.mjs
       # run_anil.mjs (A-1) MySQL 8.0'da yeşil olunca buraya eklenir.
