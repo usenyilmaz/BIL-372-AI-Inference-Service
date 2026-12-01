@@ -92,7 +92,7 @@ def members(conn, organization_id: int, team: int | None):
 
 
 def projects(conn, user):
-    """Görülebilen projeler ve bu UTC ayındaki kullanımları: [{id, name, requests, cost}].
+    """Görülebilen projeler, takımları ve bu UTC ayındaki kullanımları: [{id, name, teamIds, requests, cost}].
 
     Bireysel hesap ve kurum yöneticisi müşterinin bütün projelerini, diğer üyeler yalnızca takımlarınınkini görür.
     """
@@ -102,6 +102,8 @@ def projects(conn, user):
         cur.execute(
             """
             SELECT p.project_id AS id, p.name,
+                   (SELECT GROUP_CONCAT(tp.team_id ORDER BY tp.team_id) FROM team_project tp
+                     WHERE tp.project_id = p.project_id) AS teamIds,
                    COALESCE(u.requests, 0) AS requests, COALESCE(u.cost, 0) AS cost
             FROM project p
             LEFT JOIN (
@@ -120,7 +122,12 @@ def projects(conn, user):
             """,
             (user.customerId, sees_all, user.id),
         )
-        return cur.fetchall()
+        rows = cur.fetchall()
+    for row in rows:  # "1,3" -> ["1", "3"]; takımsız proje (bireysel ya da atanmamış) -> []
+        teams = row["teamIds"]
+        teams = teams.decode() if isinstance(teams, bytes) else teams
+        row["teamIds"] = teams.split(",") if teams else []
+    return rows
 
 
 def add_membership(conn, organization_id: int, team_id: int, user_id: int):

@@ -1,6 +1,6 @@
 """Running inference safely on small hardware (U4: C5 + A8).
 
-Slots: llama-server serves at most `--parallel` requests at once (LLM_SLOTS, Pi'de 1–2). The app keeps the same
+Slots: llama-server serves at most `--parallel` requests at once (LLM_SLOTS, CPU'da 1–2). The app keeps the same
 number of slots; when all are busy a new request is refused at once (503 llm_busy) instead of waiting in a queue.
 This is on top of the provider's max_instances, which sp_inference_reserve enforces in the database.
 
