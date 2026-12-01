@@ -2,7 +2,7 @@
 
 UKUŞ AI Inference as a Service - BİL 372 · Ural Şenyılmaz · 29 Kasım 2026
 
-Sıcak yoldaki sorguların MySQL'de hangi indeksle çalıştığını gösterir. Ural'ın elle yazacağı sorgular (U-H1…U-H7) burada yoktur: onların planı, sorgular yazıldıktan sonra aynı yöntemle eklenir.
+Sıcak yoldaki sorguların MySQL'de hangi indeksle çalıştığını gösterir. `backend/catalog/queries.py`'deki katalog, istek kaydı ve sağlayıcı istatistiği sorgularının planı aynı yöntemle eklenebilir.
 
 ## Yöntem
 
@@ -68,4 +68,4 @@ Get-Content db/tests/explain/load.sql | mysql --protocol=tcp -uroot -p ukus_expl
 Get-Content db/tests/explain/queries.sql | mysql --protocol=tcp -uroot -p ukus_explain --table
 ```
 
-`load.sql` 100.000 istek ekler ve tabloları analiz eder; `queries.sql` Q1–Q9'u `EXPLAIN` ile çalıştırır. Gerçek süre için sorgunun başına `EXPLAIN ANALYZE` yazılır. Elle yazılan sorgular (U-H1…U-H7) tamamlanınca aynı veriyle bu tabloya satır olarak eklenmeleri önerilir.
+`load.sql` 100.000 istek ekler ve tabloları analiz eder; `queries.sql` Q1–Q9'u `EXPLAIN` ile çalıştırır. Gerçek süre için sorgunun başına `EXPLAIN ANALYZE` yazılır. `backend/*/queries.py`'deki sorgular da aynı veriyle bu tabloya satır olarak eklenebilir.

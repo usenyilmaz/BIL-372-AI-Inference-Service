@@ -13,7 +13,7 @@ Uygulama **koşuyor**, yani çalışan bir beta sürümü var:
 1. Arayüz ve API **tek bir FastAPI süreci** üzerinden sunulur. FastAPI MySQL'e bağlanır; ön yüzdeki veriler artık veritabanından gelir ve sayfa yenilenince kaybolmaz.
 2. **Bireysel** ya da **kurumsal** kullanıcı hesap açar, giriş yapar, model seçer ve konuşur.
 3. Beta süresince katalogdaki **bütün modeller tek bir yerel modele yönlendirilir:** **Qwen/Qwen3-0.6B** (llama.cpp `llama-server`). Arayüz bunu açıkça gösterir.
-7. Sorgu, güncelleme ve ekleme işlerinin bir kısmını ekip **kendi eliyle** yazar. Bu yerler kodda `<isim> with hand` bayrağıyla işaretlidir (bkz. "Elle yazılacak sorgular").
+7. Uygulama sorguları ham SQL'dir ve her alanın `queries.py` dosyasında toplanır (bkz. "Uygulama sorguları").
 4. Bireysel hesap **önce bakiye yükler, sonra kullanır.** Bireysel kullanım faturalanmaz. Kurumsal hesap kullanım faturası almaya devam eder.
 5. **Sağlayıcı** kendi hesabıyla giriş yapar; sadece kendi modellerini, fiyatlarını ve istatistiklerini görür.
 6. Aynı kurulum hem geliştiricinin bilgisayarında hem Raspberry Pi 5 üzerinde çalışır.
@@ -25,7 +25,7 @@ Uygulama **koşuyor**, yani çalışan bir beta sürümü var:
 | Backend | **FastAPI her şeyi sunar:** `index.html`, `src/`, `assets/` ve `/api/*`. Node sadece arayüz testleri (`npm test`, `npm run check`) için kalır; `serve.mjs` ve `server/` kaldırılır. | Pi'de tek süreç, tek port, tek yapılandırma. |
 | Hesap ve giriş | **19 tablo korunur.** Giriş için mevcut tablolara sütun eklenir (`password_hash`, `disabled_at`, `last_login_at`). Oturum imzalı çerezle tutulur, oturum tablosu yok. | Ara rapordaki 19 tablo değişmez; final raporunda sadece "sütun eklendi" diye açıklanır. |
 | Beta LLM | **`Qwen/Qwen3-0.6B`** (GGUF, `Q8_0`), **llama.cpp `llama-server`** ile. Ollama yok. Adres ve model `.env` ile değişir (`LLM_BASE_URL`, `LLM_MODEL`). | Ekip kararı. Bu laptopta ve Pi'de CPU ile çalışır; gpt-oss bu donanımlarda çalışmıyor. |
-| Elle yazılacak sorgular | Her kişinin FastAPI'deki belirli SELECT, INSERT ve UPDATE sorgularını coding agent boş bırakır ve `<isim> with hand` bayrağıyla işaretler. Kişi o sorguyu kendi yazar. | FastAPI'yi ve SQL'i öğrenmek için. Ayrıntılar "Elle yazılacak sorgular" bölümünde. |
+| Uygulama sorguları | Her alanın SELECT, INSERT ve UPDATE sorguları ham SQL olarak `queries.py` dosyasında toplanır. | SQL tek yerde okunur ve sınanır. Ayrıntılar "Uygulama sorguları" bölümünde. |
 | Ödeme modeli | **Bireysel hesap ön ödemeli** (bakiye yükle, kullan; kullanım faturası yok), **kurumsal hesap sonradan ödemeli** (aylık kullanım faturası, bugünkü model). Ayrıntılar aşağıdaki "Ödeme modeli" bölümünde. | Kullanıcının isteği; tasarım Yavuz'un #8'deki önerisine dayanıyor. Yeni tablo gerekmez. |
 
 ## Ödeme modeli: ne değişiyor?
@@ -157,8 +157,8 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | B7 | Platform yöneticisi: sağlayıcı ve ilk sağlayıcı hesabı oluşturma, parola sıfırlama. | P1 |
 | B8 | Kurumsal üye ekleme (geçici parola), rol değiştirme, üyeyi çıkarınca girişin kapanması; ilk girişte parola değişimi. | P1 |
 | B9 | Parola değiştirme, profil düzenleme, hesabı kapatma (`disabled_at`). | P1 |
-| B10 | DB uygulama hesabı ve rolü (`ukus_app`): `SELECT`, yordamlarda `EXECUTE`, sadece elle yazılan sorguların tablolarında `INSERT/UPDATE` (`org_user_team`, `project`, `team_project`, `org_user` ve hesap sütunları, `model_price`, `api_key`, `mcp_connection`, `ai_model.is_active`, `discount`). Finans tablolarına ve `inference_request`'e doğrudan yazma yok. Bugün rol sadece Anıl'ın kimlik alanı için var. | P1 |
-| B11 | **İsteği kim attı, bilinmiyor.** `inference_request` → `api_key` → `project` zinciri müşteriyi verir ama kurumsal üyeyi vermez. "Şu kadardan fazla harcayan üyeler" (Y-H1) bu yüzden bugün yazılamaz. Çözüm: `api_key.owner_user_id` (NULL olabilir, `org_user`'a FK; bireysel hesapta NULL). Çalışma alanından atılan istek oturumdaki üyenin anahtarıyla yapılır. Yeni tablo yok. | P0 |
+| B10 | DB uygulama hesabı ve rolü (`ukus_app`): `SELECT`, yordamlarda `EXECUTE`, sadece uygulama sorgularının tablolarında `INSERT/UPDATE` (`org_user_team`, `project`, `team_project`, `org_user` ve hesap sütunları, `model_price`, `api_key`, `mcp_connection`, `ai_model.is_active`, `discount`). Finans tablolarına ve `inference_request`'e doğrudan yazma yok. Bugün rol sadece Anıl'ın kimlik alanı için var. | P1 |
+| B11 | **İsteği kim attı, bilinmiyor.** `inference_request` → `api_key` → `project` zinciri müşteriyi verir ama kurumsal üyeyi vermez. "Şu kadardan fazla harcayan üyeler" raporu bu yüzden bugün yazılamaz. Çözüm: `api_key.owner_user_id` (NULL olabilir, `org_user`'a FK; bireysel hesapta NULL). Çalışma alanından atılan istek oturumdaki üyenin anahtarıyla yapılır. Yeni tablo yok. | P0 |
 
 ### C. Inference ve LLM
 
@@ -219,56 +219,11 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | G3 | Yedekleme: MySQL dökümü (`mysqldump`) için günlük cron. | P2 |
 | G4 | Ağ: beta Pi'nin yerel ağında (`http://<pi-ip>:8000`) çalışır. İnternete açılacaksa HTTPS ve ters vekil (Caddy/nginx) gerekir. Öneri: Sprint 3. | P2 |
 
-## Elle yazılacak sorgular (`with hand`)
+## Uygulama sorguları
 
-FastAPI'yi ve SQL'i öğrenmek için her kişi kendi alanındaki bazı **sorgu (SELECT), ekleme (INSERT) ve güncelleme (UPDATE)** işlerini kendi eliyle yazar. Kişi görevini coding agent'a verdiğinde agent işin geri kalanını yazar, bu sorguların yerini boş bırakır ve bir bayrakla işaretler.
+Her alanın SELECT, INSERT ve UPDATE sorguları kendi `queries.py` dosyasındadır: `backend/identity/queries.py`, `backend/catalog/queries.py`, `backend/billing/queries.py`. Uç noktalar yetkiyi denetler ve sorguyu çağırır; SQL yalnızca bu dosyalardadır. Sorguların testleri `tests/api/test_billing_queries.py`, `tests/api/test_catalog_queries.py` ve `tests/identity_api/` altındadır.
 
-### Bayrak
-
-- **Tam metin:** `Anıl with hand`, `Ural with hand`, `Yavuz with hand`. Arkasından görev kodu gelir: `Yavuz with hand [Y-H1]`.
-- **Bulmak için:** Editörde Ctrl+F (ya da Ctrl+Shift+F ile bütün projede) `Ural with hand` aranır. Terminalde: `git grep -n "Ural with hand" -- ":!docs"`. Bu belge de bayrak metnini içerdiği için `docs/` aramada hariç tutulur. Anıl'ın bayrağında Türkçe **ı** var; klavyede yazmak zorsa `with hand [A-` diye aranabilir.
-- **Bir görev, bir bayrak:** Her `X-Hn` kodu kodda tam olarak bir fonksiyonda geçer. Görev bitince bayrak satırı silinir; `git grep "with hand" -- ":!docs"` boş dönünce bütün elle yazma işleri bitmiş demektir.
-
-### Coding agent'ın kuralları
-
-Her kişi görevini agent'a verirken bu bölümü de verir.
-
-**Agent şunları yazar:**
-- Route ve Pydantic istek/yanıt modelleri.
-- Yetki kontrolü: oturum, rol, sahiplik.
-- Elle yazılacak fonksiyonun **imzası** ve **açıklaması**.
-- Hata eşleme, arayüz bağlantısı ve testler.
-
-**Agent şunları yazmaz:**
-- İşaretli fonksiyonun gövdesindeki SQL ve sonucun dönüştürülmesi.
-- Çözümün kendisi; yorumda, testte, commit mesajında ya da PR açıklamasında da yazmaz.
-- Başka bir yerde aynı işi yapan "yardımcı" bir sorgu.
-
-**Boş bırakılan fonksiyonun biçimi:**
-
-```python
-def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) -> list[dict]:
-    # Yavuz with hand [Y-H1]
-    # Amaç: Kurumsal hesapta seçili dönemde min_spent USD'den fazla harcayan üyeler.
-    # Girdi: organization_id (oturumdan), period 'YYYY-MM', min_spent > 0
-    # Çıktı: [{"userId", "fullName", "email", "requests", "spent"}], spent'e göre büyükten küçüğe
-    # Tablolar: org_user, api_key (owner_user_id), inference_request; sadece status='success'
-    # Kural: parametreli sorgu (%s); f-string ya da string birleştirme yok
-    # Test: pytest -m hand -k Y_H1
-    raise NotImplementedError("Yavuz with hand [Y-H1]")
-```
-
-**Doldurulmamışken uygulama çökmez.**
-- Ortak bir hata işleyici `NotImplementedError`'ı `501 {"error": "hand_written_pending", "code": "Y-H1"}` olarak döner.
-- Arayüz bu durumda "Bu özellik henüz yazılmadı (Y-H1)" gösterir.
-
-**Testler:**
-- Agent, her görev için seed verisiyle beklenen sonucu kontrol eden testler yazar ve bunları `@pytest.mark.hand` ile işaretler.
-- CI bu testleri çalıştırmaz (`pytest -m "not hand"`), böylece boş fonksiyonlar CI'ı kırmızıya çevirmez.
-- Test adları görev kodunu içerir (`test_Y_H1_...`), böylece kişi kendi testini `pytest -m hand -k Y_H1` ile çalıştırır.
-- Bütün görevler bitince `hand` işareti CI'a dahil edilir.
-
-### SQL yazma kuralları (herkes için)
+### SQL yazma kuralları
 
 - **Ham SQL kullanılır, ORM yok.** Bağlantı Y2'deki ortak havuzdan gelir.
 - **Değerler her zaman parametre olarak verilir (`%s`).** Dinamik filtrede sadece sabit SQL parçaları birleştirilir; kullanıcıdan gelen değer asla metne eklenmez.
@@ -276,46 +231,45 @@ def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) ->
 - **Veritabanı hataları yutulmaz.** 1062 (tekrar), 1452 (FK), 3819 (CHECK) ve 45xxx (iş kuralı) yukarı fırlatılır; ortak eşleyici bunları HTTP koduna çevirir.
 - **Müşteri ve sahiplik kimliği oturumdan gelir,** istekten değil. WHERE koşulunda mutlaka bulunur.
 - **Yetki sınırı:**
-  - Elle yazılan INSERT/UPDATE'ler sadece aşağıdaki tablolarda yapılır. `ukus_app` DB rolü (B10) bu tablolara sadece bu izinleri alır.
+  - Uygulama sorgularındaki INSERT/UPDATE'ler sadece aşağıdaki tablolarda yapılır. `ukus_app` DB rolü (B10) bu tablolara sadece bu izinleri alır.
   - Finans tabloları (`invoice`, `payment`, `subscription`, `subscription_discount`) ve `inference_request`'e yazma yordamlarla yapılmaya devam eder.
 
-### Anıl Serdar Ünal — kimlik ve hesap
+### Kimlik ve hesap (`backend/identity/queries.py`, Anıl Serdar Ünal)
 
-| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| Fonksiyon | Tür | Uç nokta | Ne yapar? | Yöntem |
 | --- | --- | --- | --- | --- |
-| A-H1 | SELECT | `POST /api/auth/login` | E-postaya göre hesabı bulmak: bireysel kullanıcı, kurumsal üye ve sağlayıcı içinden hesap türü, kimlik, parola özeti, `disabled_at` | Üç tablo, `UNION ALL`; kapalı hesap da döner, kontrol Python'da |
-| A-H2 | SELECT | `GET /api/org/members?team=` | Organizasyon üyelerini takımlarıyla birlikte listelemek; takım filtresi isteğe bağlı | `LEFT JOIN org_user_team`, `team`; `JSON_ARRAYAGG` ya da `GROUP_CONCAT` |
-| A-H3 | SELECT | `GET /api/projects` | Oturumdaki kullanıcının görebileceği projeler, her biri için bu ayki istek sayısı ve maliyet. Bireysel: kendi projeleri; kurumsal yönetici: hepsi; geliştirici/görüntüleyici: sadece kendi takımlarının projeleri | `org_user_team` → `team_project`; `DISTINCT`; istekler için `LEFT JOIN api_key` → `inference_request` |
-| A-H4 | INSERT | `POST /api/org/teams/{id}/members` | Üyeyi takıma eklemek | `org_user_team`'e `organization_id` de yazılır; başka organizasyon → 1452, tekrar → 1062 |
-| A-H5 | INSERT | `POST /api/projects` | Yeni proje ve seçilen takımlara bağlanması | `project` + `team_project`, tek transaction; `LAST_INSERT_ID()` |
-| A-H6 | UPDATE | `PATCH /api/org/members/{id}` | Üyenin rolünü değiştirmek; son yönetici yönetici olmaktan çıkarılamaz | Aynı transaction'da yöneticileri `FOR UPDATE` ile say |
-| A-H7 | UPDATE | `POST /api/auth/login`, `DELETE /api/account` | Başarılı girişte `last_login_at`; hesabı kapatınca `disabled_at` | WHERE'de oturumdaki kimlik; `UTC_TIMESTAMP(6)` |
+| `find_login` | SELECT | `POST /api/auth/login` | E-postaya göre hesabı bulmak: bireysel kullanıcı, kurumsal üye ve sağlayıcı içinden hesap türü, kimlik, parola özeti, `disabled_at` | Üç tablo, `UNION ALL`; kapalı hesap da döner, kontrol Python'da |
+| `members` | SELECT | `GET /api/org/members?team=` | Organizasyon üyelerini takımlarıyla birlikte listelemek; takım filtresi isteğe bağlı | `LEFT JOIN org_user_team`, `team`; `JSON_ARRAYAGG` ya da `GROUP_CONCAT` |
+| `projects` | SELECT | `GET /api/projects` | Oturumdaki kullanıcının görebileceği projeler, her biri için bu ayki istek sayısı ve maliyet. Bireysel: kendi projeleri; kurumsal yönetici: hepsi; geliştirici/görüntüleyici: sadece kendi takımlarının projeleri | `org_user_team` → `team_project`; `DISTINCT`; istekler için `LEFT JOIN api_key` → `inference_request` |
+| `add_membership` | INSERT | `POST /api/org/teams/{id}/members` | Üyeyi takıma eklemek | `org_user_team`'e `organization_id` de yazılır; başka organizasyon → 1452, tekrar → 1062 |
+| `create_project` | INSERT | `POST /api/projects` | Yeni proje ve seçilen takımlara bağlanması | `project` + `team_project`, tek transaction; `LAST_INSERT_ID()` |
+| `change_role` | UPDATE | `PATCH /api/org/members/{id}` | Üyenin rolünü değiştirmek; son yönetici yönetici olmaktan çıkarılamaz | Aynı transaction'da yöneticileri `FOR UPDATE` ile say |
+| `record_account_event` | UPDATE | `POST /api/auth/login`, `DELETE /api/account` | Başarılı girişte `last_login_at`; hesabı kapatınca `disabled_at` | WHERE'de oturumdaki kimlik; `UTC_TIMESTAMP(6)` |
 
-### Ural Şenyılmaz — modeller, erişim, inference, sağlayıcı
+### Modeller, erişim, sağlayıcı (`backend/catalog/queries.py`, Ural Şenyılmaz)
 
-| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| Fonksiyon | Tür | Uç nokta | Ne yapar? | Yöntem |
 | --- | --- | --- | --- | --- |
-| U-H1 | SELECT | `GET /api/models` | Katalog: yayındaki modeller, sağlayıcı adı, şu an geçerli fiyat ve varsa planlanmış sonraki fiyat | Grup başına en yeni satır: `valid_from <= şimdi`; alt sorgu ya da `ROW_NUMBER() OVER (PARTITION BY ...)` |
-| U-H2 | SELECT | `GET /api/requests` | İstek kayıtları: proje, model, durum ve tarih filtreleri; 20'şerli sayfa ve toplam sayı | Dinamik WHERE (sadece sabit parçalar), `LIMIT/OFFSET`; toplam için ayrı `COUNT(*)` |
-| U-H3 | SELECT | `GET /api/provider/stats?period=` | Sağlayıcının kendi modelleri için dönem bazında istek sayısı, başarı oranı, token, cache hit ve gelir; müşteri bilgisi yok | `GROUP BY` model; `SUM(CASE WHEN ...)`; dönem sınırları `fn_billing_period_start/end` |
-| U-H4 | INSERT | `POST /api/provider/models/{id}/prices` | Yeni fiyat dönemi; geçmiş tarih reddedilir; sadece kendi modeli | `(model_id, valid_from)` tekrarı → 1062; sahiplik WHERE/JOIN ile |
-| U-H5 | INSERT | `POST /api/keys` | API anahtarı oluşturmak; düz anahtar sadece cevapta bir kez döner | Anahtar ve SHA-256 Python'da; DB'ye `key_hash`, `key_hint`, `project_id`, `owner_user_id` (B11) |
-| U-H6 | UPDATE | `PATCH /api/mcp/{id}` | MCP bağlantısının adı, URL'si ya da açık/kapalı durumu; sadece kendi müşterisinin projesindeki bağlantı | `JOIN`'li UPDATE (`mcp_connection` ↔ `project`); URL denetimi Python'da |
-| U-H7 | UPDATE | `PATCH /api/provider/models/{id}` | Modeli yayından kaldırmak / yayına almak (`is_active`); sadece kendi modeli | Etkilenen satır 0 ise 404; geçmiş istekler değişmez |
+| `list_models` | SELECT | `GET /api/models` | Katalog: yayındaki modeller, sağlayıcı adı, şu an geçerli fiyat ve varsa planlanmış sonraki fiyat | Grup başına en yeni satır: `valid_from <= şimdi`; alt sorgu ya da `ROW_NUMBER() OVER (PARTITION BY ...)` |
+| `list_requests` | SELECT | `GET /api/requests` | İstek kayıtları: proje, model, durum ve tarih filtreleri; 20'şerli sayfa ve toplam sayı | Dinamik WHERE (sadece sabit parçalar), `LIMIT/OFFSET`; toplam için ayrı `COUNT(*)` |
+| `provider_stats` | SELECT | `GET /api/provider/stats?period=` | Sağlayıcının kendi modelleri için dönem bazında istek sayısı, başarı oranı, token, cache hit ve gelir; müşteri bilgisi yok | `GROUP BY` model; `SUM(CASE WHEN ...)`; dönem sınırları `fn_billing_period_start/end` |
+| `insert_price` | INSERT | `POST /api/provider/models/{id}/prices` | Yeni fiyat dönemi; geçmiş tarih reddedilir; sadece kendi modeli | `(model_id, valid_from)` tekrarı → 1062; sahiplik WHERE/JOIN ile |
+| `insert_api_key` | INSERT | `POST /api/keys` | API anahtarı oluşturmak; düz anahtar sadece cevapta bir kez döner | Anahtar ve SHA-256 Python'da; DB'ye `key_hash`, `key_hint`, `project_id`, `owner_user_id` (B11) |
+| `update_mcp_connection` | UPDATE | `PATCH /api/mcp/{id}` | MCP bağlantısının adı, URL'si ya da açık/kapalı durumu; sadece kendi müşterisinin projesindeki bağlantı | `JOIN`'li UPDATE (`mcp_connection` ↔ `project`); URL denetimi Python'da |
+| `set_model_active` | UPDATE | `PATCH /api/provider/models/{id}` | Modeli yayından kaldırmak / yayına almak (`is_active`); sadece kendi modeli | Etkilenen satır 0 ise 404; geçmiş istekler değişmez |
 
-### Yavuz Selim Oktar — faturalama ve bakiye
+### Faturalama ve bakiye (`backend/billing/queries.py`, Yavuz Selim Oktar)
 
-| Kod | Tür | Uç nokta | Ne yapacak? | İpucu |
+| Fonksiyon | Tür | Uç nokta | Ne yapar? | Yöntem |
 | --- | --- | --- | --- | --- |
-| Y-H1 | SELECT | `GET /api/org/billing/top-spenders?period=&min=` | **Örnek sorgu:** Kurumsal hesapta seçili dönemde `min` USD'den fazla harcayan üyeler: ad, e-posta, istek sayısı, toplam maliyet, büyükten küçüğe | `org_user` → `api_key.owner_user_id` → `inference_request`; sadece `success`; `GROUP BY` + `HAVING`. B11'e bağlı |
-| Y-H2 | SELECT | `GET /api/invoices` | Kurumsal faturalar: toplam, ödenen (sadece başarılı ödemeler), kalan, durum; hiç ödemesi olmayan fatura da listelenir | `LEFT JOIN payment` + `SUM(CASE ...)` ya da alt sorgu; `COALESCE` |
-| Y-H3 | SELECT | `GET /api/invoices/{id}` | Fatura detayı: model başına istek, token ve tutar dökümü | `inference_request.invoice_id` → `model_price` → `ai_model`; `GROUP BY` |
-| Y-H4 | SELECT | `GET /api/balance/history` | Bireysel bakiye hareketleri: yüklemeler (+) ve günlük harcamalar (−) tarih sırasıyla tek listede. Güncel bakiye `fn_customer_available_credit`'ten gelir | `UNION ALL`; `DATE(created_at)` ile gruplama |
-| Y-H5 | SELECT | `GET /api/org/billing/projects?period=` | Kurumsal: proje başına dönem harcaması ve toplam içindeki yüzdesi | Pencere fonksiyonu `SUM(...) OVER ()` |
-| Y-H6 | INSERT | `POST /api/admin/discounts` | Platform yöneticisi indirim kataloğuna yeni indirim ekler (ad, oran, başlangıç, bitiş) | CHECK ihlali 3819 → 400, ad tekrarı 1062 → 409 |
-| Y-H7 | UPDATE | `PATCH /api/admin/discounts/{id}` | İndirimi yeniden adlandırmak ya da erken bitirmek | `trg_discount_guard` oranı/başlangıcı değiştirmeyi ve bitişi ileri almayı reddeder (45312) → 409 |
+| `top_spenders` | SELECT | `GET /api/org/billing/top-spenders?period=&min=` | Kurumsal hesapta seçili dönemde `min` USD'den fazla harcayan üyeler: ad, e-posta, istek sayısı, toplam maliyet, büyükten küçüğe | `org_user` → `api_key.owner_user_id` → `inference_request`; sadece `success`; `GROUP BY` + `HAVING`. B11'e bağlı |
+| `invoices` | SELECT | `GET /api/invoices` | Kurumsal faturalar: toplam, ödenen (sadece başarılı ödemeler), kalan, durum; hiç ödemesi olmayan fatura da listelenir | `LEFT JOIN payment` + `SUM(CASE ...)` ya da alt sorgu; `COALESCE` |
+| `invoice_detail` | SELECT | `GET /api/invoices/{id}` | Fatura detayı: model başına istek, token ve tutar dökümü | `inference_request.invoice_id` → `model_price` → `ai_model`; `GROUP BY` |
+| `balance_history` | SELECT | `GET /api/balance/history` | Bireysel bakiye hareketleri: yüklemeler (+) ve günlük harcamalar (−) tarih sırasıyla tek listede. Güncel bakiye `fn_customer_available_credit`'ten gelir | `UNION ALL`; `DATE(created_at)` ile gruplama |
+| `project_spend` | SELECT | `GET /api/org/billing/projects?period=` | Kurumsal: proje başına dönem harcaması ve toplam içindeki yüzdesi | Pencere fonksiyonu `SUM(...) OVER ()` |
+| `create_discount` | INSERT | `POST /api/admin/discounts` | Platform yöneticisi indirim kataloğuna yeni indirim ekler (ad, oran, başlangıç, bitiş) | CHECK ihlali 3819 → 400, ad tekrarı 1062 → 409 |
+| `update_discount` | UPDATE | `PATCH /api/admin/discounts/{id}` | İndirimi yeniden adlandırmak ya da erken bitirmek | `trg_discount_guard` oranı/başlangıcı değiştirmeyi ve bitişi ileri almayı reddeder (45312) → 409 |
 
-Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. Hepsi P0 akışlarında kullanılan uç noktalar olduğu için beta, bu sorgular yazılmadan çalışmaz. Tahmini süre kişi başı 1.5–2 gün.
 
 ## Sprint 0. gün: ortak kararlar (üçü birlikte, yaklaşık 1 saat)
 
@@ -340,10 +294,9 @@ Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. H
 | U3 | C1 + C2: FastAPI `inference` modülü: reserve → `llama-server` akışı (SSE) → finish; durdurma, zaman aşımı, `llama-server` kapalıysa hata, düşünme modu kapalı, cache hit ölçümünün doğrulanması | Çalışma alanından mesaj gönderilir, yanıt akarak gelir, istek kaydında gerçek token sayıları ve maliyet görünür |
 | U4 | C5 + C6 + A8: slot sınırı ve semafor, beta etiketi, heartbeat ve reap zamanlayıcısı | İki sekmeden aynı anda istek gönderilince sınır uygulanır; kapatılan sekmenin isteği zaman aşımıyla kapanır |
 | U5 | Modeller, fiyatlar, API anahtarları ve istek kayıtları API'leri + bu ekranların bağlanması (E2) | Modeller, anahtarlar ve kayıtlar ekranları DB'den beslenir; düz anahtar sadece bir kez gösterilir |
-| U6 | B6: Sağlayıcı paneli API'si (Anıl'ın giriş altyapısıyla); sağlayıcı sadece kendi modelleri, fiyatları ve istatistikleri | Sağlayıcı A, sağlayıcı B'nin modelini düzenleyemez (404: başka sağlayıcının modeli var olmayan model gibi görünür; U-H7 ile aynı kural) |
+| U6 | B6: Sağlayıcı paneli API'si (Anıl'ın giriş altyapısıyla); sağlayıcı sadece kendi modelleri, fiyatları ve istatistikleri | Sağlayıcı A, sağlayıcı B'nin modelini düzenleyemez (404: başka sağlayıcının modeli var olmayan model gibi görünür) |
 | U7 | (P1) A9: OpenAI uyumlu `/v1/chat/completions` (API anahtarıyla); arayüzdeki kod örneği gerçek adresi gösterir | `curl` ile `uk_` anahtarıyla istek atılır, istek kaydı oluşur |
 | U8 | (P1/P2) MCP API'si; E4 view'ları; F10 EXPLAIN raporu | |
-| U-H | **Elle:** U-H1 … U-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Ural with hand` bayrağıyla boş bırakır | `git grep "Ural with hand" -- ":!docs"` boş; `pytest -m hand -k U_H` yeşil |
 
 ### Anıl Serdar Ünal — hesap, giriş, yetki, kimlik
 
@@ -356,7 +309,6 @@ Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. H
 | A-5 | Projeler, organizasyon, takım ve üye API'leri + ekranları; B8 üye ekleme (geçici parola) ve rol değiştirme | Kurumsal yönetici üye ekler; üye geçici parolayla girip parolasını değiştirir; çıkarılan üye giremez |
 | A-6 | (P1) B7 platform yöneticisi (`.env` hesabı): sağlayıcı ve sağlayıcı hesabı oluşturma, parola sıfırlama; B9 parola, profil, hesap kapatma | |
 | A-7 | (P1) B10 `ukus_app` DB rolü; FastAPI bu hesapla bağlanır | Uygulama hesabıyla `INSERT INTO invoice` → 1142 |
-| A-H | **Elle:** A-H1 … A-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Anıl with hand` bayrağıyla boş bırakır | `git grep "Anıl with hand" -- ":!docs"` boş; `pytest -m hand -k A_H` yeşil |
 
 ### Yavuz Selim Oktar — FastAPI iskeleti, bakiye/faturalama, kurulum, CI, dağıtım
 
@@ -369,13 +321,12 @@ Her kişi yedi sorgu yazar: dört-beş SELECT, en az bir INSERT ve bir UPDATE. H
 | Y5 | D4: bakiye ve faturalama API'leri + ekranları: bireysel için bakiye, yükleme ve geçmiş; kurumsal için abonelik, indirim, fatura, ödeme | Bireysel kullanıcı bakiye yükler ve konuşur; bakiye bitince "Yetersiz bakiye" görür; kurumsal kullanıcı faturasını öder |
 | Y6 | G1 + G2: Pi kurulum rehberi, Docker `mysql:8.4`, systemd servisleri, `.env.example` | Pi yeniden başlatılınca uygulama kendiliğinden ayağa kalkar |
 | Y7 | (P1) F7 CI; D8 yuvarlama kuralı; F9 beta seed'i | PR'larda kontroller görünür |
-| Y-H | **Elle:** Y-H1 … Y-H7 (bkz. "Elle yazılacak sorgular"). Agent bunları `Yavuz with hand` bayrağıyla boş bırakır | `git grep "Yavuz with hand" -- ":!docs"` boş; `pytest -m hand -k Y_H` yeşil |
 
 ### Ortak
 
 - **Ekran bağlama (E2):** Her kişi kendi alanının `src/<alan>.js` dosyasını `src/api.js` üzerinden bağlar. Genel bakış ekranı Yavuz'da kalır (CONTRIBUTING'deki sahiplik).
 - **Testler:** Her yeni uç nokta için en az bir olumlu ve bir olumsuz pytest; her yeni yordam için SQL testi.
-- **Elle yazma:** Görev agent'a verilirken "Elle yazılacak sorgular" bölümü de verilir. PR incelemesinde, elle yazılması gereken bir sorgunun agent tarafından yazılmadığı kontrol edilir.
+- **Sorgular:** Yeni SQL, alanın `queries.py` dosyasına yazılır; uç nokta dosyalarında SQL olmaz. "Uygulama sorguları" bölümündeki SQL kuralları geçerlidir.
 
 ## Bağımlılık sırası
 
@@ -385,7 +336,7 @@ Gün 1      : Y1 (50 bölme) ─► U1, A-1 (test çalıştırıcıları)
 Gün 2-3    : Y2 (FastAPI iskeleti) ─┬─► A-3 (auth) ─► herkesin uç noktaları
              A-2, U2, Y4 (şema)  ───┘   herkes kendi makinesine llama.cpp + Qwen3-0.6B kurar
 Gün 4-9    : U3, U5, A-4, A-5, Y5 (uç noktalar + ekranlar), Y3
-             agent iskeleti yazar ─► herkes kendi X-H sorgularını elle yazar
+             uygulama sorguları (queries.py) ve testleri
 Gün 10-12  : U6, U4, Y6 (Pi), P1 işler
 Gün 13-15  : Pi'de uçtan uca deneme, hata düzeltme, demo, rapor
 ```
@@ -408,4 +359,4 @@ Pi'de, temiz kurulumdan sonra:
 3. **Kurumsal:** Organizasyon kaydı açılır; kayıt olan kişi yönetici olur. Bir üye geçici parolayla eklenir; üye girip parolasını değiştirir ve konuşur. Görüntüleyici rolündeki üye API anahtarı oluşturamaz. Kapanan dönem için fatura kesilir ve ödenir.
 4. **Sağlayıcı:** Platform yöneticisi bir sağlayıcı hesabı açar. Sağlayıcı girer, sadece kendi modellerini ve toplu istatistiklerini görür, yeni fiyat dönemi açar.
 5. Pi yeniden başlatılır; uygulama kendiliğinden açılır ve veriler durur.
-6. Bütün testler (Node, SQL, pytest, `hand` testleri dahil) yeşil; `git grep "with hand" -- ":!docs"` boş döner.
+6. Bütün testler (Node, SQL, pytest) yeşil.

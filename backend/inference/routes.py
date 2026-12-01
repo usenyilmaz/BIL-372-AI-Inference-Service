@@ -16,9 +16,10 @@ HTTP koduyla döner. Akış başladıktan sonra olaylar:
 
 Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
 Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurumsal üyede üyenin kendi anahtarı
-(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur (U-H5). Görüntüleyici anahtar
+(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur. Görüntüleyici anahtar
 oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kaydı tutulur.
 """
+
 import asyncio
 import json
 import uuid
@@ -32,8 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from starlette.concurrency import run_in_threadpool
 
 from .. import session
-from ..catalog import hand as catalog_hand
 from ..catalog import keys, scope
+from ..catalog import queries as catalog_queries
 from ..db import call
 from . import llm, runtime
 
@@ -68,8 +69,10 @@ def workspace_key(conn, user, project_id: int | None) -> int:
     """The key a workspace request runs under. The customer always comes from the session."""
     customer = session.customer_id(user)
     if user.kind == "individual":
-        sql = ("SELECT k.key_id FROM api_key k JOIN project p ON p.project_id = k.project_id"
-               " WHERE p.customer_id = %s AND k.revoked_at IS NULL")
+        sql = (
+            "SELECT k.key_id FROM api_key k JOIN project p ON p.project_id = k.project_id"
+            " WHERE p.customer_id = %s AND k.revoked_at IS NULL"
+        )
         args: tuple = (customer,)
         if project_id is not None:
             sql += " AND p.project_id = %s"
@@ -80,21 +83,26 @@ def workspace_key(conn, user, project_id: int | None) -> int:
         return row["key_id"]
 
     project = scope.project(conn, user, project_id)
-    row = scope.one(conn, "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
-                    " ORDER BY key_id LIMIT 1", (project, int(user.id)))
+    row = scope.one(
+        conn,
+        "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
+        " ORDER BY key_id LIMIT 1",
+        (project, int(user.id)),
+    )
     if row:
         return row["key_id"]
     if user.role == "viewer":
         raise HTTPException(403, "Görüntüleyici rolü API anahtarı oluşturamaz; yöneticinizden rol isteyin.")
-    _plain, key_hash, key_hint = keys.generate()   # çalışma alanı anahtarı kullanıcıya gösterilmez
-    return catalog_hand.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
+    _plain, key_hash, key_hint = keys.generate()  # çalışma alanı anahtarı kullanıcıya gösterilmez
+    return catalog_queries.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
 
 
 def reserve(pool, user, body: InferenceBody, idempotency_key: str) -> int:
     with pool.connection() as conn:
         key_id = workspace_key(conn, user, body.projectId)
-        request_id, status, replayed = call(conn, "sp_inference_reserve",
-                                            (key_id, body.modelId, idempotency_key, llm.served_model()), out=3)
+        request_id, status, replayed = call(
+            conn, "sp_inference_reserve", (key_id, body.modelId, idempotency_key, llm.served_model()), out=3
+        )
     if replayed:
         raise HTTPException(409, "Bu istek zaten gönderildi.")
     return int(request_id)
@@ -103,7 +111,9 @@ def reserve(pool, user, body: InferenceBody, idempotency_key: str) -> int:
 def finish(pool, request_id: int, status: str, usage: llm.Usage | None = None, error_code: str | None = None):
     counts = (usage.input_tokens, usage.output_tokens, usage.cache_hit_tokens) if usage else (0, 0, 0)
     with pool.connection() as conn:
-        _outcome, final_status, cost = call(conn, "sp_inference_finish", (request_id, status, *counts, error_code), out=3)
+        _outcome, final_status, cost = call(
+            conn, "sp_inference_finish", (request_id, status, *counts, error_code), out=3
+        )
     return final_status, cost
 
 
@@ -123,8 +133,9 @@ class Expired(Exception):
     """The database closed the request while it was streaming (heartbeat said it is no longer running)."""
 
 
-async def stream_events(pool, request_id: int, messages: list[dict], max_tokens: int, temperature: float,
-                        slots: runtime.Slots | None = None):
+async def stream_events(
+    pool, request_id: int, messages: list[dict], max_tokens: int, temperature: float, slots: runtime.Slots | None = None
+):
     """The request after reservation: yields ("start" | "delta" | "done" | "error", data) and always closes the
     request record and gives the slot back, also when the consumer stops early (close it with aclosing)."""
     finished = False
@@ -137,23 +148,34 @@ async def stream_events(pool, request_id: int, messages: list[dict], max_tokens:
             if expired.is_set():
                 raise Expired()
             if isinstance(item, llm.Delta):
-                text = item.text if started else item.text.lstrip()   # boş düşünme bloğundan kalan satır başları
+                text = item.text if started else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
                 if text:
                     started = True
                     yield "delta", {"text": text}
             else:
                 status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
                 finished = True
-                yield "done", {"requestId": str(request_id), "status": status, "inputTokens": item.input_tokens,
-                               "outputTokens": item.output_tokens, "cacheHitTokens": item.cache_hit_tokens,
-                               "cost": str(cost)}
+                yield (
+                    "done",
+                    {
+                        "requestId": str(request_id),
+                        "status": status,
+                        "inputTokens": item.input_tokens,
+                        "outputTokens": item.output_tokens,
+                        "cacheHitTokens": item.cache_hit_tokens,
+                        "cost": str(cost),
+                    },
+                )
     except llm.LLMError as exc:
         await run_in_threadpool(finish, pool, request_id, "error", None, exc.code)
         finished = True
         yield "error", {"requestId": str(request_id), "error": exc.code, "message": ERROR_MESSAGES[exc.code]}
     except Expired:
-        finished = True                          # veritabanı isteği zaman aşımıyla kapattı; ücret yok
-        yield "error", {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]}
+        finished = True  # veritabanı isteği zaman aşımıyla kapattı; ücret yok
+        yield (
+            "error",
+            {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]},
+        )
     finally:
         if beat is not None:
             beat.cancel()
@@ -193,8 +215,11 @@ async def inference(body: InferenceBody, request: Request, user=Depends(session.
     except BaseException:
         slots.release()
         raise
-    return StreamingResponse(answer(pool, request_id, body, slots), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        answer(pool, request_id, body, slots),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 def install(app) -> None:

@@ -1,4 +1,5 @@
 """GET /api/health: whether the app can reach MySQL and llama-server. Public (no session)."""
+
 import httpx
 import pymysql
 from fastapi import APIRouter, Request

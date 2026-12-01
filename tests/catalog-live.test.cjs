@@ -37,7 +37,6 @@ function setup(responses) {
   return { w, calls, view, values, app, close: () => w.close() };
 }
 
-const pending = code => Object.assign(new Error(`Bu özellik henüz yazılmadı (${code}).`), { status: 501, code });
 const individual = { kind: 'individual', id: '9', name: 'Demo', email: 'u@example.com' };
 const developer = { kind: 'organization', id: '2', role: 'developer', name: 'Dev' };
 const viewer = { kind: 'organization', id: '5', role: 'viewer', name: 'View' };
@@ -60,7 +59,7 @@ test('screens are for customer accounts', t => {
   }
 });
 
-test('models list current and next prices; a pending catalog query is reported', async t => {
+test('models list current and next prices', async t => {
   const s = setup({ 'GET /api/models': [
     { id: 1, name: 'Claude Sonnet', providerName: 'Anthropic', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', nextValidFrom: null },
     { id: 3, name: 'GPT-4o', providerName: 'OpenAI', inputPrice: '2.50000000', outputPrice: '10.00000000', cacheHitPrice: '1.25000000',
@@ -70,11 +69,6 @@ test('models list current and next prices; a pending catalog query is reported',
   const rows = [...s.app().querySelectorAll('[data-model]')].map(r => r.textContent);
   assert.match(rows[0], /Claude Sonnet.*Anthropic.*\$3\.000.*\$15\.000.*\$0\.300.*—/);
   assert.match(rows[1], /\$2\.000 \/ \$8\.000/);
-
-  const p = setup({ 'GET /api/models': pending('U-H1') });
-  t.after(p.close);
-  await p.view('models').open(individual);
-  assert.match(p.app().querySelector('[data-pending]').textContent, /U-H1/);
 });
 
 test('creating a key shows the plain key once, then only the hint', async t => {
@@ -142,11 +136,9 @@ test('request log: filters and pages go to the API; rows show real tokens, model
   assert.equal(s.calls.at(-1).path, '/api/requests?projectId=3&status=error&from=2026-10-01&page=2');
 });
 
-test('request log: a pending query (U-H2) is reported; CSV escapes formulas and quotes', async t => {
-  const s = setup({ 'GET /api/projects': pending('A-H3'), 'GET /api/models': pending('U-H1'), 'GET /api/requests': pending('U-H2') });
+test('request log CSV escapes formulas and quotes', async t => {
+  const s = setup({});
   t.after(s.close);
-  await s.view('requests').open(individual);
-  assert.match(s.app().querySelector('[data-pending]').textContent, /U-H2/);
   const csv = s.w.UKUS.catalogLive.csv([log(1, { keyLabel: '=HYPERLINK("x")', projectName: 'a,b' })]);
   const [header, row] = csv.split('\n');
   assert.match(header, /^id,createdAt,projectName,keyLabel,/);

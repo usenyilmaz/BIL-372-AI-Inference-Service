@@ -29,8 +29,7 @@
   async function open(user) {
     if (!config) config = await api('/api/inference/config').catch(() => ({ servedModel: null }));
     if (!models) {
-      try { models = await api('/api/models'); }
-      catch (error) { if (error.status !== 501) throw error; draw('Çalışma alanı', back + `<p class="muted">${safe(error.message)}</p>`); return; }
+      models = await api('/api/models');
     }
     if (!models.some(m => String(m.id) === String(modelId))) modelId = models[0]?.id ?? null;
     const options = models.map(m => `<option value="${safe(m.id)}" ${String(m.id) === String(modelId) ? 'selected' : ''}>${safe(m.name)} · ${safe(m.providerName)}</option>`).join('');

@@ -4,6 +4,7 @@ Individual: all of the customer's projects. Organization admin: all of the organ
 Developer / viewer: the projects of the member's teams (org_user_team → team_project), as in Anıl's project list.
 Anything else (provider, platform admin) is refused by session.customer_id with 403.
 """
+
 from fastapi import HTTPException
 
 from .. import session
@@ -25,10 +26,12 @@ def project(conn, user, project_id: int | None) -> int:
     customer's project is indistinguishable from a missing one); without it the first usable project is returned."""
     customer = session.customer_id(user)
     if team_limited(user):
-        sql = ("SELECT p.project_id FROM project p"
-               " JOIN team_project tp ON tp.project_id = p.project_id"
-               " JOIN org_user_team ut ON ut.team_id = tp.team_id"
-               " WHERE p.customer_id = %s AND ut.user_id = %s")
+        sql = (
+            "SELECT p.project_id FROM project p"
+            " JOIN team_project tp ON tp.project_id = p.project_id"
+            " JOIN org_user_team ut ON ut.team_id = tp.team_id"
+            " WHERE p.customer_id = %s AND ut.user_id = %s"
+        )
         args: tuple = (customer, int(user.id))
     else:
         sql = "SELECT p.project_id FROM project p WHERE p.customer_id = %s"

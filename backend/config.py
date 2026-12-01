@@ -2,6 +2,7 @@
 
 Variables already set in the environment win over `.env`. `.env` is never committed; see `.env.example`.
 """
+
 import os
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
         key, value = line.split("=", 1)
         key = key.strip()
         if key.startswith("export "):
-            key = key[len("export "):].strip()
+            key = key[len("export ") :].strip()
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]

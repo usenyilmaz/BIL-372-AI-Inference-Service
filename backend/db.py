@@ -17,6 +17,7 @@ Usage in a route:
 
 Values are always passed as parameters (%s), never formatted into the SQL text.
 """
+
 import os
 import queue
 import threading
@@ -27,8 +28,10 @@ from fastapi import Request
 
 from .config import env
 
-SQL_MODE = ("ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,"
-            "ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION")
+SQL_MODE = (
+    "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,"
+    "ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
+)
 INIT_COMMAND = f"SET SESSION time_zone='+00:00', sql_mode='{SQL_MODE}'"
 LOST = {2003, 2006, 2013, 2055}  # cannot connect / server gone / lost connection
 
@@ -65,14 +68,19 @@ class Pool:
         self._key = None
 
     def _open(self, params: dict, connect_timeout: int):
-        return pymysql.connect(**params, autocommit=True, charset="utf8mb4",
-                               cursorclass=pymysql.cursors.DictCursor, init_command=INIT_COMMAND,
-                               connect_timeout=connect_timeout)
+        return pymysql.connect(
+            **params,
+            autocommit=True,
+            charset="utf8mb4",
+            cursorclass=pymysql.cursors.DictCursor,
+            init_command=INIT_COMMAND,
+            connect_timeout=connect_timeout,
+        )
 
     def _take(self, params: dict):
         key = tuple(sorted(params.items()))
         with self._lock:
-            if key != self._key:          # settings changed (tests): forget connections to the old target
+            if key != self._key:  # settings changed (tests): forget connections to the old target
                 self.close()
                 self._key = key
         while True:

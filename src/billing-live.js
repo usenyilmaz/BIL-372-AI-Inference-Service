@@ -17,10 +17,8 @@
     `<form data-live="${view}" data-op="${op}" ${extra}>${fields}<button class="btn primary">${safe(label)}</button></form>`;
   const hidden = (name, value) => `<input type="hidden" name="${name}" value="${safe(value)}">`;
 
-  /* 501 "henüz yazılmadı" yanıtı ekranın geri kalanını durdurmaz; mesaj o bölümde görünür. */
   async function section(path, render) {
-    try { return render(await api(path)); }
-    catch (error) { if (error.status === 501) return `<p class="muted">${safe(error.message)}</p>`; throw error; }
+    return render(await api(path));
   }
 
   // ---- Bireysel: bakiye --------------------------------------------------------------------------------------------

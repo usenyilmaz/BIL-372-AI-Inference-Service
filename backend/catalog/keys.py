@@ -1,4 +1,5 @@
 """API key material. The plain key is shown once; the database keeps only its SHA-256 digest and a short hint."""
+
 import hashlib
 import secrets
 

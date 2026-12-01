@@ -4,6 +4,7 @@ its middleware authenticates every /api/* request and stores the account on requ
 Domains depend on these helpers instead of importing identity directly, so their routes stay closed (401)
 when identity is not installed yet, and the customer always comes from the session, never from the request.
 """
+
 from fastapi import Depends, HTTPException, Request
 
 

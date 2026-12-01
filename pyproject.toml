@@ -1,0 +1,23 @@
+# Yalnızca araç ayarları; proje bir Python paketi olarak kurulmaz (bağımlılıklar: requirements.txt).
+#
+#   ruff format .          # biçim
+#   ruff check --fix .     # import sırası ve basit hatalar
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["output", "deploy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",   # uzun SQL ve Türkçe mesaj satırları biçimleyiciye bırakılır
+    "B008",   # FastAPI'nin Depends()/Query() varsayılanları bilinçli
+    "UP017",  # datetime.UTC yerine timezone.utc: 3.10 ile uyumlu kalsın
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "tools"]
+
+[tool.ruff.format]
+quote-style = "double"

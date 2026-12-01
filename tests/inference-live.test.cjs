@@ -141,10 +141,3 @@ test('stop aborts the request and says it was not charged', async t => {
   assert.equal(stop.hidden, true);
 });
 
-test('a pending catalog query (U-H1) is reported instead of the workspace', async t => {
-  const s = setup({ models: Object.assign(new Error('Bu özellik henüz yazılmadı (U-H1).'), { status: 501, code: 'U-H1' }), respond: () => null });
-  t.after(s.close);
-  await s.view.open(user);
-  assert.match(s.app().textContent, /henüz yazılmadı \(U-H1\)/);
-  assert.equal(s.app().querySelector('form'), null);
-});

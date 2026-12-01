@@ -17,14 +17,10 @@
     `<form data-live="${view}" data-op="${op}" ${extra}>${fields}<button class="btn primary">${safe(label)}</button></form>`;
   const hidden = (name, value) => `<input type="hidden" name="${name}" value="${safe(value)}">`;
 
-  /* 501 "henüz yazılmadı" yanıtı ekranın geri kalanını durdurmaz; mesaj o bölümde görünür. */
   async function section(path, render) {
-    try { return render(await api(path)); }
-    catch (error) { if (error.status === 501) return `<p class="muted" data-pending>${safe(error.message)}</p>`; throw error; }
+    return render(await api(path));
   }
-  async function projectsOf() {
-    try { return await api('/api/projects'); } catch (error) { if (error.status === 501) return null; throw error; }
-  }
+  const projectsOf = () => api('/api/projects');
 
   // ---- Modeller --------------------------------------------------------------------------------------------------
   async function models() {
@@ -48,7 +44,7 @@
             ? form('keys', 'revoke', hidden('keyId', k.id), 'İptal et') : ''}</td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">Anahtar yok.</p>');
     const create = user.role === 'viewer' ? '<p class="muted">Görüntüleyici rolü anahtar oluşturamaz.</p>'
-      : projects === null ? '<p class="muted" data-pending>Proje listesi henüz yazılmadı; anahtar oluşturmak için proje gerekir.</p>'
+      : !projects.length ? '<p class="muted">Anahtar oluşturmak için önce bir proje oluştur.</p>'
       : form('keys', 'create', `<label class="field">Proje<select name="projectId">${projects.map(p => `<option value="${safe(p.id)}">${safe(p.name)}</option>`).join('')}</select></label>${input('Anahtar adı', 'label', 'text', 'maxlength="120"')}`, 'Anahtar oluştur');
     const fresh = shownKey ? `<div class="panel" data-new-key><p><strong>Yeni anahtarını şimdi kopyala.</strong> Bu anahtar bir daha gösterilmez; sunucu yalnızca özetini saklar.</p><code>${safe(shownKey)}</code></div>` : '';
     shownKey = null;
@@ -75,7 +71,7 @@
   let lastPage = null;
   const query = () => '?' + new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])).toString();
   async function logs(user) {
-    const [projects, catalog] = await Promise.all([projectsOf(), api('/api/models').catch(e => { if (e.status === 501) return null; throw e; })]);
+    const [projects, catalog] = await Promise.all([projectsOf(), api('/api/models')]);
     const select = (name, label, items) => `<label class="field">${label}<select name="${name}"><option value="">Tümü</option>${
       (items || []).map(([v, t]) => `<option value="${safe(v)}" ${String(filters[name] ?? '') === String(v) ? 'selected' : ''}>${safe(t)}</option>`).join('')}</select></label>`;
     const date = (name, label) => `<label class="field">${label}<input type="date" name="${name}" value="${safe(filters[name] || '')}"></label>`;

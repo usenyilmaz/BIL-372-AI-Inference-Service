@@ -16,8 +16,7 @@
 
   async function screen(user) {
     const items = await api('/api/mcp');
-    let projects = null;
-    try { projects = await api('/api/projects'); } catch (error) { if (error.status !== 501) throw error; }
+    const projects = await api('/api/projects');
     const canWrite = user.role !== 'viewer';
     const list = items.length
       ? `<table data-mcp><thead><tr><th>Ad</th><th>Proje</th><th>Sunucu</th><th>Durum</th><th></th></tr></thead><tbody>${
@@ -29,7 +28,7 @@
     const edit = current && canWrite ? '<h2>Bağlantıyı düzenle</h2>' + form('save', hidden('id', current.id)
       + input('Ad', 'name', 'text', `maxlength="120" value="${safe(current.name)}"`) + input('Sunucu adresi', 'serverUrl', 'url', `value="${safe(current.serverUrl)}"`), 'Kaydet') : '';
     const create = !canWrite ? '<p class="muted">Görüntüleyici rolü bağlantı ekleyemez.</p>'
-      : projects === null ? '<p class="muted" data-pending>Proje listesi henüz yazılmadı; bağlantı eklemek için proje gerekir.</p>'
+      : !projects.length ? '<p class="muted">Bağlantı eklemek için önce bir proje oluştur.</p>'
       : '<h2>Yeni bağlantı</h2>' + form('add', `<label class="field">Proje<select name="projectId">${projects.map(p => `<option value="${safe(p.id)}">${safe(p.name)}</option>`).join('')}</select></label>`
         + input('Ad', 'name', 'text', 'maxlength="120"') + input('Sunucu adresi', 'serverUrl', 'url', 'placeholder="https://ornek.com/mcp"'), 'Bağlantı ekle');
     draw('MCP bağlantıları', back + list + edit + create + '<p class="muted small">Adrese kullanıcı adı, parola ya da token eklenmez.</p>');

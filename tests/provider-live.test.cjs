@@ -37,7 +37,6 @@ function setup(responses) {
   return { w, calls, view, values, app, close: () => w.close() };
 }
 
-const pending = code => Object.assign(new Error(`Bu özellik henüz yazılmadı (${code}).`), { status: 501, code });
 const provider = { kind: 'provider', id: '2', name: 'OpenAI', email: 'partners@openai.example.com' };
 const base = (extra = {}) => ({
   'GET /api/provider': { id: 2, name: 'OpenAI', email: 'p@example.com', maxInstances: 6, running: 1 },
@@ -109,10 +108,3 @@ test('capacity, toggle, new model and new price go to the API', async t => {
   assert.match(s.app().querySelector('[role="status"]').textContent, /GPT-5 mini eklendi/);
 });
 
-test('pending stats query (U-H3) is reported in its section only', async t => {
-  const s = setup(base({ 'GET /api/provider/stats': pending('U-H3') }));
-  t.after(s.close);
-  await s.view.open(provider);
-  assert.match(s.app().querySelector('[data-pending]').textContent, /U-H3/);
-  assert.ok(s.app().querySelector('[data-models]'), 'The rest of the panel still renders');
-});

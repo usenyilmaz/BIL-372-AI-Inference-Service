@@ -9,6 +9,7 @@ No cookies cross origins (no Access-Control-Allow-Credentials): session-based /a
 Chrome asks before a public page talks to a local address (Private / Local Network Access). Its preflight carries
 Access-Control-Request-Private-Network; the answer must include Access-Control-Allow-Private-Network: true.
 """
+
 from starlette.responses import Response
 
 from .config import env

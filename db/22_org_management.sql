@@ -1,4 +1,4 @@
--- Install after 21_identity_accounts. Mutations outside the hand-written queries run as definer.
+-- Install after 21_identity_accounts. Mutations outside backend/identity/queries.py run as definer.
 DELIMITER $$
 DROP PROCEDURE IF EXISTS sp_org_member_add$$
 CREATE PROCEDURE sp_org_member_add(IN org BIGINT UNSIGNED, IN mail VARCHAR(254), IN person VARCHAR(160),
