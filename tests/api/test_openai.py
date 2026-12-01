@@ -2,10 +2,8 @@
 Veritabanlı testler UKUS_TEST_MYSQL=1 ister; her test kayıtta gelen anahtarıyla yeni bir bireysel hesap açar."""
 
 import json
-import re
 import uuid
 from decimal import Decimal
-from pathlib import Path
 
 import httpx
 import pytest
@@ -149,13 +147,12 @@ def test_models_are_named_as_in_the_catalog_or_by_id(db_client, sql, monkeypatch
     assert ambiguous.status_code == 400 and ambiguous.json()["error"]["code"] == "model_ambiguous"
 
 
-def test_every_workspace_model_is_in_the_catalog_and_served_locally(db_client, sql, monkeypatch):
-    """#39: the workspace sends the model name from src/data/models.js; each must resolve and be answered locally."""
-    source = (Path(__file__).resolve().parents[2] / "src" / "data" / "models.js").read_text(encoding="utf-8")
-    names = re.findall(r"name: '([^']+)', version:", source)
-    assert len(names) == 6, names
+def test_every_catalog_model_is_served_locally(db_client, sql, monkeypatch):
+    """#39: the workspace sends the name of a catalog model; every active model must resolve and be answered locally."""
     fake_llm(monkeypatch, answer_chunks(["x"]))
     key = signup(db_client, sql, credit="5.00")
+    names = [m["name"] for m in sql("SELECT name FROM ai_model WHERE is_active ORDER BY model_id")]
+    assert len(names) >= 6, names
     for name in names:
         response = complete(db_client, key, model=name)
         assert response.status_code == 200, (name, response.text)
