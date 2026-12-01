@@ -15,11 +15,10 @@ Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** aras�
 Windows'ta depo klasöründe tek komut (Git, Python 3.12 ve MySQL 8.0 kurulu olmalı):
 
 ```powershell
-.
-un-local.cmd -Demo
+.\run-local.cmd -Sample
 ```
 
-Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-demo-2026`):
+Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-sample-2026`):
 
 | Hesap | E-posta |
 | --- | --- |
@@ -62,7 +61,7 @@ Yapılmış adımlar atlanır, böylece her seferinde aynı komut kullanılır:
 4. **Model:** llama.cpp'yi WSL'e kurar (yoksa) ve llama-server + Qwen3-0.6B'yi ayrı pencerede başlatır (`127.0.0.1:8080`; ilk seferde ~640 MB model iner).
 5. **Backend:** `http://127.0.0.1:3000`'de başlatır. Ctrl+C ile durur.
 
-Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Demo` siteyi dolduran [örnek veriyle](#örnek-veri) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. Adım adım kurulum aşağıda.
+Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Sample` siteyi dolduran [örnek veriyle](#örnek-veri) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. Adım adım kurulum aşağıda.
 
 ### MySQL root parolasını sıfırlama
 
@@ -205,10 +204,10 @@ Komut `db/` altındaki numaralı şema dosyalarını ad sırasıyla (`00`, `10`,
 Örnek veri yalnızca testlerin ihtiyaç duyduğu birkaç satırdır. Ekranları dolu görmek için veritabanını örnek veriyle kur:
 
 ```bash
-python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd -Demo
+python -m tools.db_setup --reset --sample     # ya da Windows'ta: .\run-local.cmd -Sample
 ```
 
-[db/demo/demo_data.sql](db/demo/demo_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden site her gün güncel görünür:
+[db/sample/sample_data.sql](db/sample/sample_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden site her gün güncel görünür:
 
 - **Kurum ekibi:** 7 üye (yönetici, geliştirici, görüntüleyici), 3 takım, takımlara bağlı projeler.
 - **Kullanım:** son ~90 güne yayılmış ~1.400 istek; 5 model, 3 sağlayıcı; başarılı, hatalı ve iptal edilmiş istekler.
@@ -217,7 +216,7 @@ python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd 
 - **Bakiye:** bireysel hesapta yüklemeler (biri başarısız) ve günlük kullanım hareketleri.
 - **Erişim:** sahipli API anahtarları ve MCP bağlantıları.
 
-Örnek hesapların hepsinin parolası **`ukus-demo-2026`**:
+Örnek hesapların hepsinin parolası **`ukus-sample-2026`**:
 
 | Hesap | E-posta | Ne görülür? |
 | --- | --- | --- |
@@ -303,7 +302,7 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
    .venv\Scripts\python.exe -m pytest tests/identity_api -q
    ```
 
-6. **Elle deneme:** `python -m tools.db_setup --reset --demo`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [örnek hesaplardan](#örnek-veri) biriyle giriş yap.
+6. **Elle deneme:** `python -m tools.db_setup --reset --sample`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [örnek hesaplardan](#örnek-veri) biriyle giriş yap.
 
 ### Sık karşılaşılan sorunlar
 
@@ -370,7 +369,7 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `src/store.js` — hesabın verilerini API'den ekranların biçimine yükler.
 - `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
 - `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/catalog`, `backend/inference`, `backend/billing`); her alanın SQL sorguları kendi `queries.py` dosyasındadır, uç noktalar `routes.py` / `auth.py` / `org.py` gibi dosyalarda.
-- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), örnek veri (`db/demo/`) ve SQL testleri (`db/tests/`).
+- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), örnek veri (`db/sample/`) ve SQL testleri (`db/tests/`).
 - `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
 - `deploy/` — `docker-compose.yml` (Docker ile MySQL 8.4) ve `wsl/llama-server.sh` (Windows'ta WSL ile model sunucusu).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.

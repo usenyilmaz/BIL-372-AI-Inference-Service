@@ -47,7 +47,7 @@ Tam tablo taraması yalnızca Q7'de var. İndeks eklemek orada işe yaramaz (aş
 - **Neden indeks yardım etmez:**
   - Gün, `DATE(CONVERT_TZ(created_at, '+00:00', '+03:00'))` ifadesidir; bu ifade bir indeksle eşleşmez.
   - View zaten bütünüyle hesaplanır.
-- **Beta için:** Sorun değil; demo verisi birkaç bin istektir.
+- **Beta için:** Sorun değil; örnek veri birkaç bin istektir.
 - **Büyürse:**
   - Genel bakış ekranı tarih aralığını `created_at` üzerinden UTC sınırlarla daraltan doğrudan bir sorgu kullanabilir. `[İstanbul gün başı − 3 saat, …)` ifadesi `ix_inference_status_created` ile çalışır.
   - Ya da günlük özet tablosu tutulur. Bu 20. tablo olur.

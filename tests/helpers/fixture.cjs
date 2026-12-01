@@ -26,7 +26,7 @@ function fixture(t, { storedTheme, storageUnavailable = false, before } = {}) {
   w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async s => { copied = s; } } });
-  w.URL.createObjectURL = () => 'blob:demo-test';
+  w.URL.createObjectURL = () => 'blob:test';
   w.URL.revokeObjectURL = () => {};
   w.HTMLAnchorElement.prototype.click = function () { download = this.download; };
   if (before) before(w);   // ör. sahte fetch: sayfa betikleri yüklenmeden önce

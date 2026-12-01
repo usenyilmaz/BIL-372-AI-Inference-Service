@@ -1,5 +1,5 @@
-# Arayüzün demo sürümünü GitHub Pages'e yayınlar: https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/
-# Pages'te API yoktur: /api/auth/me 404 döner ve arayüz demo moduna geçer (src/accounts.js), veriler tarayıcıdadır.
+# Siteyi GitHub Pages'e yayınlar: https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/
+# Pages yalnızca statik dosyaları sunar; giriş ve veriler için index.html'deki <meta name="ukus-api"> sunucusu gerekir.
 # Yalnızca statik dosyalar yayınlanır (index.html, styles.css, src/, assets/); backend, db, docs ve .env yayınlanmaz.
 name: Pages
 
