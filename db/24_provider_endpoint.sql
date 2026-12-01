@@ -3,6 +3,13 @@
 -- yoklamaya cevap vermiyorsa istek platformun yerel llama.cpp sunucusuna (yedek) gider. Hangisinin yanıt verdiği
 -- inference_request.served_model'e yazılır. endpoint_key, sağlayıcı sunucusunun istediği gizli anahtardır; API'de
 -- hiçbir zaman geri döndürülmez (yalnızca "anahtar tanımlı mı" bilgisi döner).
+--
+-- BİLİNEN EKSİK — endpoint_key şifrelenmeden (düz metin) saklanır. Gerekçe: proje beta ve yerel kurulumda çalışıyor;
+-- veritabanına yalnızca uygulama ve yönetici erişiyor, anahtar API'den hiç dönmüyor ve kullanıcı parolaları gibi
+-- tek yönlü özetlenemez (sunucuya her istekte aynen gönderilmesi gerekir). Şifreleme, bir anahtar yönetimi (gizli
+-- anahtarın nerede durduğu, döndürülmesi) kararı ister; bu sprintin kapsamı dışında bırakıldı.
+-- Gerçek kullanımdan önce: uygulama katmanında AES-GCM ile şifrelemek (anahtar .env'de ENDPOINT_KEY_SECRET gibi
+-- ayrı bir değişkende, veritabanında değil) ya da anahtarı bir gizli bilgi yöneticisinde tutmak.
 -- Yeni ya da mevcut şemada çalışır (sütun varsa dokunmaz).
 DELIMITER $$
 DROP PROCEDURE IF EXISTS sp_install_provider_endpoint$$

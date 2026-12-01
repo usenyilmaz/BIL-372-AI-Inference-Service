@@ -74,7 +74,10 @@ class Profile(BaseModel):
 
 
 class Endpoint(Body):
-    """endpointUrl: OpenAI uyumlu taban adres (…/v1); null kaldırır. apiKey: null eskisini korur, "" siler."""
+    """endpointUrl: OpenAI uyumlu taban adres (…/v1); null kaldırır. apiKey: null eskisini korur, "" siler.
+
+    Bilinen eksik: anahtar veritabanında düz metin saklanır (gerekçe ve çözüm: db/24_provider_endpoint.sql).
+    Hiçbir cevapta geri döndürülmez; Profile yalnızca hasEndpointKey verir."""
 
     endpointUrl: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)] | None
     apiKey: Annotated[str, StringConstraints(strip_whitespace=True, max_length=512)] | None = None

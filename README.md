@@ -345,6 +345,7 @@ Hesap türü menüyü belirler: bireysel ve kurumsal hesaplar müşteri ekranlar
 - Bir modele istek gelince sağlayıcının sunucusu kısa bir yoklamaya (`GET …/models`, 3 sn, 30 sn önbellek) cevap veriyorsa istek oraya gider. Sunucu tanımlı değilse ya da cevap vermiyorsa platformun yerel llama.cpp sunucusu (`LLM_BASE_URL`, `LLM_MODEL`) **yedek** olarak yanıtlar.
 - Karar istek ayrılmadan önce verilir; yanıtlayan sunucu `inference_request.served_model`'e yazılır (ör. `Açık Model Lab · Llama 3.1 8B` ya da `qwen3-0.6b`).
 - Arayüz bunu her yerde gösterir: model kartında *Sağlayıcı sunucusu* / *Yerel model* etiketi, mesaj kutusunun altında isteğin nereye gideceği, her yanıtın üstünde *SAĞLAYICI SUNUCUSU*, *YEREL MODEL* ya da *YEREL YEDEK · sağlayıcı sunucusu cevap vermedi*.
+- **Bilinen eksik — anahtar şifrelenmeden saklanır.** `provider.endpoint_key` veritabanında düz metindir. Gerekçe: proje beta ve yerel kurulumda çalışıyor, veritabanına yalnızca uygulama ve yönetici erişiyor, anahtar API'den hiç dönmüyor; parola gibi tek yönlü özetlenemez çünkü sağlayıcı sunucusuna her istekte aynen gönderilir. Şifreleme bir anahtar yönetimi kararı (gizli anahtar nerede durur, nasıl döndürülür) gerektirdiği için bu sprintte yapılmadı. Gerçek kullanımdan önce: uygulama katmanında AES-GCM ile şifreleme (gizli anahtar veritabanında değil `.env`'de ayrı bir değişkende) ya da bir gizli bilgi yöneticisi.
 - Örnek veride Açık Model Lab'ın sunucusu yerel llama-server'ı gösterir (`http://127.0.0.1:8080/v1`), böylece yönlendirme lokalde de görülür.
 
 ## Veri ve maliyet davranışı
