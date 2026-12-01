@@ -28,15 +28,18 @@ const ROUTES = {
 };
 
 // me: oturumdaki hesap (null → 401). Her çağrı calls'a yazılır.
-function server({ me = INDIVIDUAL, down = false, stream } = {}) {
+function server({ me = INDIVIDUAL, down = false, stream, pages = false } = {}) {
   const calls = [];
-  const respond = (status, data) => ({ ok: status < 400, status, json: async () => data });
+  const json = { get: name => (name.toLowerCase() === 'content-type' ? 'application/json' : null) };
+  const respond = (status, data) => ({ ok: status < 400, status, headers: json, json: async () => data });
   return {
     calls,
     install(w) {
       w.TextDecoder = TextDecoder;
       w.fetch = async (url, init = {}) => {
         if (down) throw new TypeError('Failed to fetch');
+        // GitHub Pages: her uç HTML 404 döner, API yoktur.
+        if (pages) return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('html'); } };
         const method = init.method || 'GET', path = new URL(url, 'http://localhost:3000').pathname;
         calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
         if (path === '/api/auth/me') return me ? respond(200, me) : respond(401, { message: 'Oturum yok.' });
@@ -72,6 +75,12 @@ test('sunucuya ulaşılamazsa giriş kartı bunu söyler', async t => {
   const { w, q } = fixture(t, { before: server({ down: true }).install });
   await settle(w);
   assert.match(q('.auth-error').textContent, /Sunucuya ulaşılamıyor/);
+});
+
+test('backend olmayan bir sitede (GitHub Pages) giriş kartı bunu açıkça söyler', async t => {
+  const { w, q } = fixture(t, { before: server({ pages: true }).install });
+  await settle(w);
+  assert.match(q('.auth-error').textContent, /Bu adreste UKUŞ sunucusu yok/);
 });
 
 test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını görür', async t => {

@@ -576,6 +576,7 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 .local-error{color:#e0a96d}
 .local-error strong,.local-error .link-btn{color:inherit}
 
+[hidden]{display:none!important}
 /* ---- Giriş, kayıt ve ilk parola (src/accounts.js) ---------------------------------------------------------------
    Oturum yokken kenar çubuğu çizilmez; ortalanmış kart, uygulamanın form alanlarını (.form-field) kullanır. */
 .auth-page{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 16px;background:radial-gradient(ellipse 80% 50% at 50% 0,var(--accent-bg),transparent 70%),var(--bg)}

@@ -24,6 +24,10 @@
       throw Object.assign(new Error(`Sunucuya ulaşılamıyor (${U.apiHost()}). UKUŞ sunucusu çalışıyor mu?`), { status: 0 });
     }
     if (response.status === 204) return;
+    // Cevap UKUŞ API'sinden değilse (ör. GitHub Pages'in HTML 404/405 sayfası) bu sitede backend yoktur.
+    if (!(response.headers.get('content-type') || '').includes('application/json')) {
+      throw Object.assign(new Error(`Bu adreste UKUŞ sunucusu yok (${U.apiHost()}). Siteyi backend ile aç (python -m backend ya da .\\run-local.cmd) ya da index.html'deki ukus-api adresini bir sunucuya yönlendir.`), { status: 0 });
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data.message || (response.status === 422 ? 'Formdaki bilgileri kontrol edin.' : 'İstek tamamlanamadı.');
