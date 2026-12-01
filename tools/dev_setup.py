@@ -120,10 +120,23 @@ def database_exists(values: dict, name: str) -> bool:
         conn.close()
 
 
+SAMPLE_ADMIN = "admin@ukus.local"
+SAMPLE_PASSWORD = "ukus-sample-2026"  # db/sample/sample_data.sql'deki hesaplarla aynı parola
+
+
+def ensure_sample_admin(path: Path = ENV) -> None:
+    """Örnek veriyle kurulumda .env'de platform yöneticisi yoksa örnek hesapla aynı parolalı bir tane yazar."""
+    from argon2 import PasswordHasher
+
+    set_env("ADMIN_EMAIL", SAMPLE_ADMIN, path)
+    set_env("ADMIN_PASSWORD_HASH", PasswordHasher().hash(SAMPLE_PASSWORD), path)
+    print(f"Platform yöneticisi .env'ye yazıldı: {SAMPLE_ADMIN} / {SAMPLE_PASSWORD}")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="UKUŞ yerel kurulum denetimi")
     parser.add_argument("--reset", action="store_true", help="veritabanını silip yeniden kur")
-    parser.add_argument("--demo", action="store_true", help="veritabanını demo verisiyle yeniden kur (--reset içerir)")
+    parser.add_argument("--sample", action="store_true", help="veritabanını örnek veriyle yeniden kur (--reset içerir)")
     args = parser.parse_args(argv)
 
     if ensure_env():
@@ -138,7 +151,7 @@ def main(argv=None) -> int:
         return code
 
     database = values.get("MYSQL_DATABASE") or "ukus"
-    if args.reset or args.demo or not database_exists(values, database):
+    if args.reset or args.sample or not database_exists(values, database):
         print(f"'{database}' veritabanı kuruluyor…")
         import os
 
@@ -154,11 +167,13 @@ def main(argv=None) -> int:
             True,
             values.get("MYSQL_SETUP_USER") or "root",
             values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "",
-            demo=args.demo,
+            sample=args.sample,
         )
         if result:
             print("HATA: veritabanı kurulumu tamamlanamadı (yukarıdaki çıktıya bak).")
             return 1
+        if args.sample and not values.get("ADMIN_EMAIL"):
+            ensure_sample_admin()
     else:
         print(f"'{database}' veritabanı hazır.")
     return 0

@@ -2,14 +2,15 @@
 
 POST /api/inference  → text/event-stream
 
-    sp_inference_reserve  (kapasite, bakiye, fiyat; commit eder, kilit tutmaz)
-      → llama-server akışı (backend.inference.llm)
+    sağlayıcının kendi sunucusu yoklamaya cevap veriyorsa o, yoksa yerel llama-server (yedek)  (llm.choose)
+    sp_inference_reserve  (kapasite, bakiye, fiyat; yanıtlayan sunucu served_model'e yazılır; kilit tutmaz)
+      → seçilen sunucudan akış (backend.inference.llm)
       → sp_inference_finish (success | error | cancelled, gerçek token sayılarıyla)
 
 Akıştan önce oluşan hatalar (bakiye yok 45113, kapasite dolu 45101, anahtar yok…) normal JSON hata gövdesiyle ve
 HTTP koduyla döner. Akış başladıktan sonra olaylar:
 
-    event: start  data: {"requestId", "servedModel"}
+    event: start  data: {"requestId", "servedModel", "servedBy": "provider" | "local", "provider", "fallback"}
     event: delta  data: {"text"}
     event: done   data: {"requestId", "status": "success", "inputTokens", "outputTokens", "cacheHitTokens", "cost"}
     event: error  data: {"requestId", "error", "message"}         (istek 'error' olarak kapanmıştır, ücret yok)
@@ -97,11 +98,38 @@ def workspace_key(conn, user, project_id: int | None) -> int:
     return catalog_queries.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
 
 
-def reserve(pool, user, body: InferenceBody, idempotency_key: str) -> int:
+def model_endpoint(conn, model_id: int) -> dict | None:
+    """The provider server for a catalog model: {"url", "key", "model", "provider"}, or None (local server)."""
+    row = scope.one(
+        conn,
+        "SELECT p.name AS provider, p.endpoint_url AS url, p.endpoint_key AS `key`, m.name AS model"
+        " FROM ai_model m JOIN provider p ON p.provider_id = m.provider_id WHERE m.model_id = %s",
+        (model_id,),
+    )
+    return row if row and row["url"] else None
+
+
+def endpoint_for(pool, model_id: int) -> dict | None:
+    with pool.connection() as conn:
+        return model_endpoint(conn, model_id)
+
+
+def started(request_id: int, target: llm.Target) -> dict:
+    """The start event: who answers this request (the provider's server, or the local fallback)."""
+    return {
+        "requestId": str(request_id),
+        "servedModel": target.served,
+        "servedBy": target.by,
+        "provider": target.provider,
+        "fallback": target.fallback,
+    }
+
+
+def reserve(pool, user, body: InferenceBody, idempotency_key: str, target: llm.Target) -> int:
     with pool.connection() as conn:
         key_id = workspace_key(conn, user, body.projectId)
         request_id, status, replayed = call(
-            conn, "sp_inference_reserve", (key_id, body.modelId, idempotency_key, llm.served_model()), out=3
+            conn, "sp_inference_reserve", (key_id, body.modelId, idempotency_key, target.served), out=3
         )
     if replayed:
         raise HTTPException(409, "Bu istek zaten gönderildi.")
@@ -134,7 +162,13 @@ class Expired(Exception):
 
 
 async def stream_events(
-    pool, request_id: int, messages: list[dict], max_tokens: int, temperature: float, slots: runtime.Slots | None = None
+    pool,
+    request_id: int,
+    messages: list[dict],
+    max_tokens: int,
+    temperature: float,
+    slots: runtime.Slots | None = None,
+    target: llm.Target | None = None,
 ):
     """The request after reservation: yields ("start" | "delta" | "done" | "error", data) and always closes the
     request record and gives the slot back, also when the consumer stops early (close it with aclosing)."""
@@ -142,15 +176,16 @@ async def stream_events(
     expired = asyncio.Event()
     beat = asyncio.create_task(runtime.keep_alive(pool, request_id, expired)) if pool is not None else None
     try:
-        yield "start", {"requestId": str(request_id), "servedModel": llm.served_model()}
-        started = False
-        async for item in llm.stream_chat(messages, max_tokens, temperature):
+        target = target or llm.local_target()
+        yield "start", started(request_id, target)
+        begun = False
+        async for item in llm.stream_chat(messages, max_tokens, temperature, target):
             if expired.is_set():
                 raise Expired()
             if isinstance(item, llm.Delta):
-                text = item.text if started else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
+                text = item.text if begun else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
                 if text:
-                    started = True
+                    begun = True
                     yield "delta", {"text": text}
             else:
                 status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
@@ -189,10 +224,13 @@ async def stream_events(
                 slots.release()
 
 
-async def answer(pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None):
+async def answer(
+    pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None, target: llm.Target | None = None
+):
     """Çalışma alanı biçimi: event: start|delta|done|error."""
     messages = [m.model_dump() for m in body.messages]
-    async with aclosing(stream_events(pool, request_id, messages, body.maxTokens, body.temperature, slots)) as events:
+    stream = stream_events(pool, request_id, messages, body.maxTokens, body.temperature, slots, target)
+    async with aclosing(stream) as events:
         async for name, data in events:
             yield event(name, data)
 
@@ -211,12 +249,14 @@ async def inference(body: InferenceBody, request: Request, user=Depends(session.
     if not slots.try_acquire():
         raise HTTPException(503, "Model sunucusu şu an meşgul (bütün slotlar dolu). Biraz sonra tekrar deneyin.")
     try:
-        request_id = await run_in_threadpool(reserve, pool, user, body, body.idempotencyKey or uuid.uuid4().hex)
+        target = await llm.choose(await run_in_threadpool(endpoint_for, pool, body.modelId))
+        key = body.idempotencyKey or uuid.uuid4().hex
+        request_id = await run_in_threadpool(reserve, pool, user, body, key, target)
     except BaseException:
         slots.release()
         raise
     return StreamingResponse(
-        answer(pool, request_id, body, slots),
+        answer(pool, request_id, body, slots, target),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

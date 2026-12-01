@@ -30,7 +30,7 @@
 
   // Katalog modeli → ekran modeli. Sağlayıcı rengi ve harfi kimlikten türetilir (aynı sağlayıcı hep aynı renk).
   const toModel = (m, active = true) => ({
-    id: id(m.id), name: m.name, providerId: id(m.providerId), active,
+    id: id(m.id), name: m.name, providerId: id(m.providerId), active, servedBy: m.servedBy || 'local',
     letter: (m.providerName || m.name || '?').trim()[0].toLocaleUpperCase('tr'), color: COLORS[Number(m.providerId) % COLORS.length]
   });
   const toPeriod = (modelId, p) => ({ id: id(p.id), model: id(modelId), input: amount(p.inputPrice), output: amount(p.outputPrice), cache: amount(p.cacheHitPrice), validFrom: p.validFrom });
@@ -53,7 +53,7 @@
   async function customer(user) {
     const org = user.kind === 'organization', admin = user.role === 'admin';
     const [projects, keys, connections, models, requests, config] = await Promise.all([
-      api('/api/projects'), api('/api/keys'), optional(api('/api/mcp')).then(list => (Array.isArray(list) ? list : [])), api('/api/models'), allRequests(),
+      api('/api/projects'), api('/api/keys'), api('/api/mcp/connections'), api('/api/models'), allRequests(),
       optional(api('/api/inference/config'))
     ]);
     const [orgInfo, teams, members, subscription, discounts, invoices, balance, history] = await Promise.all([
@@ -109,12 +109,15 @@
     state.payments = invoices.flatMap((i, n) => (details[n]?.payments || []).map(p => ({ id: id(p.id), invoice: id(i.id), amount: amount(p.amount), method: p.method, reference: p.reference, status: p.status, at: p.paidAt })));
     state.balance = balance ? { available: amount(balance.available), history: history.map(h => ({ at: h.at, kind: h.kind, amount: amount(h.amount), requests: h.requests })) } : null;
     state.canManage = !org || admin;
+    state.spend = {};
+    if (org) await U.spendReport(state.filters.spendMonth);
   }
 
   async function provider() {
     const [profile, models] = await Promise.all([api('/api/provider'), api('/api/provider/models')]);
     const pid = id(profile.id);
-    state.providers = [{ id: pid, name: profile.name, email: profile.email, maxInstances: profile.maxInstances, running: profile.running }];
+    state.providers = [{ id: pid, name: profile.name, email: profile.email, maxInstances: profile.maxInstances, running: profile.running,
+      endpointUrl: profile.endpointUrl, hasEndpointKey: profile.hasEndpointKey }];
     state.managedProvider = pid;
     await catalog(models.map(m => ({ ...toModel({ ...m, providerId: profile.id, providerName: profile.name }, m.isActive), running: m.running })),
       modelId => api(`/api/provider/models/${modelId}/prices`));

@@ -1,6 +1,6 @@
 -- ural_seed.sql — sahibi: Ural Şenyılmaz. 50_business_rules.sql'den sonra çalışır.
 -- Beklenti: project_id 1 ve 2 kimlik seed'inden gelir (Anıl ile netleştirilecek). Yoksa FK hatasıyla durur.
--- key_hash değerleri demo metinlerinin özetidir; gerçek anahtar veya kimlik bilgisi yoktur.
+-- key_hash değerleri örnek metinlerin özetidir; gerçek anahtar veya kimlik bilgisi yoktur.
 
 INSERT INTO provider (provider_id, name, email, max_instances) VALUES
   (1, 'Anthropic', 'partners@anthropic.example.com', 4),
@@ -22,7 +22,7 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
 
 -- Çalışma alanındaki diğer modeller (src/data/models.js). Arayüz isteği model adıyla gönderir; ad katalogda
 -- yoksa 404 döner (#39). Adlar, sağlayıcılar, kapasiteler ve fiyatlar arayüzdekiyle aynıdır. Beta: yanıtı bütün
--- modeller için yerel model üretir. Kimlikler 11'den başlar; demo verisinin 3–10 aralığıyla çakışmaz.
+-- modeller için yerel model üretir. Kimlikler 11'den başlar; örnek verinin (db/sample) 3–10 aralığıyla çakışmaz.
 INSERT INTO provider (provider_id, name, email, max_instances) VALUES
   (11, 'Google', 'partners@google.example.com', 8),
   (12, 'DeepSeek', 'partners@deepseek.example.com', 3),
@@ -44,9 +44,9 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
 
 -- key_id 3 iptal edilmiş anahtardır.
 INSERT INTO api_key (key_id, project_id, label, key_hash, key_hint, created_at, revoked_at) VALUES
-  (1, 1, 'development-key', SHA2('demo-development-key', 256), 'a9f2', '2026-07-28 09:12:00.000000', NULL),
-  (2, 2, 'research-key', SHA2('demo-research-key', 256), 'b4c8', '2026-07-30 13:40:00.000000', NULL),
-  (3, 1, 'old-ci-key', SHA2('demo-old-ci-key', 256), '0e5b', '2026-07-25 08:00:00.000000', '2026-09-15 07:30:00.000000');
+  (1, 1, 'development-key', SHA2('seed-development-key', 256), 'a9f2', '2026-07-28 09:12:00.000000', NULL),
+  (2, 2, 'research-key', SHA2('seed-research-key', 256), 'b4c8', '2026-07-30 13:40:00.000000', NULL),
+  (3, 1, 'old-ci-key', SHA2('seed-old-ci-key', 256), '0e5b', '2026-07-25 08:00:00.000000', '2026-09-15 07:30:00.000000');
 
 INSERT INTO mcp_connection (mcp_id, project_id, name, server_url) VALUES
   (1, 1, 'Documentation', 'https://docs.example.com/mcp'),

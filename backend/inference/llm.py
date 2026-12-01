@@ -1,7 +1,11 @@
-"""Client for the local model: llama.cpp `llama-server`, OpenAI compatible (`POST {LLM_BASE_URL}/chat/completions`).
+"""Client for the model servers, all OpenAI compatible (`POST {base}/chat/completions`).
 
-Beta: every catalog model is served by one local model (LLM_MODEL, default qwen3-0.6b). This module only talks to
-the model server; reserving capacity and charging the request happen in backend.inference.routes.
+Where a request goes (`choose`):
+  * the provider's own server, when the provider has set one (provider.endpoint_url) and it answers a short probe;
+  * otherwise the platform's local llama.cpp `llama-server` (LLM_BASE_URL, LLM_MODEL), as the fallback.
+The chosen `Target` is decided before the request is reserved, so inference_request.served_model always records
+who really answered. This module only talks to model servers; reserving capacity and charging the request happen
+in backend.inference.routes.
 
     async for event in stream_chat(messages, max_tokens=512, temperature=0.7):
         if isinstance(event, Delta): ...      # text to show
@@ -13,6 +17,7 @@ the user. Its tokens are still counted as output tokens by the server, which the
 """
 
 import json
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
@@ -54,6 +59,69 @@ class Usage:
 
 def served_model() -> str:
     return env("LLM_MODEL", "qwen3-0.6b")
+
+
+@dataclass(frozen=True)
+class Target:
+    """One model server. `served` is what inference_request.served_model records (VARCHAR(64))."""
+
+    base_url: str
+    model: str  # model name sent to the server
+    served: str
+    api_key: str | None = None
+    provider: str | None = None  # provider name when the provider's own server answers
+    fallback: bool = False  # True: the provider has a server, but it did not answer the probe
+
+    @property
+    def by(self) -> str:
+        return "provider" if self.provider else "local"
+
+
+def local_target(fallback: bool = False) -> Target:
+    return Target(base_url(), served_model(), served_model(), fallback=fallback)
+
+
+def provider_target(endpoint_url: str, api_key: str | None, model: str, provider: str) -> Target:
+    return Target(endpoint_url.rstrip("/"), model, f"{provider} · {model}"[:64], api_key or None, provider)
+
+
+# Probe results per server, so a request does not wait for a dead provider every time: base_url -> (ok, checked_at).
+_probes: dict[str, tuple[bool, float]] = {}
+PROBE_TTL = 30.0
+
+
+def forget(base: str | None = None) -> None:
+    """Drops cached probe results (one server, or all): the next request probes again."""
+    if base is None:
+        _probes.clear()
+    else:
+        _probes.pop(base.rstrip("/"), None)
+
+
+async def probe(target: Target) -> bool:
+    """True when the server answers GET {base}/models within a few seconds (any HTTP answer below 500)."""
+    known = _probes.get(target.base_url)
+    if known and time.monotonic() - known[1] < PROBE_TTL:
+        return known[0]
+    headers = {"Authorization": f"Bearer {target.api_key}"} if target.api_key else {}
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(3.0)) as client:
+            ok = (await client.get(target.base_url + "/models", headers=headers)).status_code < 500
+    except httpx.HTTPError:
+        ok = False
+    _probes[target.base_url] = (ok, time.monotonic())
+    return ok
+
+
+async def choose(endpoint: dict | None) -> Target:
+    """The provider's server if it has one that answers, else the local llama.cpp server.
+
+    endpoint: {"url", "key", "model", "provider"} for the requested catalog model, or None when its provider has no
+    server of its own."""
+    if not endpoint or not endpoint.get("url"):
+        return local_target()
+    target = provider_target(endpoint["url"], endpoint.get("key"), endpoint["model"], endpoint["provider"])
+    return target if await probe(target) else local_target(fallback=True)
 
 
 def base_url() -> str:
@@ -115,22 +183,29 @@ def usage_from(chunk: dict) -> Usage | None:
     return Usage(prompt, completion, cached)
 
 
-async def stream_chat(messages: list[dict], max_tokens: int, temperature: float) -> AsyncIterator[Delta | Usage]:
-    """Yield Delta events while the answer streams, then exactly one Usage event."""
+async def stream_chat(
+    messages: list[dict], max_tokens: int, temperature: float, target: Target | None = None
+) -> AsyncIterator[Delta | Usage]:
+    """Yield Delta events while the answer streams, then exactly one Usage event. Default target: the local server."""
+    target = target or local_target()
     payload = {
-        "model": served_model(),
+        "model": target.model,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
         "max_tokens": max_tokens,
         "temperature": temperature,
-        "chat_template_kwargs": {"enable_thinking": False},
     }
+    if not target.provider:  # llama-server option; other servers may reject unknown fields
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     think = ThinkFilter()
     usage = None
     try:
+        headers = {"Authorization": f"Bearer {target.api_key}"} if target.api_key else {}
         async with httpx.AsyncClient(transport=transport, timeout=timeouts()) as client:
-            async with client.stream("POST", base_url() + "/chat/completions", json=payload) as response:
+            async with client.stream(
+                "POST", target.base_url + "/chat/completions", json=payload, headers=headers
+            ) as response:
                 if response.status_code != 200:
                     await response.aread()
                     raise LLMError(f"model server answered {response.status_code}")

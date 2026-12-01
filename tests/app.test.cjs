@@ -6,14 +6,14 @@ const { fixture } = require('./helpers/fixture.cjs');
 
 const INDIVIDUAL = { kind: 'individual', id: '2', customerId: '2', name: 'Deniz Kaya', email: 'deniz@example.com', role: null, mustChangePassword: false };
 const PROVIDER = { kind: 'provider', id: '3', customerId: null, name: 'Açık Model Lab', email: 'lab@example.com', role: null, mustChangePassword: false };
-const model = { id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
+const model = { id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', servedBy: 'provider', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
 const period = { id: 1, inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', validFrom: '2026-10-01T00:00:00Z' };
 const request = { id: 9, projectId: 1, projectName: 'personal-sandbox', keyId: 3, keyLabel: 'dev-key', modelId: 1, modelName: 'Claude Sonnet', providerName: 'Anthropic', servedModel: 'qwen3', status: 'success', errorCode: null, inputTokens: 100, outputTokens: 50, cacheHitTokens: 0, cost: '0.00105000', createdAt: '2026-11-20T10:00:00Z', finishedAt: '2026-11-20T10:00:01Z', durationMs: 800 };
 
 const ROUTES = {
   'GET /api/projects': [{ id: 1, name: 'personal-sandbox', teamIds: [], requests: 1, cost: '0.00105000' }],
   'GET /api/keys': [{ id: 3, label: 'dev-key', hint: 'a9f2', projectId: 1, projectName: 'personal-sandbox', ownerUserId: null, ownerName: null, createdAt: '2026-11-01T10:00:00Z', revokedAt: null }],
-  'GET /api/mcp': [],
+  'GET /api/mcp/connections': [],
   'GET /api/models': [model],
   'GET /api/models/1/prices': [period],
   'GET /api/requests': { items: [request], total: 1, page: 1, pageSize: 1000 },
@@ -99,7 +99,7 @@ test('yeni API anahtarı sunucuda oluşturulur ve düz hâli bir kez gösterilir
 });
 
 test('mesaj /api/inference akışıyla yanıtlanır; tokenlar ve maliyet yanıtın altında görünür', async t => {
-  const events = ['event: start\ndata: {"requestId": "77", "servedModel": "qwen3"}\n\n', 'event: delta\ndata: {"text": "Merhaba!"}\n\n',
+  const events = ['event: start\ndata: {"requestId": "77", "servedModel": "Anthropic · Claude Sonnet", "servedBy": "provider", "provider": "Anthropic", "fallback": false}\n\n', 'event: delta\ndata: {"text": "Merhaba!"}\n\n',
     'event: done\ndata: {"requestId": "77", "status": "success", "inputTokens": 12, "outputTokens": 3, "cacheHitTokens": 0, "cost": "0.00008100"}\n\n'];
   const chunks = events.map(e => new TextEncoder().encode(e));
   const stream = { ok: true, status: 200, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { value: undefined, done: true }) }) } };
@@ -115,6 +115,7 @@ test('mesaj /api/inference akışıyla yanıtlanır; tokenlar ve maliyet yanıt�
   assert.deepEqual(sent.messages, [{ role: 'user', content: 'Selam' }]);
   assert.match(q('.conversation').textContent, /Merhaba!/);
   assert.match(q('.message-footer').textContent, /12 giriş.*3 çıkış/);
+  assert.match([...w.document.querySelectorAll('[data-answered-by]')].at(-1).textContent, /SAĞLAYICI SUNUCUSU · Anthropic/);
 });
 
 test('sağlayıcı hesabı yalnızca sağlayıcı panelini ve kendi istatistiklerini görür', async t => {

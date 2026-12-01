@@ -8,11 +8,14 @@ GET   /api/provider/models/{id}/prices          modelin bütün fiyat dönemleri
 POST  /api/provider/models/{id}/prices          yeni fiyat dönemi; geçmiş tarih reddedilir
 PATCH /api/provider/models/{id}                 yayından kaldır / yayına al
 GET   /api/provider/stats?period=YYYY-MM        model bazında toplu kullanım ve gelir; müşteri bilgisi yok
+PUT   /api/provider/endpoint                    kendi model sunucusu (OpenAI uyumlu adres + isteğe bağlı anahtar); null: kaldır
+POST  /api/provider/endpoint/test               sunucu yoklaması: cevap veriyor mu (istekler buna göre oraya ya da yedeğe gider)
 
 Başka sağlayıcının modeli 404 döner (karar: var olduğu belli olmaz; sprint belgesindeki U6 kabul ölçütü buna göre).
 Ad ve parola değişikliği Anıl'ın hesap uçlarındadır (backend/identity/profile.py).
 """
 
+import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated
@@ -22,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import session
 from ..db import call, connection
+from ..inference import llm
 from . import queries
 from .routes import Amount, PricePeriod, rows
 from .scope import one
@@ -65,6 +69,18 @@ class Profile(BaseModel):
     email: str
     maxInstances: int
     running: int
+    endpointUrl: str | None = None
+    hasEndpointKey: bool = False
+
+
+class Endpoint(Body):
+    """endpointUrl: OpenAI uyumlu taban adres (…/v1); null kaldırır. apiKey: null eskisini korur, "" siler.
+
+    Bilinen eksik: anahtar veritabanında düz metin saklanır (gerekçe ve çözüm: db/24_provider_endpoint.sql).
+    Hiçbir cevapta geri döndürülmez; Profile yalnızca hasEndpointKey verir."""
+
+    endpointUrl: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)] | None
+    apiKey: Annotated[str, StringConstraints(strip_whitespace=True, max_length=512)] | None = None
 
 
 class ProviderModel(BaseModel):
@@ -119,7 +135,8 @@ def profile(user=Depends(provider), conn=Depends(connection)):
         conn,
         "SELECT p.provider_id AS id, p.name, p.email, p.max_instances AS maxInstances,"
         " (SELECT COUNT(*) FROM inference_request r JOIN model_price mp ON mp.price_id = r.price_id"
-        "  JOIN ai_model m ON m.model_id = mp.model_id WHERE r.status = 'running' AND m.provider_id = p.provider_id) AS running"
+        "  JOIN ai_model m ON m.model_id = mp.model_id WHERE r.status = 'running' AND m.provider_id = p.provider_id) AS running,"
+        " p.endpoint_url AS endpointUrl, p.endpoint_key IS NOT NULL AS hasEndpointKey"
         " FROM provider p WHERE p.provider_id = %s",
         (provider_id(user),),
     )
@@ -196,6 +213,48 @@ def set_active(model_id: int, body: Activity, user=Depends(provider), conn=Depen
 @router.get("/stats", response_model=list[ModelStats])
 def stats(period: Period | None = Query(default=None), user=Depends(provider), conn=Depends(connection)):
     return queries.provider_stats(conn, provider_id(user), period or datetime.now(ISTANBUL).strftime("%Y-%m"))
+
+
+URL = re.compile(r"^https?://[^/@?#\s]+(/\S*)?$")
+
+
+@router.put("/endpoint", response_model=Profile)
+def set_endpoint(body: Endpoint, user=Depends(provider), conn=Depends(connection)):
+    """Sağlayıcının kendi sunucusu. Adres verilmezse (null) sunucu ve anahtar kaldırılır; istekler yerel yedeğe gider."""
+    if body.endpointUrl is None:
+        args: tuple = (None, None, provider_id(user))
+        sql = "UPDATE provider SET endpoint_url = %s, endpoint_key = %s WHERE provider_id = %s"
+    else:
+        if not URL.match(body.endpointUrl) or "?" in body.endpointUrl:
+            raise HTTPException(400, "Sunucu adresi http(s) olmalı; kullanıcı adı, parola ya da sorgu içeremez.")
+        url = body.endpointUrl.rstrip("/")
+        if body.apiKey is None:
+            sql, args = "UPDATE provider SET endpoint_url = %s WHERE provider_id = %s", (url, provider_id(user))
+        else:
+            sql = "UPDATE provider SET endpoint_url = %s, endpoint_key = %s WHERE provider_id = %s"
+            args = (url, body.apiKey or None, provider_id(user))
+    with conn.cursor() as cur:
+        cur.execute(sql, args)
+    llm.forget(body.endpointUrl.rstrip("/") if body.endpointUrl else None)
+    return profile(user, conn)
+
+
+def endpoint_row(user=Depends(provider), conn=Depends(connection)) -> dict:
+    return one(
+        conn,
+        "SELECT name AS provider, endpoint_url AS url, endpoint_key AS `key` FROM provider WHERE provider_id = %s",
+        (provider_id(user),),
+    )
+
+
+@router.post("/endpoint/test")
+async def test_endpoint(row=Depends(endpoint_row)):
+    """Sunucu şu an cevap veriyor mu? Önbelleği atlar; istekler yönlendirilirken aynı yoklama kullanılır."""
+    if not row["url"]:
+        return {"configured": False, "reachable": False}
+    target = llm.provider_target(row["url"], row["key"], "probe", row["provider"])
+    llm.forget(target.base_url)
+    return {"configured": True, "reachable": await llm.probe(target)}
 
 
 def install(app) -> None:

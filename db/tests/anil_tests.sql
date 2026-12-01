@@ -56,7 +56,7 @@ CALL anil_eq('schema: eleven enforced CHECK constraints',
    AND table_name IN ('customer','individual_user','organization','org_user','team','project')), 11);
 
 CALL anil_eq('seed: organization id 1', (SELECT org_name FROM organization WHERE customer_id = 1), 'UKUŞ Workspace');
-CALL anil_eq('seed: individual id 2', (SELECT full_name FROM individual_user WHERE customer_id = 2), 'Demo Kullanıcı');
+CALL anil_eq('seed: individual id 2', (SELECT full_name FROM individual_user WHERE customer_id = 2), 'Deniz Kaya');
 CALL anil_eq('seed: projects 1 and 2 are available to Ural',
   (SELECT COUNT(*) FROM project WHERE project_id IN (1,2) AND customer_id = 1), 2);
 CALL anil_eq('seed: individual owns a project directly', (SELECT customer_id FROM project WHERE project_id = 3), 2);

@@ -1,6 +1,6 @@
 """Model kataloğu, fiyat dönemleri, API anahtarları ve istek kayıtları (U5).
 
-GET    /api/models                           yayındaki modeller ve geçerli/sonraki fiyat
+GET    /api/models                           yayındaki modeller, geçerli/sonraki fiyat ve yanıtlayan sunucu (servedBy)
 GET    /api/models/{id}/prices               modelin bütün fiyat dönemleri (eskiden yeniye)
 GET    /api/keys[?projectId=]                hesabın görebildiği anahtarlar (düz anahtar hiç dönmez)
 POST   /api/keys                             yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
@@ -47,6 +47,8 @@ class CatalogModel(BaseModel):
     nextOutputPrice: Amount | None = None
     nextCacheHitPrice: Amount | None = None
     nextValidFrom: datetime | None = None
+    # provider: istekler sağlayıcının kendi sunucusuna gider (cevap vermezse yerel yedeğe); local: yerel llama.cpp.
+    servedBy: Literal["provider", "local"] = "local"
 
 
 class PricePeriod(BaseModel):
@@ -121,7 +123,12 @@ def rows(conn, sql: str, args: tuple) -> list[dict]:
 
 @router.get("/models", response_model=list[CatalogModel])
 def models(user=Depends(session.current_user), conn=Depends(connection)):
-    return queries.list_models(conn)
+    own_server = {
+        r["provider_id"] for r in rows(conn, "SELECT provider_id FROM provider WHERE endpoint_url IS NOT NULL", ())
+    }
+    return [
+        {**m, "servedBy": "provider" if m["providerId"] in own_server else "local"} for m in queries.list_models(conn)
+    ]
 
 
 @router.get("/models/{model_id}/prices", response_model=list[PricePeriod])

@@ -110,7 +110,7 @@ def test_stopping_the_stream_finishes_the_request_as_cancelled(monkeypatch):
         routes, "finish", lambda pool, rid, status, usage=None, code=None: finished.append((rid, status, code))
     )
 
-    async def endless(messages, max_tokens, temperature):
+    async def endless(messages, max_tokens, temperature, target=None):
         yield llm.Delta("ilk parça")
         await anyio.sleep_forever()
         yield llm.Delta("hiç gelmez")

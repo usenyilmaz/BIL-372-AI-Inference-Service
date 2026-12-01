@@ -95,11 +95,9 @@ def as_user(db_client):
     from backend import session
 
     accounts = {
-        ("organization", 1): dict(customerId="1", role="admin", name="Demo Kullanıcı", email="user@example.com"),
-        ("organization", 2): dict(
-            customerId="1", role="developer", name="Platform Üyesi", email="platform@example.com"
-        ),
-        ("individual", 2): dict(customerId="2", role=None, name="Demo Kullanıcı", email="user@example.com"),
+        ("organization", 1): dict(customerId="1", role="admin", name="Deniz Kaya", email="user@example.com"),
+        ("organization", 2): dict(customerId="1", role="developer", name="Burak Yılmaz", email="platform@example.com"),
+        ("individual", 2): dict(customerId="2", role=None, name="Deniz Kaya", email="user@example.com"),
         ("admin", 0): dict(customerId=None, role=None, name="Platform yöneticisi", email="admin@example.test"),
     }
 

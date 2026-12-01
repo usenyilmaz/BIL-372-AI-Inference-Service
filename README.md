@@ -15,16 +15,19 @@ Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** aras�
 Windows'ta depo klasöründe tek komut (Git, Python 3.12 ve MySQL 8.0 kurulu olmalı):
 
 ```powershell
-.un-local.cmd -Demo
+.\run-local.cmd -Sample
 ```
 
-Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-demo-2026`):
+Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-sample-2026`):
 
 | Hesap | E-posta |
 | --- | --- |
 | Bireysel | `user@example.com` |
 | Kurum yöneticisi | `elif@workspace.example` |
 | Sağlayıcı | `ops@openlab.example` |
+| Platform yöneticisi | `admin@ukus.local` |
+
+Bütün hesaplar (geliştirici, görüntüleyici, diğer sağlayıcılar): [docs/ornek-hesaplar.md](docs/ornek-hesaplar.md).
 
 Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her ekran çalışır. Ayrıntılar: [Tek komutla çalıştırma](#tek-komutla-çalıştırma-windows), [Örnek veri](#örnek-veri).
 
@@ -33,6 +36,8 @@ Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her e
 | ![Çalışma alanı](docs/ekranlar/calisma-alani.png) | ![Genel bakış](docs/ekranlar/genel-bakis.png) |
 | **Faturalandırma (kurumsal)** | **Sağlayıcı paneli** |
 | ![Faturalandırma](docs/ekranlar/faturalandirma.png) | ![Sağlayıcı paneli](docs/ekranlar/saglayici-paneli.png) |
+| **Organizasyon** | **Bakiye (bireysel)** |
+| ![Organizasyon](docs/ekranlar/organizasyon.png) | ![Bakiye](docs/ekranlar/bakiye.png) |
 
 ## MySQL görev planı
 
@@ -59,7 +64,7 @@ Yapılmış adımlar atlanır, böylece her seferinde aynı komut kullanılır:
 4. **Model:** llama.cpp'yi WSL'e kurar (yoksa) ve llama-server + Qwen3-0.6B'yi ayrı pencerede başlatır (`127.0.0.1:8080`; ilk seferde ~640 MB model iner).
 5. **Backend:** `http://127.0.0.1:3000`'de başlatır. Ctrl+C ile durur.
 
-Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Demo` siteyi dolduran [örnek veriyle](#örnek-veri) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. Adım adım kurulum aşağıda.
+Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Sample` siteyi dolduran [örnek veriyle](#örnek-veri) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. Adım adım kurulum aşağıda.
 
 ### MySQL root parolasını sıfırlama
 
@@ -202,10 +207,10 @@ Komut `db/` altındaki numaralı şema dosyalarını ad sırasıyla (`00`, `10`,
 Örnek veri yalnızca testlerin ihtiyaç duyduğu birkaç satırdır. Ekranları dolu görmek için veritabanını örnek veriyle kur:
 
 ```bash
-python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd -Demo
+python -m tools.db_setup --reset --sample     # ya da Windows'ta: .\run-local.cmd -Sample
 ```
 
-[db/demo/demo_data.sql](db/demo/demo_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden site her gün güncel görünür:
+[db/sample/sample_data.sql](db/sample/sample_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden site her gün güncel görünür:
 
 - **Kurum ekibi:** 7 üye (yönetici, geliştirici, görüntüleyici), 3 takım, takımlara bağlı projeler.
 - **Kullanım:** son ~90 güne yayılmış ~1.400 istek; 5 model, 3 sağlayıcı; başarılı, hatalı ve iptal edilmiş istekler.
@@ -214,7 +219,7 @@ python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd 
 - **Bakiye:** bireysel hesapta yüklemeler (biri başarısız) ve günlük kullanım hareketleri.
 - **Erişim:** sahipli API anahtarları ve MCP bağlantıları.
 
-Örnek hesapların hepsinin parolası **`ukus-demo-2026`**:
+Örnek hesapların hepsinin parolası **`ukus-sample-2026`**:
 
 | Hesap | E-posta | Ne görülür? |
 | --- | --- | --- |
@@ -223,7 +228,7 @@ python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd 
 | Kurum geliştiricisi | `mert@workspace.example` | yalnızca kendi takımının projeleri ve istekleri |
 | Kurum görüntüleyicisi | `can@workspace.example` | salt okunur ekranlar |
 | Sağlayıcı | `ops@openlab.example` | kapasite, modeller, fiyat dönemleri, dönem istatistikleri |
-| Platform yöneticisi | `.env`'deki `ADMIN_EMAIL` | indirim kataloğu, fatura kesme |
+| Platform yöneticisi | `admin@ukus.local` (`.env`'deki `ADMIN_EMAIL`; `-Sample` yoksa yazar) | sağlayıcı açma, parola sıfırlama, indirim kataloğu, fatura kesme |
 
 Örnek veri geliştirme veritabanı içindir; testler kendi atılabilir şemalarını kurar ve bundan etkilenmez.
 
@@ -300,7 +305,7 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
    .venv\Scripts\python.exe -m pytest tests/identity_api -q
    ```
 
-6. **Elle deneme:** `python -m tools.db_setup --reset --demo`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [örnek hesaplardan](#örnek-veri) biriyle giriş yap.
+6. **Elle deneme:** `python -m tools.db_setup --reset --sample`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [örnek hesaplardan](#örnek-veri) biriyle giriş yap.
 
 ### Sık karşılaşılan sorunlar
 
@@ -327,12 +332,21 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 | MCP bağlantıları | Projeye göre listeleme, ekleme, düzenleme, silme, açma/kapatma; kimlik bilgisi gömülü URL'ler ve yerel geliştirme dışındaki HTTP adresleri reddedilir |
 | Projeler | Yeni proje (kurumsal hesapta takımlara bağlı), projeye geçiş, istek ve maliyet |
 | Organizasyon | (Kurumsal) ad, takımlar, üyeler; yönetici geçici parolayla üye ekler, rol değiştirir, üyeyi takıma ekler veya çıkarır (son yönetici korunur) |
-| Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
+| Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, harcama raporu (proje bazında; yöneticiye en çok harcayan üyeler), kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
 | Bakiye | (Bireysel) kullanılabilir bakiye, bakiye yükleme (simülasyon), yüklemeler ve günlük kullanım hareketleri |
-| Sağlayıcı paneli | (Sağlayıcı hesabı) kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
+| Sağlayıcı paneli | (Sağlayıcı hesabı) kendi model sunucusunu bağlama (OpenAI uyumlu adres + anahtar, bağlantı denemesi), kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
 | Platform yönetimi | (Platform yöneticisi) sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |
 
 Hesap türü menüyü belirler: bireysel ve kurumsal hesaplar müşteri ekranlarını, sağlayıcı yalnızca kendi panelini, platform yöneticisi platform ekranını görür. Kurumsal görüntüleyici ekranları görür ama değiştiremez. Hesap penceresinden (sol alttaki kullanıcı) ad ve parola değiştirilir, çıkış yapılır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+
+## Model sunucuları: sağlayıcı sunucusu ve yerel yedek
+
+- Sağlayıcı, panelindeki **Model sunucun** bölümünden kendi OpenAI uyumlu sunucusunu bağlar (`…/v1` adresi ve isteğe bağlı anahtar). Anahtar API'de hiç geri döndürülmez.
+- Bir modele istek gelince sağlayıcının sunucusu kısa bir yoklamaya (`GET …/models`, 3 sn, 30 sn önbellek) cevap veriyorsa istek oraya gider. Sunucu tanımlı değilse ya da cevap vermiyorsa platformun yerel llama.cpp sunucusu (`LLM_BASE_URL`, `LLM_MODEL`) **yedek** olarak yanıtlar.
+- Karar istek ayrılmadan önce verilir; yanıtlayan sunucu `inference_request.served_model`'e yazılır (ör. `Açık Model Lab · Llama 3.1 8B` ya da `qwen3-0.6b`).
+- Arayüz bunu her yerde gösterir: model kartında *Sağlayıcı sunucusu* / *Yerel model* etiketi, mesaj kutusunun altında isteğin nereye gideceği, her yanıtın üstünde *SAĞLAYICI SUNUCUSU*, *YEREL MODEL* ya da *YEREL YEDEK · sağlayıcı sunucusu cevap vermedi*.
+- **Bilinen eksik — anahtar şifrelenmeden saklanır.** `provider.endpoint_key` veritabanında düz metindir. Gerekçe: proje beta ve yerel kurulumda çalışıyor, veritabanına yalnızca uygulama ve yönetici erişiyor, anahtar API'den hiç dönmüyor; parola gibi tek yönlü özetlenemez çünkü sağlayıcı sunucusuna her istekte aynen gönderilir. Şifreleme bir anahtar yönetimi kararı (gizli anahtar nerede durur, nasıl döndürülür) gerektirdiği için bu sprintte yapılmadı. Gerçek kullanımdan önce: uygulama katmanında AES-GCM ile şifreleme (gizli anahtar veritabanında değil `.env`'de ayrı bir değişkende) ya da bir gizli bilgi yöneticisi.
+- Örnek veride Açık Model Lab'ın sunucusu yerel llama-server'ı gösterir (`http://127.0.0.1:8080/v1`), böylece yönlendirme lokalde de görülür.
 
 ## Veri ve maliyet davranışı
 
@@ -367,7 +381,7 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `src/store.js` — hesabın verilerini API'den ekranların biçimine yükler.
 - `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
 - `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/catalog`, `backend/inference`, `backend/billing`); her alanın SQL sorguları kendi `queries.py` dosyasındadır, uç noktalar `routes.py` / `auth.py` / `org.py` gibi dosyalarda.
-- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), örnek veri (`db/demo/`) ve SQL testleri (`db/tests/`).
+- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), örnek veri (`db/sample/`) ve SQL testleri (`db/tests/`).
 - `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
 - `deploy/` — `docker-compose.yml` (Docker ile MySQL 8.4) ve `wsl/llama-server.sh` (Windows'ta WSL ile model sunucusu).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.

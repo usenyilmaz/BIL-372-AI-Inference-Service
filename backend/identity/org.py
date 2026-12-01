@@ -12,6 +12,7 @@ DELETE /api/org/members/{id}             üyeyi kapatır (yönetici)
 
 Kurum kimliği her zaman oturumdan gelir; başka kurumun takımı ya da üyesi 404 döner.
 """
+
 from decimal import Decimal
 from typing import Literal
 

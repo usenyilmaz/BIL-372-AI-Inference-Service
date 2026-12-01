@@ -10,15 +10,15 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45202, MESSAGE_TEXT = 'IDENTITY_SEED_REQUIRES_FRESH_SCHEMA';
   END IF;
   CALL sp_customer_create('billing@example.com', 'organization', 'UKUŞ Workspace', @anil_org_id);
-  CALL sp_customer_create('user@example.com', 'individual', 'Demo Kullanıcı', @anil_individual_id);
+  CALL sp_customer_create('user@example.com', 'individual', 'Deniz Kaya', @anil_individual_id);
 
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
     START TRANSACTION;
     INSERT INTO org_user (user_id, organization_id, email, full_name, role) VALUES
-      (1, @anil_org_id, 'user@example.com', 'Demo Kullanıcı', 'admin'),
-      (2, @anil_org_id, 'platform@example.com', 'Platform Üyesi', 'developer'),
-      (3, @anil_org_id, 'research@example.com', 'Araştırma Üyesi', 'developer');
+      (1, @anil_org_id, 'user@example.com', 'Deniz Kaya', 'admin'),
+      (2, @anil_org_id, 'platform@example.com', 'Burak Yılmaz', 'developer'),
+      (3, @anil_org_id, 'research@example.com', 'Selin Arslan', 'developer');
     INSERT INTO team (team_id, organization_id, name) VALUES
       (1, @anil_org_id, 'Platform'),
       (2, @anil_org_id, 'Araştırma');

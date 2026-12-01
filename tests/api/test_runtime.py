@@ -73,7 +73,7 @@ def test_the_slot_is_released_when_the_user_stops(monkeypatch):
     finished = record_finish(monkeypatch)
     monkeypatch.setattr(runtime, "keep_alive", lambda *a, **k: asyncio.sleep(3600))
 
-    async def endless(messages, max_tokens, temperature):
+    async def endless(messages, max_tokens, temperature, target=None):
         yield llm.Delta("ilk")
         await asyncio.sleep(3600)
         yield llm.Delta("gelmez")
@@ -100,7 +100,7 @@ def test_a_reaped_request_stops_streaming_without_a_charge(monkeypatch):
 
     monkeypatch.setattr(runtime, "keep_alive", expire_now)
 
-    async def slow(messages, max_tokens, temperature):
+    async def slow(messages, max_tokens, temperature, target=None):
         yield llm.Delta("ilk")
         await asyncio.sleep(0.05)
         yield llm.Delta("ikinci")
