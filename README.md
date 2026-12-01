@@ -10,7 +10,29 @@ Arayüzde gömülü örnek veri yoktur: her ekran girişten sonra API'den beslen
 
 Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** arasında geçiş yap. İlk açılışta Obsidian seçilir; sonraki açılışlarda tercih hatırlanır. Tema değiştirmek sohbeti, yazılan mesajı veya sayfa durumunu sıfırlamaz. Tarayıcı depolaması kapalı olduğunda geçiş yine çalışır; tercih kaydedilmez.
 
-Geçici alternatif prototipler ve tasarım galerileri kaldırılmıştır.
+## Hızlı başlangıç
+
+Windows'ta depo klasöründe tek komut (Git, Python 3.12 ve MySQL 8.0 kurulu olmalı):
+
+```powershell
+.un-local.cmd -Demo
+```
+
+Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-demo-2026`):
+
+| Hesap | E-posta |
+| --- | --- |
+| Bireysel | `user@example.com` |
+| Kurum yöneticisi | `elif@workspace.example` |
+| Sağlayıcı | `ops@openlab.example` |
+
+Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her ekran çalışır. Ayrıntılar: [Tek komutla çalıştırma](#tek-komutla-çalıştırma-windows), [Örnek veri](#örnek-veri).
+
+| Çalışma alanı | Genel bakış |
+| --- | --- |
+| ![Çalışma alanı](docs/ekranlar/calisma-alani.png) | ![Genel bakış](docs/ekranlar/genel-bakis.png) |
+| **Faturalandırma (kurumsal)** | **Sağlayıcı paneli** |
+| ![Faturalandırma](docs/ekranlar/faturalandirma.png) | ![Sağlayıcı paneli](docs/ekranlar/saglayici-paneli.png) |
 
 ## MySQL görev planı
 

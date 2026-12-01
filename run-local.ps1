@@ -2,7 +2,7 @@
 #
 #   .\run-local.cmd            eksikleri kurar, llama-server'ı ayrı pencerede, backend'i bu pencerede başlatır
 #   .\run-local.cmd -Reset     'ukus' veritabanını silip örnek verilerle yeniden kurar
-#   .\run-local.cmd -Demo      'ukus'u silip siteyi dolduran demo verisiyle kurar (README > Demo verisi)
+#   .\run-local.cmd -Demo      'ukus'u silip siteyi dolduran örnek veriyle kurar (README > Örnek veri)
 #   .\run-local.cmd -NoLlm     model sunucusunu başlatmaz (yalnızca backend)
 #
 # Adımlar (yapılmış olanlar atlanır):
