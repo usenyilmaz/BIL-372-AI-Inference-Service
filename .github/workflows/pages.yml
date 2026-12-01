@@ -1,5 +1,9 @@
 # Siteyi GitHub Pages'e yayınlar: https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/
-# Pages yalnızca statik dosyaları sunar; giriş ve veriler için index.html'deki <meta name="ukus-api"> sunucusu gerekir.
+# Pages yalnızca statik dosyaları sunar; giriş ve veriler bir UKUŞ sunucusundan gelir. Sunucu adresi repo değişkeni
+# UKUS_API_URL'den (Settings > Secrets and variables > Actions > Variables) index.html'deki <meta name="ukus-api">'ye
+# yazılır. Adres herkese açık olur (sayfanın kaynağında görünür); bu yüzden secret değil değişken kullanılır.
+# Değişken boşsa site sunucusuz yayınlanır ve giriş kartı bunu açıklar; kullanıcı yine de kendi adresini girebilir.
+# GEÇİCİ: kalıcı sunucu kurulana kadar UKUS_API_URL bir tünel adresidir (ör. geliştiricinin bilgisayarına ngrok).
 # Yalnızca statik dosyalar yayınlanır (index.html, styles.css, src/, assets/); backend, db, docs ve .env yayınlanmaz.
 name: Pages
 
@@ -9,6 +13,7 @@ on:
   push:
     branches: [main]
     paths: [index.html, styles.css, 'src/**', 'assets/**', .github/workflows/pages.yml]
+  # UKUS_API_URL değişince: Actions > Pages > Run workflow.
   workflow_dispatch:
 
 permissions:
@@ -36,6 +41,18 @@ jobs:
           cp index.html styles.css _site/
           cp -r src assets _site/
           touch _site/.nojekyll
+      - name: Sunucu adresi (repo değişkeni UKUS_API_URL)
+        env:
+          UKUS_API_URL: ${{ vars.UKUS_API_URL }}
+        run: |
+          if [ -n "$UKUS_API_URL" ]; then
+            # Yalnızca https://alan-adı[:port] biçimi kabul edilir; sayfaya başka bir şey yazılamaz.
+            if ! printf '%s' "$UKUS_API_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$'; then
+              echo "UKUS_API_URL geçersiz: https://alan-adi biçiminde olmalı" >&2; exit 1
+            fi
+            sed -i "s#<meta name=\"ukus-api\" content=\"\">#<meta name=\"ukus-api\" content=\"${UKUS_API_URL%/}\">#" _site/index.html
+          fi
+          grep -o '<meta name="ukus-api"[^>]*>' _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

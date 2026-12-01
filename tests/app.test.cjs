@@ -29,7 +29,8 @@ const ROUTES = {
 };
 
 // me: oturumdaki hesap (null → 401). Her çağrı calls'a yazılır.
-function server({ me = INDIVIDUAL, down = false, stream, pages = false } = {}) {
+// remote: sayfa backend'siz bir sitede (Pages), UKUŞ sunucusu 127.0.0.1:3000'de; giriş jetonu X-UKUS-Session başlığıyla döner.
+function server({ me = INDIVIDUAL, down = false, stream, pages = false, remote = false } = {}) {
   const calls = [];
   const json = { get: name => (name.toLowerCase() === 'content-type' ? 'application/json' : null) };
   const respond = (status, data) => ({ ok: status < 400, status, headers: json, json: async () => data });
@@ -40,11 +41,17 @@ function server({ me = INDIVIDUAL, down = false, stream, pages = false } = {}) {
       w.fetch = async (url, init = {}) => {
         if (down) throw new TypeError('Failed to fetch');
         // GitHub Pages: her uç HTML 404 döner, API yoktur.
-        if (pages) return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('html'); } };
+        const host = new URL(url, 'http://localhost:3000').host;
+        if (pages || (remote && host !== '127.0.0.1:3000')) return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('html'); } };
         const method = init.method || 'GET', path = new URL(url, 'http://localhost:3000').pathname;
-        calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
+        calls.push({ method, path, host, session: init.headers?.['X-UKUS-Session'], credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
+        if (path === '/api/auth/me' && remote) return calls.at(-1).session === 'tok-1' ? respond(200, INDIVIDUAL) : respond(401, { message: 'Oturum yok.' });
         if (path === '/api/auth/me') return me ? respond(200, me) : respond(401, { message: 'Oturum yok.' });
-        if (path === '/api/auth/login') { me = INDIVIDUAL; return respond(200, me); }
+        if (path === '/api/auth/login') {
+          me = INDIVIDUAL;
+          const headers = { get: n => (n.toLowerCase() === 'content-type' ? 'application/json' : n.toLowerCase() === 'x-ukus-session' ? 'tok-1' : null) };
+          return { ok: true, status: 200, headers, json: async () => me };
+        }
         if (path === '/api/inference') return stream;
         const data = ROUTES[`${method} ${path}`];
         return data === undefined ? respond(404, { message: `Bilinmeyen uç: ${method} ${path}` }) : respond(200, data);
@@ -101,6 +108,36 @@ test('backend olmayan bir sitede (GitHub Pages) giriş kartı bunu açıkça sö
   await settle(w);
   assert.match(q('.auth-offline').textContent, /yalnızca sitenin görünümünü gösteriyor.*run-local\.cmd -Sample/s);
   assert.equal(q('[data-form="login"] [type="submit"]').disabled, true);
+});
+
+test('sunucu seçimi geçici olarak işaretli; yalnızca açık sunucular seçilebilir', async t => {
+  const { w, q } = fixture(t, { before: server({ pages: true }).install });
+  await settle(w);
+  assert.match(q('.auth-server').textContent, /GEÇİCİ/);
+  assert.match(q('label[for="field-server"]').textContent, /geçici/);
+  const options = [...w.document.querySelectorAll('#field-server option')].filter(o => o.value !== '__other');
+  assert.ok(options.length >= 2 && options.every(o => o.disabled && /kapalı/.test(o.textContent)));
+  assert.equal(q('[data-server-connect]').disabled, true);
+});
+
+test('geçici sunucu seçimi: açık sunucuya sayfa yenilenmeden bağlanır, oturum başlıkla taşınır, hiçbir şey saklanmaz', async t => {
+  const api = server({ remote: true, me: null });
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  assert.ok(q('.auth-offline'));
+  assert.equal(q('#field-server').value, 'http://127.0.0.1:3000');   // tek açık sunucu kendiliğinden seçilir
+  submit('[data-form="api-server"]');
+  await settle(w);
+  assert.equal(w.document.querySelector('.auth-offline'), null);    // bağlanınca açıklama kaybolur
+  assert.match(q('[data-server-line]').textContent, /127\.0\.0\.1:3000.*GEÇİCİ/);
+  fill('#field-email', 'deniz@example.com');
+  fill('#field-password', 'parola-1234');
+  submit('[data-form="login"]');
+  await settle(w);
+  assert.match(q('.user-button').textContent, /Deniz Kaya/);
+  const after = api.calls.filter(c => c.path === '/api/projects');
+  assert.ok(after.length && after.every(c => c.host === '127.0.0.1:3000' && c.session === 'tok-1' && c.credentials === 'omit'));
+  assert.equal(w.localStorage.length + w.sessionStorage.length, 0);  // seçim ve jeton tarayıcıda saklanmaz
 });
 
 test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını görür', async t => {

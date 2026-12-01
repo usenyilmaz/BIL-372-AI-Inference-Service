@@ -42,13 +42,66 @@
     const text = offline === 'no_backend'
       ? `<strong>Bu sayfa yalnızca sitenin görünümünü gösteriyor.</strong> Giriş, kayıt ve bütün veriler UKUŞ sunucusundan gelir; bu adreste (${escape(U.apiHost())}) çalışan bir sunucu yok, bu yüzden şu an giriş yapılamaz. ${local}`
       : `<strong>UKUŞ sunucusuna ulaşılamıyor</strong> (${escape(U.apiHost())}). Sunucu kapalı olabilir. Sunucu açıksa sayfayı yenile; değilse ${local.charAt(0).toLocaleLowerCase('tr')}${local.slice(1)}`;
-    return `<div class="notice auth-offline" role="status">${icon('info')}<span>${text}</span></div>`;
+    return `<div class="notice auth-offline" role="status">${icon('info')}<span>${text}</span></div>${serverForm()}`;
   }
+  // GEÇİCİ: başka bir UKUŞ sunucusuna bağlanma (tünel adresi ya da kendi bilgisayarın). Kalıcı sunucu (barındırma)
+  // kurulana kadar vardır; o zaman UKUS_API_URL sabitlenir ve bu form, serverLine ve change-server/reset-server kaldırılır.
+  // Takip: GitHub issue #48.
+  // Seçilebilecek sunucular: bu siteyi sunan, paylaşılan (UKUS_API_URL), bu bilgisayar, kaydedilmiş başka bir adres.
+  const LOCAL = 'http://127.0.0.1:3000';
+  function serverChoices() {
+    const { base, published, chosen } = U.apiServer(), list = [];
+    const add = (value, label) => { if (!list.some(c => c.value === value)) list.push({ value, label }); };
+    add('same', `Bu siteyi sunan sunucu (${location.host || 'bu adres'})`);
+    if (published) add(published, `Paylaşılan sunucu (${new URL(published).host})`);
+    if (location.origin !== LOCAL) add(LOCAL, 'Bu bilgisayar (127.0.0.1:3000)');
+    if (chosen && chosen !== 'same') add(chosen, `Girdiğin adres (${new URL(chosen).host})`);
+    const current = chosen === 'same' || !base ? 'same' : base;
+    return { list, current };
+  }
+  function serverForm() {
+    const { list, current } = serverChoices();
+    return [
+      '<form data-form="api-server" class="auth-server">',
+      '<p class="muted small" style="margin:0 0 10px"><span class="tag mono">GEÇİCİ</span> Kalıcı sunucu kurulana kadar bu site başka bir UKUŞ sunucusuna bağlanabilir. Yalnızca açık sunucular seçilebilir. Seçim saklanmaz; sayfa yenilenince varsayılan sunucuya dönülür.</p>',
+      `<div class="form-field"><label for="field-server">Sunucu (geçici)</label><select id="field-server" name="server">${
+        list.map(c => `<option value="${escape(c.value)}" data-label="${escape(c.label)}" ${c.value === current ? 'selected' : ''}>${escape(c.label)} · denetleniyor…</option>`).join('')
+      }<option value="__other">Başka adres…</option></select></div>`,
+      '<div class="form-field" data-server-other hidden><label for="field-serverUrl">Sunucu adresi</label><input id="field-serverUrl" name="serverUrl" type="url" maxlength="300" placeholder="https://ornek.ngrok-free.app" disabled></div>',
+      '<div class="row gap-sm"><button class="btn" type="submit" data-server-connect disabled>Bağlan</button><span class="muted small" data-server-state></span></div>',
+      '</form>'
+    ].join('');
+  }
+  // Listedeki her sunucuyu yoklar; kapalı olanlar seçilemez. Bağlan yalnızca açık bir seçimde çalışır.
+  async function checkServers() {
+    const select = $('#field-server'); if (!select) return;
+    await Promise.all([...select.options].filter(o => o.value !== '__other').map(async option => {
+      const up = await U.apiProbe(option.value === 'same' ? '' : option.value);
+      option.disabled = !up; option.dataset.up = up ? '1' : '';
+      option.textContent = `${option.dataset.label} · ${up ? 'açık' : 'kapalı'}`;
+    }));
+    if (select.selectedOptions[0]?.disabled) {
+      const open = [...select.options].find(o => !o.disabled && o.value !== '__other');
+      if (open) select.value = open.value;
+    }
+    updateServerForm();
+  }
+  function updateServerForm() {
+    const select = $('#field-server'); if (!select) return;
+    const other = select.value === '__other', box = $('[data-server-other]'), input = box.querySelector('input');
+    box.hidden = !other; input.disabled = !other; input.required = other;
+    const chosen = select.selectedOptions[0];
+    $('[data-server-connect]').disabled = !(other || chosen?.dataset.up);
+    $('[data-server-state]').textContent = other ? 'Adres bağlanmadan önce yoklanır.' : chosen?.dataset.up ? '' : 'Açık sunucu yok.';
+  }
+  const serverLine = () => offline ? '' :
+    `<p class="auth-foot" data-server-line>Sunucu: <span class="mono">${escape(U.apiHost())}</span> <span class="tag mono">GEÇİCİ</span> · <button class="link-btn" type="button" data-action="change-server">Değiştir</button></p>`;
   function card(title, intro, body, error = '') {
     document.title = `UKUŞ AI · ${title}`;
     closeModal();
-    $('#app').innerHTML = `<main id="main" class="auth-page"><div class="auth-top">${U.themeButton()}</div><section class="auth-card">${brand}<h1>${escape(title)}</h1>${offlineBox()}${intro ? `<p>${intro}</p>` : ''}${body}<p class="auth-error" role="alert">${escape(error)}</p></section><p class="auth-foot">UKUŞ AI · BİL 372</p></main>`;
-    if (offline) document.querySelectorAll('.auth-card [type="submit"]').forEach(b => { b.disabled = true; b.title = 'Sunucu olmadan gönderilemez'; });
+    $('#app').innerHTML = `<main id="main" class="auth-page"><div class="auth-top">${U.themeButton()}</div><section class="auth-card">${brand}<h1>${escape(title)}</h1>${offlineBox()}${intro ? `<p>${intro}</p>` : ''}${body}<p class="auth-error" role="alert">${escape(error)}</p></section><p class="auth-foot">UKUŞ AI · BİL 372</p>${serverLine()}</main>`;
+    if (offline) document.querySelectorAll('.auth-card form:not([data-form="api-server"]) [type="submit"]').forEach(b => { b.disabled = true; b.title = 'Sunucu olmadan gönderilemez'; });
+    checkServers();
   }
   const showError = message => { const el = $('.auth-error'); if (el) el.textContent = message; };
 
@@ -125,7 +178,8 @@
     const user = U.user, editable = user.kind !== 'admin';
     const facts = [
       ['Hesap', KIND[user.kind]], user.role ? ['Rol', ROLE[user.role]] : null,
-      user.customerId ? ['Müşteri', U.customer()?.name] : null, ['E-posta', user.email]
+      user.customerId ? ['Müşteri', U.customer()?.name] : null, ['E-posta', user.email],
+      U.apiServer().crossOrigin ? ['Sunucu', U.apiHost()] : null
     ].filter(Boolean);
     openModal('Hesabın', [
       `<dl class="detail-list">${facts.map(([k, v]) => `<div class="detail-row"><dt>${k}</dt><dd>${escape(v || '—')}</dd></div>`).join('')}</dl>`,
@@ -138,7 +192,7 @@
         field('Yeni parola (en az 10 karakter)', 'newPassword', '', 'password', 'minlength="10" maxlength="256" autocomplete="new-password"'),
         '<div class="modal-actions"><button class="btn" type="submit">Parolayı değiştir</button></div></form>'
       ].join('') : '<p class="muted small">Platform yöneticisi hesabı sunucu yapılandırmasından (.env) yönetilir.</p>',
-      `<div class="account-actions">${editable ? '<button class="btn danger" data-action="close-account">Hesabı kapat</button>' : ''}<button class="btn primary" data-action="logout" style="margin-left:auto">${icon('external')} Çıkış yap</button></div>`
+      `<div class="account-actions">${editable ? '<button class="btn danger" data-action="close-account">Hesabı kapat</button>' : ''}<button class="btn" data-action="change-server">${icon('server')} Sunucuyu değiştir <span class="tag mono">GEÇİCİ</span></button><button class="btn primary" data-action="logout" style="margin-left:auto">${icon('external')} Çıkış yap</button></div>`
     ].join(''));
   }
   function closeAccountModal() {
@@ -152,6 +206,11 @@
 
   async function start() {
     U.boot();
+    await connect();
+  }
+  // Seçili sunucuya bağlanır: oturum varsa uygulama açılır, yoksa giriş kartı (sunucu yoksa açıklamasıyla).
+  async function connect() {
+    offline = null;
     try { U.user = await U.api('/api/auth/me'); } catch (error) {
       if (error.status === 0) offline = error.code;   // sunucu yok ya da ulaşılamıyor: kartlar bunu baştan anlatır
       return login(error.status === 401 || error.status === 0 ? '' : error.message);
@@ -168,9 +227,19 @@
       'auth-signup': () => { signup(); applyKind('individual'); },
       'auth-provider': () => { signup('provider'); applyKind('provider'); },
       'auth-login': () => login(),
-      'logout': act(async () => { await U.api('/api/auth/logout', { method: 'POST' }); history.replaceState(null, '', location.pathname); login(); })
+      'logout': act(async () => { await U.api('/api/auth/logout', { method: 'POST' }); U.apiForget(); history.replaceState(null, '', location.pathname); login(); }),
+      'change-server': () => { openModal('Sunucuyu değiştir (geçici)', serverForm()); checkServers(); }
     },
     forms: {
+      'api-server': async (f, v) => {
+        const say = message => { const state = f.querySelector('[data-server-state]'); if (state) state.textContent = message; showError(message); };
+        const use = async server => { U.setApiServer(server); closeModal(); history.replaceState(null, '', location.pathname); await connect(); };
+        if (v.server !== '__other') { await use(v.server); return; }
+        const url = (v.serverUrl || '').trim().replace(/\/+$/, '');
+        if (!/^https?:\/\/[^/\s]+/.test(url)) { say('Geçerli bir adres gir: https://… ya da http://127.0.0.1:3000'); return; }
+        if (!(await U.apiProbe(url))) { say(`Bu adreste açık bir UKUŞ sunucusu yok ya da bu siteye izin vermiyor (${url}). Sunucu açık mı, .env'deki CORS_ORIGINS bu siteyi içeriyor mu?`); return; }
+        await use(url);
+      },
       login: async (f, v) => {
         try { await signIn(v.email, f.elements.password.value); await enter(); }
         catch (error) { showError(error.message); }
@@ -214,6 +283,7 @@
     },
     click: { copyText: text => U.copy(text) },
     change: {
+      '#field-server': updateServerForm,
       '#field-kind': el => { if (el.closest('[data-form="signup"]')) applyKind(el.value); }
     }
   });

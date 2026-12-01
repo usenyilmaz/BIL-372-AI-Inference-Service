@@ -1,10 +1,15 @@
-"""Cross-origin access for the static site (GitHub Pages) to a server running on the same computer.
+"""Cross-origin access for the static site (GitHub Pages) to a UKUŞ server, e.g. one running on the user's computer.
 
-Only the origins in CORS_ORIGINS (comma separated, e.g. https://usenyilmaz.github.io) and only these paths:
-    /v1/*               OpenAI-compatible inference with an API key (Authorization: Bearer uk_...)
-    /api/health         is the local server up, is the model up
-    /api/auth/signup    the site opens a local organization account once and keeps its API key
-No cookies cross origins (no Access-Control-Allow-Credentials): session-based /api/* routes stay same-origin only.
+Only the origins in CORS_ORIGINS (comma separated, e.g. https://usenyilmaz.github.io) may call:
+    /v1/*      OpenAI-compatible inference with an API key (Authorization: Bearer uk_...)
+    /api/*     the site itself; the session travels in the X-UKUS-Session header, not in a cookie
+No cookies cross origins (no Access-Control-Allow-Credentials): browsers block third-party cookies, so a site on
+another origin signs in, receives its session token in the X-UKUS-Session response header and sends it back as a
+request header (backend/identity/auth.py). Writes still need X-UKUS-Request: 1, which only a CORS-approved page can send.
+
+GEÇİCİ: /api/* açılımı, kalıcı bir sunucu kurulana kadar GitHub Pages sitesinin bir tünel ya da geliştirici bilgisayarındaki
+sunucuya bağlanabilmesi içindir. Kalıcı sunucuda site ve API aynı kökenden sunulursa bu açılım ve X-UKUS-Session
+gerekmez; o zaman PATHS yeniden ("/v1/", "/api/health") olur. Takip: GitHub issue #48.
 
 Chrome asks before a public page talks to a local address (Private / Local Network Access). Its preflight carries
 Access-Control-Request-Private-Network; the answer must include Access-Control-Allow-Private-Network: true.
@@ -14,9 +19,10 @@ from starlette.responses import Response
 
 from .config import env
 
-PATHS = ("/v1/", "/api/health", "/api/auth/signup")
-METHODS = "GET, POST, OPTIONS"
-HEADERS = "Authorization, Content-Type, Idempotency-Key, X-UKUS-Request"
+PATHS = ("/v1/", "/api/")
+METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+HEADERS = "Authorization, Content-Type, Idempotency-Key, X-UKUS-Request, X-UKUS-Session, ngrok-skip-browser-warning"
+EXPOSE = "X-UKUS-Session"
 
 
 def allowed_origins() -> set[str]:
@@ -45,5 +51,6 @@ def install(app) -> None:
         else:
             response = await call_next(request)
         response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Expose-Headers"] = EXPOSE
         response.headers["Vary"] = "Origin"
         return response

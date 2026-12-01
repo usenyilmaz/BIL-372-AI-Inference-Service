@@ -260,7 +260,25 @@ llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 
 
 Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Bu ayarlarla (CPU, Q8_0) ilk token yaklaşık 0,4 sn'de gelir; aynı istem tekrar gönderilince giriş tokenlarının çoğu önbellekten okunur ve cache hit olarak ücretlendirilir.
 
-**GitHub Pages:** main'e her birleşmede site https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/ adresine yayınlanır (`.github/workflows/pages.yml`). Pages yalnızca statik dosyaları sunar; giriş ve veriler için çalışan bir UKUŞ sunucusu gerekir. Sunucu adresi `index.html` içindeki `<meta name="ukus-api" content="…">` ile verilir (boşsa site, kendisini sunan sunucunun API'sini kullanır) ve o sunucunun `.env` dosyasındaki `CORS_ORIGINS` Pages adresini içermelidir. Adres verilmemişse Pages'te giriş kartı "Sunucuya ulaşılamıyor" der.
+**GitHub Pages:** main'e her birleşmede site https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/ adresine yayınlanır (`.github/workflows/pages.yml`). Pages yalnızca statik dosyaları sunar; giriş ve veriler bir UKUŞ sunucusundan gelir. Sunucu adresi yoksa giriş kartı bunu baştan açıklar ve formlar kilitlenir.
+
+### Pages'i bir sunucuya bağlamak (GEÇİCİ)
+
+> **Geçici çözüm.** Kalıcı bir sunucu (barındırma) kurulana kadar Pages sitesi bir tünel üzerinden bir geliştiricinin bilgisayarındaki sunucuya bağlanır. Kalıcı sunucu gelince bu bölüm, giriş kartındaki "Sunucu adresi (geçici)" seçimi ve `/api/*` CORS açılımı kaldırılacak. Takip: [#48](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/48).
+
+1. **Sunucuyu aç:** `.\run-local.cmd -Sample`. `.env`'deki `CORS_ORIGINS`, Pages adresini (`https://usenyilmaz.github.io`) içermelidir; `run-local` bunu ilk kurulumda yazar.
+2. **Tünel aç:** Ev IP'si ve port açma yerine tünel kullanılır; bilgisayara sabit bir `https` adresi verir. Örnek (ngrok, ücretsiz sabit alan adı): `ngrok http --url=SENIN-ADIN.ngrok-free.app 3000`.
+3. **Adresi siteye ver:** GitHub'da *Settings > Secrets and variables > Actions > Variables* altında `UKUS_API_URL = https://SENIN-ADIN.ngrok-free.app` tanımla, sonra *Actions > Pages > Run workflow*. Bu bir **değişkendir, secret değil**: adres sayfanın kaynağında herkese görünür, gizlenemez.
+4. Artık bilgisayarın ve tünel açıkken Pages'i açan herkes bu sunucuya kaydolup giriş yapabilir.
+
+**Sunucu seçimi (geçici):** Giriş kartındaki *Sunucu (geçici)* listesinden ziyaretçi bağlanacağı sunucuyu seçer: bu siteyi sunan sunucu, paylaşılan sunucu (`UKUS_API_URL`), bu bilgisayar (`http://127.0.0.1:3000`) ya da *Başka adres…* ile kendi girdiği adres. Liste açılınca her sunucu yoklanır; yalnızca açık olanlar seçilebilir. Seçim sayfa yenilenmeden uygulanır ve **tarayıcıda saklanmaz**: sayfa yenilenince varsayılana dönülür. Girişten sonra hesap penceresindeki *Sunucuyu değiştir* ile de değiştirilebilir. Bağlantı yokken ya da sunucuya ulaşılamazken giriş kartı bunu baştan açıklar; bağlanınca açıklama kaybolur.
+
+**Nasıl çalışır:** Pages ile sunucu farklı kökenlerde olduğu için tarayıcı oturum çerezini taşımaz (üçüncü taraf çerez engeli). Sunucu girişte oturum jetonunu `X-UKUS-Session` başlığında döner; site onu yalnızca sayfanın belleğinde tutar ve her istekte başlık olarak gönderir. Yalnızca `CORS_ORIGINS`'teki siteler `/api/*`'ye erişebilir.
+
+**Bilinen takaslar:**
+- Başlıktaki jeton httpOnly çerez kadar korunaklı değildir; sayfaya kod sızarsa (XSS) okunabilir. Bu yüzden yalnızca bellekte duruyor; sayfa yenilenince ya da çıkışta siliniyor.
+- Site, bilgisayar ve tünel kapalıyken çalışmaz.
+- Herkes kaydolabileceği için yerel model ve veritabanı başkalarınca kullanılabilir. Girişlere dakikada 5 deneme sınırı var, isteklere yok.
 
 Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
 

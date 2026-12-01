@@ -146,8 +146,19 @@ def stamp(row):
     return hmac.new(secret().encode(), (row["password_hash"] or "").encode(), hashlib.sha256).hexdigest()
 
 
+# Sitenin başka bir kökenden (GitHub Pages) açıldığı durumda oturum çerez yerine bu başlıkla taşınır: tarayıcılar
+# üçüncü taraf çerezleri engeller. Değer çerezle aynı imzalı jetondur; aynı süre ve aynı geçersiz kılma kuralları geçer.
+# GEÇİCİ: kalıcı sunucu kurulana kadar (Pages → tünel/geliştirici sunucusu). Ayrıntı: backend/cors.py.
+SESSION_HEADER = "X-UKUS-Session"
+
+
+def session_token(request) -> str:
+    return request.cookies.get(COOKIE) or request.headers.get(SESSION_HEADER, "")
+
+
 def issue_cookie(response, kind, row):
     token = URLSafeTimedSerializer(secret(), salt=COOKIE).dumps([kind, row["id"], stamp(row)])
+    response.headers[SESSION_HEADER] = token
     response.set_cookie(
         COOKIE,
         token,
@@ -162,7 +173,7 @@ def issue_cookie(response, kind, row):
 def session_account(request, conn):
     try:
         kind, ident, marker = URLSafeTimedSerializer(secret(), salt=COOKIE).loads(
-            request.cookies.get(COOKIE, ""), max_age=EXPIRES
+            session_token(request), max_age=EXPIRES
         )
     except (BadSignature, ValueError, TypeError):
         raise HTTPException(401, "Giriş yapın.") from None
@@ -291,7 +302,7 @@ def install(app):
                 "/api/auth/provider-application",
             )
             if path not in public:
-                if not request.cookies.get(COOKIE):
+                if not session_token(request):
                     return JSONResponse({"error": "unauthorized", "code": 401, "message": "Giriş yapın."}, 401)
 
                 def authenticate():
