@@ -151,7 +151,15 @@ def test_every_catalog_model_is_served_locally(db_client, sql, monkeypatch):
     """#39: the workspace sends the name of a catalog model; every active model must resolve and be answered locally."""
     fake_llm(monkeypatch, answer_chunks(["x"]))
     key = signup(db_client, sql, credit="5.00")
-    names = [m["name"] for m in sql("SELECT name FROM ai_model WHERE is_active ORDER BY model_id")]
+    # Diğer testlerin eklediği ileri fiyatlı ya da aynı adlı modeller hariç: bugün fiyatı olan, adı tekil yayındaki modeller.
+    names = [
+        m["name"]
+        for m in sql(
+            """SELECT m.name FROM ai_model m WHERE m.is_active
+               AND EXISTS (SELECT 1 FROM model_price p WHERE p.model_id = m.model_id AND p.valid_from <= UTC_TIMESTAMP())
+               GROUP BY m.name HAVING COUNT(*) = 1 ORDER BY MIN(m.model_id)"""
+        )
+    ]
     assert len(names) >= 6, names
     for name in names:
         response = complete(db_client, key, model=name)
