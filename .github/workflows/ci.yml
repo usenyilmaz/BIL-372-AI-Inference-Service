@@ -1,6 +1,9 @@
-# Her PR'da ve main'e her birleşmede arayüz testleri ve sözdizimi çalışır. Backend (pytest) ve MySQL testleri
-# yalnızca backend'i etkileyen dosyalar değiştiğinde çalışır (aşağıdaki "changes" işi); README, belge ya da yalnızca
-# arayüz değişikliklerinde atlanır ("skipped" sayılır, başarısız değil). Elle tam çalıştırma: Actions > CI > Run workflow.
+# Yalnızca değişen alanın testleri çalışır:
+#   arayüz   (src/, index.html, styles.css, assets/, tests/*.cjs, package*.json, tools/check.mjs) -> node --test + check
+#   backend  (backend/, tests/api/, tests/identity_api/, requirements.txt, pytest.ini, tools/*.py)  -> pytest (MySQL ile)
+#   veritabanı (db/)                                                                                  -> SQL testleri + pytest
+# README, belge ya da başka dosyalar değişince hiçbir test çalışmaz (işler "skipped" sayılır, başarısız değil).
+# Bu dosya değişirse ya da taban belirsizse (elle çalıştırma, yeni dal) her şey çalışır: Actions > CI > Run workflow.
 name: CI
 
 on:
@@ -17,7 +20,9 @@ jobs:
     name: Değişiklik kontrolü
     runs-on: ubuntu-latest
     outputs:
+      ui: ${{ steps.diff.outputs.ui }}
       backend: ${{ steps.diff.outputs.backend }}
+      db: ${{ steps.diff.outputs.db }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,19 +35,24 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
         run: |
-          # Backend'i etkileyen yollar. Yeni bir backend klasörü eklenirse buraya da eklenir.
-          pattern='^(backend/|db/|tests/api/|tests/identity_api/|tools/(db_setup|test_all)\.py$|requirements\.txt$|pytest\.ini$|\.github/workflows/ci\.yml$)'
+          all() { for area in ui backend db; do echo "$area=true" >> "$GITHUB_OUTPUT"; done; echo "$1"; exit 0; }
           if [ "$EVENT" = "pull_request" ]; then range="$PR_BASE...$PR_HEAD"; base="$PR_BASE"; else range="$PUSH_BEFORE..$PUSH_AFTER"; base="$PUSH_BEFORE"; fi
-          # Elle çalıştırma, yeni dal ya da bulunamayan taban: emin olunamıyorsa backend testleri çalışır.
           if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "backend=true" >> "$GITHUB_OUTPUT"; echo "Taban belirsiz: backend testleri çalışacak."; exit 0
+            all "Taban belirsiz: bütün testler çalışacak."
           fi
           changed=$(git diff --name-only "$range")
           echo "$changed"
-          if echo "$changed" | grep -qE "$pattern"; then echo "backend=true" >> "$GITHUB_OUTPUT"; else echo "backend=false" >> "$GITHUB_OUTPUT"; fi
+          echo "$changed" | grep -qx '.github/workflows/ci.yml' && all "CI dosyası değişti: bütün testler çalışacak."
+          match() { if echo "$changed" | grep -qE "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          match ui      '^(src/|index\.html$|styles\.css$|assets/|tests/[^/]+\.cjs$|tests/helpers/|package(-lock)?\.json$|tools/check\.mjs$)'
+          match backend '^(backend/|tests/api/|tests/identity_api/|requirements\.txt$|pytest\.ini$|pyproject\.toml$|tools/[^/]+\.py$)'
+          match db      '^db/'
+          cat "$GITHUB_OUTPUT"
 
   interface:
     name: Arayüz (node --test, check)
+    needs: changes
+    if: ${{ needs.changes.outputs.ui == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +66,7 @@ jobs:
   backend:
     name: Backend ve veritabanı (pytest, SQL testleri)
     needs: changes
-    if: ${{ needs.changes.outputs.backend == 'true' }}
+    if: ${{ needs.changes.outputs.backend == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -82,19 +92,22 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
       - run: python -m pip install -r requirements.txt
       - name: Kurulum komutu (19 tablo)
         run: python -m tools.db_setup --database ukus_ci --reset
-      # Her test adımı öncekiler kalsa da çalışır: hangi çalıştırıcının kaldığı tek bakışta görünür.
       - name: Backend testleri (pytest, MySQL dahil)
         run: python -m pytest -q
-      - name: SQL testleri (Ural + Yavuz + eşzamanlılık)
-        if: ${{ !cancelled() }}
+      # SQL çalıştırıcıları yalnızca db/ değişince; her biri öncekiler kalsa da çalışır.
+      - uses: actions/setup-node@v4
+        if: ${{ needs.changes.outputs.db == 'true' && !cancelled() }}
+        with:
+          node-version: 20
+      - name: "SQL testleri: faturalama ve eşzamanlılık"
+        if: ${{ needs.changes.outputs.db == 'true' && !cancelled() }}
         run: node db/tests/run_yavuz.mjs
-      - name: "SQL testleri (Ural: kapasite, fiyat, erişim + eşzamanlılık)"
-        if: ${{ !cancelled() }}
+      - name: "SQL testleri: kapasite, fiyat, erişim"
+        if: ${{ needs.changes.outputs.db == 'true' && !cancelled() }}
         run: node db/tests/run_ural.mjs
-      # run_anil.mjs (A-1) MySQL 8.0'da yeşil olunca buraya eklenir.
+      - name: "SQL testleri: kimlik ve organizasyon"
+        if: ${{ needs.changes.outputs.db == 'true' && !cancelled() }}
+        run: node db/tests/run_anil.mjs

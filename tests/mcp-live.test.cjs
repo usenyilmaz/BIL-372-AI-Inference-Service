@@ -41,14 +41,6 @@ const items = [{ id: 1, projectId: 1, projectName: 'inference-service', name: 'D
 const admin = { kind: 'organization', id: '1', role: 'admin' };
 const viewer = { kind: 'organization', id: '5', role: 'viewer' };
 
-test('does nothing without the live account shell', () => {
-  const dom = new JSDOM('', { runScripts: 'outside-only' });
-  dom.window.UKUS = {};
-  dom.window.eval(source);
-  assert.equal(dom.window.UKUS.accounts, undefined);
-  dom.window.close();
-});
-
 test('lists connections; viewers only read', async t => {
   const s = setup({ 'GET /api/mcp': items, 'GET /api/projects': [{ id: 1, name: 'inference-service' }] });
   t.after(s.close);

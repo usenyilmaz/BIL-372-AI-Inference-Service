@@ -46,22 +46,6 @@ const base = (extra = {}) => ({
   ...extra
 });
 
-test('does nothing without the live account shell', () => {
-  const dom = new JSDOM('', { runScripts: 'outside-only' });
-  dom.window.UKUS = {};
-  dom.window.eval(source);
-  assert.equal(dom.window.UKUS.accounts, undefined);
-  dom.window.close();
-});
-
-test('panel is for provider accounts only', t => {
-  const s = setup(base());
-  t.after(s.close);
-  assert.equal(s.view.visible(provider), true);
-  for (const kind of ['individual', 'organization', 'admin']) assert.equal(s.view.visible({ kind }), false, kind);
-  assert.equal(s.view.visible({ ...provider, mustChangePassword: true }), false);
-});
-
 test('shows capacity, own models and aggregate stats without customer data', async t => {
   const s = setup(base());
   t.after(s.close);

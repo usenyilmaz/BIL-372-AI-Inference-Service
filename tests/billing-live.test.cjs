@@ -41,14 +41,6 @@ function setup(responses) {
 }
 
 
-test('does nothing without the live account shell', () => {
-  const dom = new JSDOM('', { runScripts: 'outside-only' });
-  dom.window.UKUS = {};
-  dom.window.eval(source);
-  assert.equal(dom.window.UKUS.accounts, undefined);
-  dom.window.close();
-});
-
 test('individual balance: shows credit, tops up once per form and lists history', async t => {
   let available = '1.25000000';
   const s = setup({

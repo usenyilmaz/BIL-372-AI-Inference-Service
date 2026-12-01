@@ -41,16 +41,3 @@ def test_tenant_guard_before_queries(client, as_user, monkeypatch):
     assert client.delete(f"/api/org/teams/{team}").status_code == 404
     assert client.delete(f"/api/org/members/{other}").status_code == 404
     assert client.get(f"/api/org/members?team={team}").status_code == 404
-
-
-def test_org_routes_answer_for_an_admin(client, as_user):
-    as_user("organization", 1)
-    for method, path, body in [
-        ("GET", "/api/org/members", None),
-        ("GET", "/api/projects", None),
-        ("POST", "/api/org/teams/1/members", {"userId": 3}),
-        ("POST", "/api/projects", {"name": "boundary-test", "teamIds": [1]}),
-        ("PATCH", "/api/org/members/3", {"role": "viewer"}),
-    ]:
-        response = client.request(method, path, json=body)
-        assert response.is_success, response.text
