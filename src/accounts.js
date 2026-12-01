@@ -33,10 +33,22 @@
 
   // ---- Giriş kartları ------------------------------------------------------------------------------------------
   const brand = '<span class="brand"><img class="brand-logo" src="assets/logo-ukus.png" alt="ukuş" width="88" height="36"><span class="brand-word"><span>inference workspace</span></span></span>';
+  // Açılışta sunucu bulunamadıysa (ör. GitHub Pages: yalnızca statik dosyalar) her kart bunu baştan açıklar ve
+  // formlar gönderilemez; kullanıcı formu doldurup ancak sonra hata görmez.
+  let offline = null;
+  function offlineBox() {
+    if (!offline) return '';
+    const local = 'Kendi bilgisayarında denemek için depo klasöründe <span class="mono">.\\run-local.cmd -Sample</span> çalıştır, sonra <span class="mono">http://127.0.0.1:3000</span> adresini aç (örnek hesaplar: <span class="mono">docs/ornek-hesaplar.md</span>).';
+    const text = offline === 'no_backend'
+      ? `<strong>Bu sayfa yalnızca sitenin görünümünü gösteriyor.</strong> Giriş, kayıt ve bütün veriler UKUŞ sunucusundan gelir; bu adreste (${escape(U.apiHost())}) çalışan bir sunucu yok, bu yüzden şu an giriş yapılamaz. ${local}`
+      : `<strong>UKUŞ sunucusuna ulaşılamıyor</strong> (${escape(U.apiHost())}). Sunucu kapalı olabilir. Sunucu açıksa sayfayı yenile; değilse ${local.charAt(0).toLocaleLowerCase('tr')}${local.slice(1)}`;
+    return `<div class="notice auth-offline" role="status">${icon('info')}<span>${text}</span></div>`;
+  }
   function card(title, intro, body, error = '') {
     document.title = `UKUŞ AI · ${title}`;
     closeModal();
-    $('#app').innerHTML = `<main id="main" class="auth-page"><div class="auth-top">${U.themeButton()}</div><section class="auth-card">${brand}<h1>${escape(title)}</h1>${intro ? `<p>${intro}</p>` : ''}${body}<p class="auth-error" role="alert">${escape(error)}</p></section><p class="auth-foot">UKUŞ AI · BİL 372</p></main>`;
+    $('#app').innerHTML = `<main id="main" class="auth-page"><div class="auth-top">${U.themeButton()}</div><section class="auth-card">${brand}<h1>${escape(title)}</h1>${offlineBox()}${intro ? `<p>${intro}</p>` : ''}${body}<p class="auth-error" role="alert">${escape(error)}</p></section><p class="auth-foot">UKUŞ AI · BİL 372</p></main>`;
+    if (offline) document.querySelectorAll('.auth-card [type="submit"]').forEach(b => { b.disabled = true; b.title = 'Sunucu olmadan gönderilemez'; });
   }
   const showError = message => { const el = $('.auth-error'); if (el) el.textContent = message; };
 
@@ -55,7 +67,7 @@
   const KIND_INTRO = {
     individual: 'Bireysel hesap ön ödemelidir: bakiye yüklersin, her istek bakiyeden düşer.',
     organization: 'Kurumsal hesap aylık faturalanır; takımlar, üyeler ve projeler yönetilir.',
-    provider: 'Modellerini platformda sunarsın. Başvurunu platform yöneticisi onaylayınca bu e-posta ve parolayla girip sunucunu bağlar, modellerini eklersin.'
+    provider: 'Modellerini platformda sunarsın. Başvurunu platform yöneticisi onaylayınca bu e-posta ve parolayla girersin; model sunucunu, kapasiteni ve modellerini panelinden ayarlarsın.'
   };
   const optionalField = (attr, label, name, extra = '') =>
     `<div class="form-field" ${attr} hidden><label for="field-${name}">${label}</label><input id="field-${name}" name="${name}" ${/type=/.test(extra) ? '' : 'type="text"'} ${extra} disabled></div>`;
@@ -68,8 +80,6 @@
       optionalField('data-provider-field', 'Sağlayıcı adı', 'providerName', 'maxlength="120" placeholder="ör. Açık Model Lab"'),
       field('E-posta', 'email', 'ad@ornek.com', 'email', 'maxlength="254" autocomplete="email"'),
       field('Parola (en az 10 karakter)', 'password', '', 'password', 'minlength="10" maxlength="256" autocomplete="new-password"'),
-      optionalField('data-provider-field', 'Eşzamanlı istek kapasitesi', 'maxInstances', 'type="number" min="1" max="65535" step="1" value="2"'),
-      optionalField('data-provider-field', 'Model sunucun (isteğe bağlı, OpenAI uyumlu)', 'endpointUrl', 'type="url" maxlength="2048" placeholder="https://api.ornek.com/v1"'),
       optionalField('data-provider-field', 'Yöneticiye not (isteğe bağlı)', 'note', 'maxlength="500" placeholder="Hangi modelleri sunacaksın?"'),
       '<button class="btn primary" type="submit" data-signup-submit>Kaydol</button></form>',
       '<div class="auth-switch">Zaten hesabın var mı? <button class="link-btn" type="button" data-action="auth-login">Giriş yap</button></div>'
@@ -93,7 +103,7 @@
     });
     show('[data-person-field]', kind !== 'provider', ['fullName']);
     show('[data-org-field]', kind === 'organization', ['organizationName']);
-    show('[data-provider-field]', kind === 'provider', ['providerName', 'maxInstances']);
+    show('[data-provider-field]', kind === 'provider', ['providerName']);
     const intro = $('[data-kind-intro]'); if (intro) intro.textContent = KIND_INTRO[kind];
     const submit = $('[data-signup-submit]'); if (submit) submit.textContent = kind === 'provider' ? 'Başvuruyu gönder' : 'Kaydol';
   }
@@ -142,7 +152,10 @@
 
   async function start() {
     U.boot();
-    try { U.user = await U.api('/api/auth/me'); } catch (error) { return login(error.status === 401 ? '' : error.message); }
+    try { U.user = await U.api('/api/auth/me'); } catch (error) {
+      if (error.status === 0) offline = error.code;   // sunucu yok ya da ulaşılamıyor: kartlar bunu baştan anlatır
+      return login(error.status === 401 || error.status === 0 ? '' : error.message);
+    }
     try { await enter(); } catch (error) { login(error.status === 401 ? '' : error.message); }
   }
 
@@ -164,8 +177,7 @@
       },
       signup: async (f, v) => {
         if (v.kind === 'provider') {
-          const application = { name: v.providerName, email: v.email, password: f.elements.password.value, maxInstances: Number(v.maxInstances) };
-          if (v.endpointUrl) application.endpointUrl = v.endpointUrl;
+          const application = { name: v.providerName, email: v.email, password: f.elements.password.value };
           if (v.note) application.note = v.note;
           try { await U.api('/api/auth/provider-application', { method: 'POST', body: application }); applied(v.email); }
           catch (error) { showError(error.message); }

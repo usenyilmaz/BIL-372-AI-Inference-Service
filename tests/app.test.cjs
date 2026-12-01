@@ -83,24 +83,24 @@ test('model sağlayıcısı giriş ekranından başvurur; kişi ve organizasyon 
   fill('#field-providerName', 'Açık Model Lab');
   fill('#field-email', 'ops@lab.example');
   fill('#field-password', 'lab-password-123');
-  fill('#field-endpointUrl', 'https://models.lab.example/v1');
   submit('[data-form="signup"]');
   await settle(w);
   assert.deepEqual(api.calls.find(c => c.path === '/api/auth/provider-application').body,
-    { name: 'Açık Model Lab', email: 'ops@lab.example', password: 'lab-password-123', maxInstances: 2, endpointUrl: 'https://models.lab.example/v1' });
+    { name: 'Açık Model Lab', email: 'ops@lab.example', password: 'lab-password-123' });
   assert.match(q('.auth-card h1').textContent, /Başvurun alındı/);
 });
 
 test('sunucuya ulaşılamazsa giriş kartı bunu söyler', async t => {
   const { w, q } = fixture(t, { before: server({ down: true }).install });
   await settle(w);
-  assert.match(q('.auth-error').textContent, /Sunucuya ulaşılamıyor/);
+  assert.match(q('.auth-offline').textContent, /UKUŞ sunucusuna ulaşılamıyor/);
 });
 
 test('backend olmayan bir sitede (GitHub Pages) giriş kartı bunu açıkça söyler', async t => {
   const { w, q } = fixture(t, { before: server({ pages: true }).install });
   await settle(w);
-  assert.match(q('.auth-error').textContent, /Bu adreste UKUŞ sunucusu yok/);
+  assert.match(q('.auth-offline').textContent, /yalnızca sitenin görünümünü gösteriyor.*run-local\.cmd -Sample/s);
+  assert.equal(q('[data-form="login"] [type="submit"]').disabled, true);
 });
 
 test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını görür', async t => {
