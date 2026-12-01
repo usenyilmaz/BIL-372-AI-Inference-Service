@@ -155,7 +155,7 @@
     const org = U.isOrg();
     return [
       '<aside class="sidebar" aria-label="Ana menü">',
-      `<a class="brand" href="#playground" aria-label="UKUŞ AI çalışma alanı"><span class="brand-symbol">${icon('terminal')}</span><span class="brand-word">ukuş<span>inference workspace</span></span></a>`,
+      `<a class="brand" href="#playground" aria-label="UKUŞ AI çalışma alanı"><img class="brand-logo" src="assets/logo-ukus.png" alt="ukuş" width="88" height="36"><span class="brand-word"><span>inference workspace</span></span></a>`,
       `<button class="workspace-switch" data-action="account"><span class="workspace-icon">${org?'UK':'DK'}</span><span class="grow"><strong>${escape(U.customer().name)}</strong><small>${org?'Organizasyon':'Bireysel hesap'} <span style="color:#535d49">/</span> ${U.activeSub().plan}</small></span>${icon('down')}</button>`,
       '<div class="sidebar-scroll">',
       SECTIONS.map(navGroup).join(''),
