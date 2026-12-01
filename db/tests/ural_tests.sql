@@ -59,7 +59,10 @@ CALL t_eq('yapi: cost DECIMAL(20,8)',
    AND table_name = 'inference_request' AND column_name = 'cost'), 'decimal(20,8)');
 
 -- ---- Seed ----
-CALL t_eq('seed: iki saglayici', (SELECT CAST(COUNT(*) AS CHAR) FROM provider), '2');
+CALL t_eq('seed: alti saglayici', (SELECT CAST(COUNT(*) AS CHAR) FROM provider), '6');
+CALL t_eq('seed: calisma alanindaki her model katalogda',
+  (SELECT CAST(COUNT(*) AS CHAR) FROM ai_model
+   WHERE name IN ('Claude Sonnet', 'GPT-4o', 'Gemini Flash', 'DeepSeek V3', 'Llama 3.3', 'Mistral Large')), '6');
 CALL t_eq('seed: ayni saglayicida iki model', (SELECT CAST(COUNT(*) AS CHAR) FROM ai_model WHERE provider_id = 1), '2');
 CALL t_eq('seed: iki fiyat donemi', (SELECT CAST(COUNT(*) AS CHAR) FROM model_price WHERE model_id = 1), '2');
 CALL t_eq('seed: iptal edilmis anahtar', (SELECT CAST(COUNT(*) AS CHAR) FROM api_key WHERE revoked_at IS NOT NULL), '1');
