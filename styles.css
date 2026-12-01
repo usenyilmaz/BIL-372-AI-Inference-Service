@@ -46,6 +46,7 @@
 :root {--sans:Geist,"Segoe UI",sans-serif;--mono:"Geist Mono",Consolas,monospace;--bg:#15171b;--sidebar:#121418;--panel:#1b1e24;--elevated:#242933;--border:#30343e;--text:#e7eaf0;--muted:#9da7b6;--dim:#8590a2;--accent:#a9bdd5;--accent-bg:#273140}
 body {font-size:13px;font-weight:400;letter-spacing:-.1px}
 .shell {grid-template-columns:232px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 28px}
+.brand-logo {display:block;height:36px;width:auto;flex-shrink:0}
 .brand {gap:9px;padding:0 8px 26px}
 .brand-symbol {background:transparent;border:0;color:var(--text);width:29px;height:29px}
 .brand-symbol svg {width:27px;height:27px;stroke-width:2}

@@ -13,7 +13,8 @@ def test_interface_is_served_by_fastapi(client):
     assert page.status_code == 200 and '<script src="src/core.js"' in page.text
     assert client.get("/styles.css").status_code == 200
     assert client.get("/src/core.js").headers["content-type"].startswith("text/javascript")
-    assert client.get("/assets/favicon.svg").status_code == 200
+    assert client.get("/assets/favicon.png").status_code == 200
+    assert client.get("/assets/logo-ukus.png").status_code == 200
     assert client.get("/serve.mjs").status_code == 404
 
 
