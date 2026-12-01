@@ -2,8 +2,10 @@
 Veritabanlı testler UKUS_TEST_MYSQL=1 ister; her test kayıtta gelen anahtarıyla yeni bir bireysel hesap açar."""
 
 import json
+import re
 import uuid
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
@@ -145,6 +147,19 @@ def test_models_are_named_as_in_the_catalog_or_by_id(db_client, sql, monkeypatch
         sql("CALL sp_ai_model_add(%s, %s, 1, 1, 0.1, @m, @p)", (provider, twin))
     ambiguous = complete(db_client, key, model=twin)
     assert ambiguous.status_code == 400 and ambiguous.json()["error"]["code"] == "model_ambiguous"
+
+
+def test_every_workspace_model_is_in_the_catalog_and_served_locally(db_client, sql, monkeypatch):
+    """#39: the workspace sends the model name from src/data/models.js; each must resolve and be answered locally."""
+    source = (Path(__file__).resolve().parents[2] / "src" / "data" / "models.js").read_text(encoding="utf-8")
+    names = re.findall(r"name: '([^']+)', version:", source)
+    assert len(names) == 6, names
+    fake_llm(monkeypatch, answer_chunks(["x"]))
+    key = signup(db_client, sql, credit="5.00")
+    for name in names:
+        response = complete(db_client, key, model=name)
+        assert response.status_code == 200, (name, response.text)
+        assert (response.json()["model"], response.json()["ukus"]["served_model"]) == (name, "qwen3-0.6b")
 
 
 def test_revoked_key_and_repeated_idempotency_key(db_client, sql, monkeypatch):
