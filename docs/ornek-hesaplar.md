@@ -25,6 +25,8 @@ Sonra <http://127.0.0.1:3000> adresini aç.
 | Sağlayıcı | `partners@openai.example.com` | OpenAI | Sağlayıcı paneli |
 | Platform yöneticisi | `admin@ukus.local` | — | Platform yönetimi: sağlayıcı açma, parola sıfırlama, indirimler, dönem faturaları |
 
+**Yeni sağlayıcı:** Giriş ekranındaki *Sağlayıcı olarak başvur* ile başvurulur. Platform yöneticisi (`admin@ukus.local`) *Platform yönetimi > Sağlayıcı başvuruları*'ndan onaylayınca sağlayıcı, başvuruda seçtiği parolayla girer.
+
 Platform yöneticisi veritabanında değil `.env`'de tanımlıdır (`ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`). `.\run-local.cmd -Sample`, `.env`'de yönetici yoksa yukarıdaki hesabı yazar; kendi yöneticini tanımladıysan ona dokunmaz.
 
 Bu hesaplar yalnızca yerel geliştirme içindir. Gerçek bir sunucuda örnek veri yüklenmez ve parolalar değiştirilir.

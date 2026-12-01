@@ -335,9 +335,17 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 | Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, harcama raporu (proje bazında; yöneticiye en çok harcayan üyeler), kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
 | Bakiye | (Bireysel) kullanılabilir bakiye, bakiye yükleme (simülasyon), yüklemeler ve günlük kullanım hareketleri |
 | Sağlayıcı paneli | (Sağlayıcı hesabı) kendi model sunucusunu bağlama (OpenAI uyumlu adres + anahtar, bağlantı denemesi), kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
-| Platform yönetimi | (Platform yöneticisi) sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |
+| Platform yönetimi | (Platform yöneticisi) sağlayıcı başvurularını onaylama/reddetme, sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |
 
 Hesap türü menüyü belirler: bireysel ve kurumsal hesaplar müşteri ekranlarını, sağlayıcı yalnızca kendi panelini, platform yöneticisi platform ekranını görür. Kurumsal görüntüleyici ekranları görür ama değiştiremez. Hesap penceresinden (sol alttaki kullanıcı) ad ve parola değiştirilir, çıkış yapılır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+
+## Sağlayıcı olmak
+
+1. **Başvuru:** Giriş ekranında *Sağlayıcı olarak başvur* (ya da kayıtta hesap türü *Model sağlayıcısı*): sağlayıcı adı, e-posta, parola, kapasite, isteğe bağlı sunucu adresi ve not.
+2. **Onay:** Platform yöneticisi *Platform yönetimi > Sağlayıcı başvuruları*'ndan onaylar ya da reddeder. Onaylanan sağlayıcı başvuruda seçtiği parolayla girer; yönetici parolayı görmez. Reddedilen başvurunun e-postası yeniden kullanılabilir.
+3. **İlk giriş:** Sağlayıcı panelindeki *Başlarken* adımları: sunucunu bağla, ilk modelini ekle, fiyat ve kapasiteni kontrol et.
+
+Başvuru ayrı bir tablo değil, kapalı ve bekleyen bir `provider` satırıdır (`db/25_provider_application.sql`). Şema ara rapordaki 19 tabloda kalır.
 
 ## Model sunucuları: sağlayıcı sunucusu ve yerel yedek
 

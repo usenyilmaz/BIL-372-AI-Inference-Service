@@ -20,6 +20,7 @@ const ROUTES = {
   'GET /api/inference/config': { beta: true, servedModel: 'qwen3', slots: 1, availableSlots: 1 },
   'GET /api/balance': { available: '4.50000000', currency: 'USD' },
   'GET /api/balance/history': [{ at: '2026-11-02T09:00:00Z', kind: 'topup', amount: '5.00000000', requests: 0 }],
+  'POST /api/auth/provider-application': { id: '1', status: 'pending' },
   'POST /api/keys': { id: 4, key: 'uk_plain_secret_once', hint: 'once', projectId: 1, label: 'ci-key' },
   'GET /api/provider': { id: 3, name: 'Açık Model Lab', email: 'lab@example.com', maxInstances: 4, running: 1 },
   'GET /api/provider/models': [{ id: 5, name: 'Lab Chat', isActive: true, running: 1 }],
@@ -69,6 +70,25 @@ test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle
   assert.match(q('[data-sidebar-usage]').textContent, /\$4\.50/);
   assert.match(q('.user-button').textContent, /Deniz Kaya/);
   assert.doesNotMatch(w.document.body.textContent, /demo/i);
+});
+
+test('model sağlayıcısı giriş ekranından başvurur; kişi ve organizasyon alanları gizlenir', async t => {
+  const api = server({ me: null });
+  const { w, q, fill, submit, click } = fixture(t, { before: api.install });
+  await settle(w);
+  click('[data-action="auth-provider"]');
+  assert.equal(q('#field-kind').value, 'provider');
+  assert.equal(q('[data-person-field]').hidden, true);
+  assert.equal(q('[data-org-field]').hidden, true);
+  fill('#field-providerName', 'Açık Model Lab');
+  fill('#field-email', 'ops@lab.example');
+  fill('#field-password', 'lab-password-123');
+  fill('#field-endpointUrl', 'https://models.lab.example/v1');
+  submit('[data-form="signup"]');
+  await settle(w);
+  assert.deepEqual(api.calls.find(c => c.path === '/api/auth/provider-application').body,
+    { name: 'Açık Model Lab', email: 'ops@lab.example', password: 'lab-password-123', maxInstances: 2, endpointUrl: 'https://models.lab.example/v1' });
+  assert.match(q('.auth-card h1').textContent, /Başvurun alındı/);
 });
 
 test('sunucuya ulaşılamazsa giriş kartı bunu söyler', async t => {

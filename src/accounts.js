@@ -47,18 +47,31 @@
       field('E-posta', 'email', 'ad@ornek.com', 'email', 'autocomplete="username" maxlength="254"'),
       field('Parola', 'password', '', 'password', 'autocomplete="current-password" maxlength="256"'),
       '<button class="btn primary" type="submit">Giriş yap</button></form>',
-      '<div class="auth-switch">Hesabın yok mu? <button class="link-btn" type="button" data-action="auth-signup">Hesap oluştur</button></div>'
+      '<div class="auth-switch">Hesabın yok mu? <button class="link-btn" type="button" data-action="auth-signup">Hesap oluştur</button></div>',
+      '<div class="auth-switch">Model sağlayıcısı mısın? <button class="link-btn" type="button" data-action="auth-provider">Sağlayıcı olarak başvur</button></div>'
     ].join(''), error);
   }
-  function signup() {
-    card('Hesap oluştur', 'Bireysel hesap ön ödemelidir (bakiye yüklenir); kurumsal hesap aylık faturalanır.', [
+  // Hesap türüne göre alanlar: bireysel/kurumsal hesap hemen açılır; sağlayıcı başvurusu yönetici onayını bekler.
+  const KIND_INTRO = {
+    individual: 'Bireysel hesap ön ödemelidir: bakiye yüklersin, her istek bakiyeden düşer.',
+    organization: 'Kurumsal hesap aylık faturalanır; takımlar, üyeler ve projeler yönetilir.',
+    provider: 'Modellerini platformda sunarsın. Başvurunu platform yöneticisi onaylayınca bu e-posta ve parolayla girip sunucunu bağlar, modellerini eklersin.'
+  };
+  const optionalField = (attr, label, name, extra = '') =>
+    `<div class="form-field" ${attr} hidden><label for="field-${name}">${label}</label><input id="field-${name}" name="${name}" ${/type=/.test(extra) ? '' : 'type="text"'} ${extra} disabled></div>`;
+  function signup(kind = 'individual') {
+    card('Hesap oluştur', `<span data-kind-intro>${KIND_INTRO[kind]}</span>`, [
       '<form data-form="signup">',
-      '<div class="form-field"><label for="field-kind">Hesap türü</label><select id="field-kind" name="kind"><option value="individual">Bireysel</option><option value="organization">Kurumsal</option></select></div>',
-      field('Ad soyad', 'fullName', '', 'text', 'maxlength="160" autocomplete="name"'),
-      '<div class="form-field" data-org-field hidden><label for="field-organizationName">Organizasyon adı</label><input id="field-organizationName" name="organizationName" maxlength="160" disabled></div>',
+      `<div class="form-field"><label for="field-kind">Hesap türü</label><select id="field-kind" name="kind">${[['individual', 'Bireysel'], ['organization', 'Kurumsal'], ['provider', 'Model sağlayıcısı (başvuru)']].map(([k, l]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`,
+      '<div class="form-field" data-person-field><label for="field-fullName">Ad soyad</label><input id="field-fullName" name="fullName" type="text" maxlength="160" autocomplete="name" required></div>',
+      optionalField('data-org-field', 'Organizasyon adı', 'organizationName', 'maxlength="160"'),
+      optionalField('data-provider-field', 'Sağlayıcı adı', 'providerName', 'maxlength="120" placeholder="ör. Açık Model Lab"'),
       field('E-posta', 'email', 'ad@ornek.com', 'email', 'maxlength="254" autocomplete="email"'),
       field('Parola (en az 10 karakter)', 'password', '', 'password', 'minlength="10" maxlength="256" autocomplete="new-password"'),
-      '<button class="btn primary" type="submit">Kaydol</button></form>',
+      optionalField('data-provider-field', 'Eşzamanlı istek kapasitesi', 'maxInstances', 'type="number" min="1" max="65535" step="1" value="2"'),
+      optionalField('data-provider-field', 'Model sunucun (isteğe bağlı, OpenAI uyumlu)', 'endpointUrl', 'type="url" maxlength="2048" placeholder="https://api.ornek.com/v1"'),
+      optionalField('data-provider-field', 'Yöneticiye not (isteğe bağlı)', 'note', 'maxlength="500" placeholder="Hangi modelleri sunacaksın?"'),
+      '<button class="btn primary" type="submit" data-signup-submit>Kaydol</button></form>',
       '<div class="auth-switch">Zaten hesabın var mı? <button class="link-btn" type="button" data-action="auth-login">Giriş yap</button></div>'
     ].join(''));
   }
@@ -71,6 +84,22 @@
       '<button class="btn primary" type="submit">Kaydet ve devam et</button></form>',
       '<div class="auth-switch"><button class="link-btn" type="button" data-action="logout">Çıkış yap</button></div>'
     ].join(''), error);
+  }
+
+  // Seçilen hesap türüne göre alanları gösterir/gizler; gizli alan gönderilmez ve zorunlu değildir.
+  function applyKind(kind) {
+    const show = (selector, on, required = []) => document.querySelectorAll(selector).forEach(box => {
+      const input = box.querySelector('input'); box.hidden = !on; input.disabled = !on; input.required = on && required.includes(input.name);
+    });
+    show('[data-person-field]', kind !== 'provider', ['fullName']);
+    show('[data-org-field]', kind === 'organization', ['organizationName']);
+    show('[data-provider-field]', kind === 'provider', ['providerName', 'maxInstances']);
+    const intro = $('[data-kind-intro]'); if (intro) intro.textContent = KIND_INTRO[kind];
+    const submit = $('[data-signup-submit]'); if (submit) submit.textContent = kind === 'provider' ? 'Başvuruyu gönder' : 'Kaydol';
+  }
+  function applied(email) {
+    card('Başvurun alındı', `Platform yöneticisi başvurunu inceleyecek. Onaylanınca <strong>${escape(email)}</strong> ve seçtiğin parolayla giriş yapıp sağlayıcı panelinden sunucunu bağlayabilir, modellerini ekleyebilirsin.`,
+      '<button class="btn primary" type="button" data-action="auth-login" style="width:100%;justify-content:center">Giriş ekranına dön</button>');
   }
 
   async function enter() {
@@ -123,7 +152,8 @@
     actions: {
       'account': accountModal,
       'close-account': closeAccountModal,
-      'auth-signup': signup,
+      'auth-signup': () => { signup(); applyKind('individual'); },
+      'auth-provider': () => { signup('provider'); applyKind('provider'); },
       'auth-login': () => login(),
       'logout': act(async () => { await U.api('/api/auth/logout', { method: 'POST' }); history.replaceState(null, '', location.pathname); login(); })
     },
@@ -133,6 +163,14 @@
         catch (error) { showError(error.message); }
       },
       signup: async (f, v) => {
+        if (v.kind === 'provider') {
+          const application = { name: v.providerName, email: v.email, password: f.elements.password.value, maxInstances: Number(v.maxInstances) };
+          if (v.endpointUrl) application.endpointUrl = v.endpointUrl;
+          if (v.note) application.note = v.note;
+          try { await U.api('/api/auth/provider-application', { method: 'POST', body: application }); applied(v.email); }
+          catch (error) { showError(error.message); }
+          return;
+        }
         const body = { kind: v.kind, fullName: v.fullName, email: v.email, password: f.elements.password.value };
         if (v.kind === 'organization') body.organizationName = v.organizationName;
         try {
@@ -164,10 +202,7 @@
     },
     click: { copyText: text => U.copy(text) },
     change: {
-      '#field-kind': el => {
-        const box = $('[data-org-field]'), input = box.querySelector('input'), org = el.value === 'organization';
-        box.hidden = !org; input.disabled = !org; input.required = org;
-      }
+      '#field-kind': el => { if (el.closest('[data-form="signup"]')) applyKind(el.value); }
     }
   });
 })();

@@ -283,7 +283,14 @@ def install(app):
         if path.startswith("/api/"):
             if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-ukus-request") != "1":
                 return JSONResponse({"error": "forbidden", "code": 403, "message": "İstek doğrulanamadı."}, 403)
-            if path not in ("/api/health", "/api/auth/login", "/api/auth/signup", "/api/auth/logout"):
+            public = (
+                "/api/health",
+                "/api/auth/login",
+                "/api/auth/signup",
+                "/api/auth/logout",
+                "/api/auth/provider-application",
+            )
+            if path not in public:
                 if not request.cookies.get(COOKIE):
                     return JSONResponse({"error": "unauthorized", "code": 401, "message": "Giriş yapın."}, 401)
 
@@ -319,6 +326,7 @@ def install(app):
             45205: 503,
             45206: 404,
             45207: 409,
+            45208: 409,
             1213: 409,
         }.get(code, 500)
         message = {

@@ -128,6 +128,7 @@
         `<div class="provider-controls"><button class="btn primary" data-action="provider-add">${icon('plus')} Model ekle</button></div>`),
       notice('Kullanım bütün müşterilerin toplamıdır; müşteri veya proje bilgisi gösterilmez. Fiyat değişikliği yeni bir dönem açar, geçmiş istekler eski fiyatlarıyla kalır.'),
       `<section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2 data-provider-name>${escape(p.name)}</h2><div class="row gap-sm"><span class="muted small mono" data-provider-email>${escape(p.email)}</span><button class="table-action" data-action="account">Bilgileri düzenle</button></div></div></section>`,
+      gettingStarted(p, supplied),
       endpointPanel(p),
       '<div class="stats">',
       stat('data-provider-stat', 'models', 'Model sayısı', num(supplied.length), `${supplied.filter(isActiveModel).length} yayında`),
@@ -152,6 +153,19 @@
       `<tbody>${supplied.map(priceRow).join('') || emptyRow(6, 'Henüz model eklenmedi.')}</tbody></table></div></section>`
     ].join('');
   }
+  // İlk girişte ne yapılacağı: sunucu bağla, model ekle, fiyat ve kapasiteyi kontrol et. Hepsi bitince görünmez.
+  function gettingStarted(p, supplied) {
+    const steps = [
+      [Boolean(p.endpointUrl), 'Model sunucunu bağla', 'İstekler önce senin sunucuna gelir; bağlamazsan platformun yerel modeli yanıtlar.', 'edit-endpoint', 'Sunucu bağla'],
+      [supplied.length > 0, 'İlk modelini ekle', 'Model adı ve ilk fiyat dönemi; müşteriler katalogda hemen görür.', 'provider-add', 'Model ekle'],
+      [supplied.length > 0 && Boolean(p.endpointUrl), 'Fiyat ve kapasiteni kontrol et', `Şu an ${p.maxInstances} eşzamanlı istek. Fiyat değişikliği ileri tarihli yeni bir dönem açar.`, null, null]
+    ];
+    if (steps.every(([done]) => done)) return '';
+    return `<section class="panel" style="margin-bottom:24px" data-getting-started><div class="panel-head"><h2>Başlarken</h2><span class="muted small">${steps.filter(([d]) => d).length} / ${steps.length}</span></div><div class="panel-body distribution">${
+      steps.map(([done, title, text, action, label], i) => `<div class="row between" data-step="${i + 1}"><div class="row">${done ? `<span class="status"><span class="dot"></span></span>` : `<span class="tag mono muted">${i + 1}</span>`}<div><strong style="font-size:12px;font-weight:500">${title}</strong><p class="muted small" style="margin:4px 0 0">${text}</p></div></div>${!done && action ? `<button class="btn" data-action="${action}">${label}</button>` : done ? '<span class="muted small">Tamam</span>' : ''}</div>`).join('')
+    }</div></section>`;
+  }
+
   // Sağlayıcının kendi model sunucusu: OpenAI uyumlu taban adres (…/v1) ve isteğe bağlı anahtar.
   function endpointPanel(p) {
     const check = state.endpointCheck;

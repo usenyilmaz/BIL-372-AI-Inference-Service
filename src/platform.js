@@ -12,6 +12,22 @@
   const STATE = { active: ['Geçerli', ''], upcoming: ['Başlamadı', 'warn'], expired: ['Süresi doldu', 'muted'] };
   const panel = (title, aside, body) => `<section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>${title}</h2>${aside}</div>${body}</section>`;
 
+  const APPLICATION = { pending: ['Bekliyor', 'warn'], approved: ['Onaylandı', ''], rejected: ['Reddedildi', 'muted'] };
+  function applicationsPanel() {
+    const list = state.applications || [], waiting = list.filter(a => a.status === 'pending').length;
+    const row = a => [
+      `<tr data-application="${a.id}"><td><div class="member-info">${escape(a.name)}<small>${escape(a.email)}</small></div></td>`,
+      `<td class="mono">${a.maxInstances}</td><td class="mono small">${a.endpointUrl ? escape(a.endpointUrl) : '—'}</td><td class="muted small">${a.note ? escape(a.note) : '—'}</td>`,
+      `<td class="muted">${fmtDate(a.createdAt)}</td><td><span class="status ${APPLICATION[a.status][1]}"><span class="dot"></span>${APPLICATION[a.status][0]}</span></td>`,
+      `<td>${a.status === 'pending' ? `<div class="row gap-sm"><button class="table-action" data-approve-application="${a.id}">Onayla</button><button class="table-action" data-reject-application="${a.id}">Reddet</button></div>` : ''}</td></tr>`
+    ].join('');
+    return panel('Sağlayıcı başvuruları', `<span class="tag mono ${waiting ? '' : 'muted'}" data-pending-applications>${waiting} bekleyen</span>`, [
+      '<div class="table-wrap"><table id="application-table"><thead><tr><th>Sağlayıcı</th><th>Kapasite</th><th>Sunucu</th><th>Not</th><th>Başvuru</th><th>Durum</th><th>İşlem</th></tr></thead>',
+      `<tbody>${list.map(row).join('') || emptyRow(7, 'Başvuru yok. Sağlayıcılar kayıt ekranından başvurur.')}</tbody></table></div>`,
+      '<div class="table-footer"><span>Onaylanan sağlayıcı, başvuruda seçtiği parolayla girer; parolayı yönetici görmez.</span></div>'
+    ].join(''));
+  }
+
   function platform() {
     const closed = Array.from({ length: 12 }, (_, i) => shiftMonth(currentPeriod(), -(i + 1)));
     const results = state.invoiceRun;
@@ -19,6 +35,7 @@
       pageHeader('PLATFORM / YÖNETİM', 'Platform yönetimi', 'Sağlayıcı hesaplarını aç, parolaları sıfırla, indirimleri ve dönem faturalarını yönet.',
         `<div class="row"><button class="btn" data-action="reset-password">${icon('key')} Parola sıfırla</button><button class="btn primary" data-action="new-provider">${icon('plus')} Sağlayıcı ekle</button></div>`),
       notice('Bu hesap sunucu yapılandırmasındaki ADMIN_EMAIL ile girer. Burada yapılan her değişiklik doğrudan veritabanına yazılır.'),
+      applicationsPanel(),
       panel('İndirim kataloğu', `<button class="btn" data-action="new-discount">${icon('plus')} İndirim tanımla</button>`, [
         '<div class="table-wrap"><table id="admin-discount-table"><thead><tr><th>İndirim</th><th>Oran</th><th>Geçerlilik</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>',
         state.discounts.map(d => `<tr data-discount="${d.id}"><td>${escape(d.name)}</td><td class="mono">%${d.rate}</td><td class="muted small">${fmtDate(d.validFrom)} – ${d.validTo ? fmtDate(d.validTo) : 'süresiz'}</td><td><span class="status ${STATE[d.state]?.[1] ?? ''}"><span class="dot"></span>${STATE[d.state]?.[0] ?? escape(d.state)}</span></td><td>${d.state === 'expired' ? '' : `<button class="table-action" data-edit-discount="${d.id}">Düzenle</button>`}</td></tr>`).join('') || emptyRow(5, 'Katalogda indirim yok.'),
@@ -65,10 +82,22 @@
   }
 
   U.register({
-    state: { invoiceRun: null },
+    state: { invoiceRun: null, applications: [] },
     pages: [{ id: 'platform', section: 'platform', order: 10, icon: 'bolt', label: 'Platform yönetimi', render: platform }],
     actions: { 'new-provider': providerModal, 'reset-password': resetModal, 'new-discount': () => discountModal() },
-    click: { editDiscount: id => discountModal(state.discounts.find(d => d.id === id)) },
+    click: {
+      editDiscount: id => discountModal(state.discounts.find(d => d.id === id)),
+      approveApplication: act(async id => {
+        const a = state.applications.find(x => String(x.id) === id);
+        await api(`/api/admin/provider-applications/${id}/approve`, { method: 'POST' });
+        await U.reload(); toast(`${a.name} onaylandı; sağlayıcı artık giriş yapabilir.`);
+      }),
+      rejectApplication: act(async id => {
+        const a = state.applications.find(x => String(x.id) === id);
+        await api(`/api/admin/provider-applications/${id}/reject`, { method: 'POST' });
+        await U.reload(); toast(`${a.name} başvurusu reddedildi.`);
+      })
+    },
     forms: {
       'provider-account': act(async (f, v) => {
         const created = await api('/api/admin/providers', { method: 'POST', body: { name: v.name, email: v.email, maxInstances: Number(v.maxInstances), password: f.elements.password.value } });
