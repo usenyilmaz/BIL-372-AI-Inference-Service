@@ -9,7 +9,7 @@ Sağlayıcı, model, fiyat, erişim ve inference alanı (6 tablo). Ortak sözle�
 | `db/20_models_access.sql` | `provider`, `ai_model`, `model_price`, `api_key`, `mcp_connection` |
 | `db/40_inference.sql` | `inference_request` |
 | `db/50_business_rules.sql` (Ural bölümü) | Yordamlar, fonksiyonlar, tetikleyiciler, temizlik olayı. Tablolar arası kurallar 40'tan sonra kurulabildiği için buradadır. |
-| `db/seed/ural_seed.sql` | İki sağlayıcı, aynı sağlayıcıda iki model, iki fiyat dönemi, iptal edilmiş anahtar |
+| `db/seed/ural_seed.sql` | İki sağlayıcı, aynı sağlayıcıda iki model, iki fiyat dönemi, iptal edilmiş anahtar; çalışma alanındaki diğer modeller (Gemini Flash, DeepSeek V3, Llama 3.3, Mistral Large) ve sağlayıcıları |
 | `db/tests/ural_tests.sql` | Tek bağlantıdan olumlu/olumsuz sorgular |
 | `db/tests/run_ural.mjs` | Temiz kurulum, SQL testleri ve çok bağlantılı senaryolar |
 | `db/tests/stubs/` | Yalnızca test: `10` ve `30` boşken asgari `project` ve `invoice`. Tablolar gelince otomatik atlanır. |

@@ -20,6 +20,28 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
   (4, 3, 5.00000000, 15.00000000, 2.50000000, '2026-06-30 21:00:00.000000'),
   (5, 3, 2.50000000, 10.00000000, 1.25000000, '2026-09-30 21:00:00.000000');
 
+-- Çalışma alanındaki diğer modeller (src/data/models.js). Arayüz isteği model adıyla gönderir; ad katalogda
+-- yoksa 404 döner (#39). Adlar, sağlayıcılar, kapasiteler ve fiyatlar arayüzdekiyle aynıdır. Beta: yanıtı bütün
+-- modeller için yerel model üretir. Kimlikler 11'den başlar; demo verisinin 3–10 aralığıyla çakışmaz.
+INSERT INTO provider (provider_id, name, email, max_instances) VALUES
+  (11, 'Google', 'partners@google.example.com', 8),
+  (12, 'DeepSeek', 'partners@deepseek.example.com', 3),
+  (13, 'Meta', 'partners@meta.example.com', 2),
+  (14, 'Mistral', 'partners@mistral.example.com', 2);
+
+INSERT INTO ai_model (model_id, provider_id, name) VALUES
+  (11, 11, 'Gemini Flash'),
+  (12, 12, 'DeepSeek V3'),
+  (13, 13, 'Llama 3.3'),
+  (14, 14, 'Mistral Large');
+
+INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hit_price, valid_from) VALUES
+  (11, 11, 0.35000000, 3.00000000, 0.09000000, '2026-06-30 21:00:00.000000'),
+  (12, 11, 0.30000000, 2.50000000, 0.07500000, '2026-09-30 21:00:00.000000'),
+  (13, 12, 0.27000000, 1.10000000, 0.07000000, '2026-06-30 21:00:00.000000'),
+  (14, 13, 0.59000000, 0.79000000, 0.15000000, '2026-06-30 21:00:00.000000'),
+  (15, 14, 2.00000000, 6.00000000, 0.50000000, '2026-06-30 21:00:00.000000');
+
 -- key_id 3 iptal edilmiş anahtardır.
 INSERT INTO api_key (key_id, project_id, label, key_hash, key_hint, created_at, revoked_at) VALUES
   (1, 1, 'development-key', SHA2('demo-development-key', 256), 'a9f2', '2026-07-28 09:12:00.000000', NULL),
