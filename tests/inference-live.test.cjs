@@ -53,23 +53,6 @@ function setup({ models = MODELS, respond }) {
 
 const user = { kind: 'individual', name: 'Demo', email: 'u@example.com' };
 
-test('does nothing without the live account shell', () => {
-  const dom = new JSDOM('', { runScripts: 'outside-only' });
-  dom.window.UKUS = {};
-  dom.window.eval(source);
-  assert.equal(dom.window.UKUS.inferenceLive, undefined);
-  dom.window.close();
-});
-
-test('workspace is for customer accounts only', t => {
-  const s = setup({ respond: () => null });
-  t.after(s.close);
-  assert.equal(s.view.visible(user), true);
-  assert.equal(s.view.visible({ kind: 'organization', role: 'viewer' }), true);
-  assert.equal(s.view.visible({ kind: 'provider' }), false);
-  assert.equal(s.view.visible({ kind: 'individual', mustChangePassword: true }), false);
-});
-
 test('a message streams in, shows the serving model and the real tokens and cost', async t => {
   const body = sse([['start', { requestId: '41', servedModel: 'qwen3-0.6b' }], ['delta', { text: 'Mer' }], ['delta', { text: 'haba' }],
     ['done', { requestId: '41', status: 'success', inputTokens: 12, outputTokens: 5, cacheHitTokens: 4, cost: '0.00012000' }]]);

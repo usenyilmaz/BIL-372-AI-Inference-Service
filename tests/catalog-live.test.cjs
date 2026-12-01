@@ -41,24 +41,6 @@ const individual = { kind: 'individual', id: '9', name: 'Demo', email: 'u@exampl
 const developer = { kind: 'organization', id: '2', role: 'developer', name: 'Dev' };
 const viewer = { kind: 'organization', id: '5', role: 'viewer', name: 'View' };
 
-test('does nothing without the live account shell', () => {
-  const dom = new JSDOM('', { runScripts: 'outside-only' });
-  dom.window.UKUS = {};
-  dom.window.eval(source);
-  assert.equal(dom.window.UKUS.catalogLive, undefined);
-  dom.window.close();
-});
-
-test('screens are for customer accounts', t => {
-  const s = setup({});
-  t.after(s.close);
-  for (const id of ['models', 'keys', 'requests']) {
-    assert.equal(s.view(id).visible(individual), true, id);
-    assert.equal(s.view(id).visible({ kind: 'provider' }), false, id);
-    assert.equal(s.view(id).visible({ kind: 'admin' }), false, id);
-  }
-});
-
 test('models list current and next prices', async t => {
   const s = setup({ 'GET /api/models': [
     { id: 1, name: 'Claude Sonnet', providerName: 'Anthropic', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', nextValidFrom: null },

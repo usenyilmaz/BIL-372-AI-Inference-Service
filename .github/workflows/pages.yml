@@ -3,9 +3,12 @@
 # Yalnızca statik dosyalar yayınlanır (index.html, styles.css, src/, assets/); backend, db, docs ve .env yayınlanmaz.
 name: Pages
 
+# Yalnızca yayınlanan dosyalar değişince çalışır; arayüz testleri PR'da (ci.yml) zaten koştuğu için burada yalnızca
+# sözdizimi denetlenir.
 on:
   push:
     branches: [main]
+    paths: [index.html, styles.css, 'src/**', 'assets/**', .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -19,16 +22,14 @@ concurrency:
 
 jobs:
   build:
-    name: Arayüz testleri ve site paketi
+    name: Site paketi
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --no-audit --no-fund
       - run: npm run check
-      - run: npm test
       - name: Site klasörü (yalnızca statik dosyalar)
         run: |
           mkdir -p _site

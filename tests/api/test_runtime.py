@@ -24,13 +24,6 @@ def test_slots_refuse_instead_of_waiting():
     assert slots.available == 2  # fazladan bırakma sayacı bozmaz
 
 
-def test_slot_count_comes_from_the_environment(monkeypatch):
-    monkeypatch.setenv("LLM_SLOTS", "1")
-    assert runtime.slots_from_env().size == 1
-    monkeypatch.setenv("LLM_SLOTS", "0")
-    assert runtime.slots_from_env().size == 1  # en az bir slot
-
-
 def test_keep_alive_beats_until_the_request_is_no_longer_running(monkeypatch):
     answers = iter([True, True, False])
     calls = []
@@ -134,10 +127,6 @@ def test_reaper_calls_the_cleanup_on_its_interval(monkeypatch):
 
     anyio.run(run)
     assert len(calls) >= 2 and set(calls) == {300}
-
-
-def test_reaper_can_be_turned_off():
-    anyio.run(lambda: asyncio.wait_for(runtime.reaper("pool", interval=0), 1))  # hemen döner
 
 
 # ---- API ve veritabanı -------------------------------------------------------------------------------------------

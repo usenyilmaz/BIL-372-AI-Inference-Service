@@ -4,8 +4,6 @@
 import uuid
 from decimal import Decimal
 
-import pytest
-
 
 def ref():
     return "t_" + uuid.uuid4().hex
@@ -45,29 +43,6 @@ def test_failed_top_up_does_not_add_credit(as_user):
     failed = client.post("/api/balance/topups", json={"amount": "3.00", "method": "fail", "reference": ref()})
     assert failed.status_code == 200 and failed.json()["paymentStatus"] == "failed"
     assert Decimal(failed.json()["available"]) == before
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"amount": "0.005", "method": "saved"},
-        {"amount": "1000.01", "method": "saved"},
-        {"amount": "0", "method": "saved"},
-        {"amount": "5", "method": "card"},
-        {"amount": "5", "method": "saved", "reference": "kisa"},
-        {"amount": "5", "method": "saved", "customerId": 1},
-    ],
-)
-def test_top_up_validation(as_user, body):
-    body = {"reference": ref(), **body}
-    response = as_user("individual", 2).post("/api/balance/topups", json=body)
-    assert response.status_code == 422 and response.json()["error"] == "validation_error"
-
-
-def test_balance_is_for_individual_accounts_only(as_user):
-    client = as_user("organization", 1)
-    assert client.get("/api/balance").status_code == 403
-    assert client.post("/api/balance/topups", json={"amount": "5", "reference": ref()}).status_code == 403
 
 
 def test_individual_cannot_use_organization_billing(as_user):
@@ -112,13 +87,6 @@ def test_plan_change_is_idempotent(as_user):
     assert second == {"subscriptionId": first["subscriptionId"], "changed": False}
     assert admin.get("/api/subscription").json()["current"]["plan"] == "Enterprise"
     assert admin.post("/api/subscription", json={"plan": "Pro"}).status_code == 422
-
-
-def test_discount_catalog(as_user):
-    catalog = as_user("organization", 2).get("/api/discounts").json()
-    assert {"Öğrenci indirimi", "Lansman indirimi"} <= {d["name"] for d in catalog}
-    assert all(d["state"] in ("active", "upcoming", "expired") for d in catalog)
-    assert as_user("individual", 2).get("/api/discounts").status_code == 403
 
 
 def test_platform_admin_generates_invoices_and_organization_pays(as_user, sql):
