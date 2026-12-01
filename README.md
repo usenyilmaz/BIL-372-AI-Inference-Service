@@ -2,7 +2,9 @@
 
 BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe, mobil uyumlu ve etkileşimli **ön yüz prototipi**.
 
-Arayüz ve API tek bir FastAPI sürecinden sunulur (`backend/`); MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altındadır. Ekranların API'ye bağlanması [Sprint 2](docs/sprint-2-veritabani.md) kapsamında sürüyor; bağlanmamış ekranlar demo verisiyle çalışır. Gerçek inference, MCP sunucusu veya gerçek ödeme entegrasyonu yoktur. Demo veriler sayfa belleğinde tutulur; yenilemeyle sıfırlanır. Yalnızca tema tercihi tarayıcıda saklanır. Model adları temsilidir; fiyatlar, istatistikler ve faturalar örnektir.
+Arayüz ve API tek bir FastAPI sürecinden sunulur (`backend/`); MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altındadır. Giriş, organizasyon, model kataloğu, API anahtarları, istek kayıtları, sağlayıcı paneli, MCP bağlantıları, bakiye ve faturalama veritabanına bağlıdır; sohbet yerel bir LLM'e (llama.cpp) gider. MCP sunucusuna bağlanılmaz ve gerçek ödeme alınmaz. Model adları temsilidir; fiyatlar ve faturalar örnektir. Siteyi dolu görmek için [Demo verisi](#demo-verisi) bölümüne bak.
+
+Backend olmadan açılan statik sürüm (GitHub Pages, `serve.py`) sayfa belleğindeki demo veriyle çalışır; yenilemeyle sıfırlanır.
 
 ## Temalar
 
@@ -17,7 +19,7 @@ Veritabanı için MySQL kullanılacak. Ara rapordaki 19 tablonun oluşturulması
 - [Görev dağılımı PDF](output/pdf/ukus-mysql-is-dagilimi.pdf)
 - [Düzenlenebilir belge kaynağı](docs/mysql-is-dagilimi.md)
 
-Tablolar ve yordamlar yazıldı ve `main`'e birleşti; uygulamanın veritabanına bağlanması henüz yapılmadı. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir. Bu araç `reportlab` paketini (`requirements.txt`) ve Türkçe destekli bir sistem yazı tipini ister.
+Tablolar, yordamlar ve uygulama sorguları (`backend/*/queries.py`) yazıldı ve `main`'e birleşti. PDF, `python tools/build_mysql_assignment_pdf.py` ile yeniden üretilebilir. Bu araç `reportlab` paketini (`requirements.txt`) ve Türkçe destekli bir sistem yazı tipini ister.
 
 ## Tek komutla çalıştırma (Windows)
 
@@ -35,7 +37,7 @@ Yapılmış adımlar atlanır, böylece her seferinde aynı komut kullanılır:
 4. **Model:** llama.cpp'yi WSL'e kurar (yoksa) ve llama-server + Qwen3-0.6B'yi ayrı pencerede başlatır (`127.0.0.1:8080`; ilk seferde ~640 MB model iner).
 5. **Backend:** `http://127.0.0.1:3000`'de başlatır. Ctrl+C ile durur.
 
-Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. GitHub Pages sitesi de bu sunucuyu kullanır (*Çalışma alanı > Yerel sunucuya bağlan*). Adım adım kurulum aşağıda.
+Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Demo` siteyi dolduran [demo verisiyle](#demo-verisi) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. GitHub Pages sitesi de bu sunucuyu kullanır (*Çalışma alanı > Yerel sunucuya bağlan*). Adım adım kurulum aşağıda.
 
 ### MySQL root parolasını sıfırlama
 
@@ -173,6 +175,36 @@ python -m tools.db_setup --reset    # 'ukus'u silip yeniden kurar
 
 Komut `db/` altındaki numaralı şema dosyalarını ad sırasıyla (`00`, `10`, `2x`, `30`, `40`, `50`, `51` …), sonra örnek verileri (`anil` → `ural` → `yavuz`) yükler ve tablo sayısını yazar (`19`). Kurulum yönetici hesabıyla yapılır: varsayılan `root`, parola `MYSQL_SETUP_PWD`'den okunur ya da sorulur. Başka veritabanı için `--database ukus_dev`, örnek verisiz kurulum için `--no-seed`. `mysql` `PATH`'te değilse `MYSQL_BIN` ile gösterilir.
 
+### Demo verisi
+
+Örnek veri yalnızca testlerin ihtiyaç duyduğu birkaç satırdır. Ekranları dolu görmek için veritabanını demo verisiyle kur:
+
+```bash
+python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd -Demo
+```
+
+[db/demo/demo_data.sql](db/demo/demo_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden demo her gün güncel görünür:
+
+- **Kurum ekibi:** 7 üye (yönetici, geliştirici, görüntüleyici), 3 takım, takımlara bağlı projeler.
+- **Kullanım:** son ~90 güne yayılmış ~1.400 istek; 5 model, 3 sağlayıcı; başarılı, hatalı ve iptal edilmiş istekler.
+- **Katalog:** gelecekte başlayan fiyat dönemleri ("sonraki fiyat") ve yayından kaldırılmış bir model.
+- **Faturalama:** kapanmış son üç ayın faturaları (ödenmiş, kısmen ödenmiş, açık), başarısız ödeme denemesi, indirim kampanyası.
+- **Bakiye:** bireysel hesapta yüklemeler (biri başarısız) ve günlük kullanım hareketleri.
+- **Erişim:** sahipli API anahtarları ve MCP bağlantıları.
+
+Demo hesaplarının hepsinin parolası **`ukus-demo-2026`**:
+
+| Hesap | E-posta | Ne görülür? |
+| --- | --- | --- |
+| Bireysel | `user@example.com` | bakiye ve hareketler, projeler, anahtarlar, istek kayıtları, MCP |
+| Kurum yöneticisi | `elif@workspace.example` | organizasyon, üyeler ve takımlar, faturalar, proje harcaması, en çok harcayanlar |
+| Kurum geliştiricisi | `mert@workspace.example` | yalnızca kendi takımının projeleri ve istekleri |
+| Kurum görüntüleyicisi | `can@workspace.example` | salt okunur ekranlar |
+| Sağlayıcı | `ops@openlab.example` | kapasite, modeller, fiyat dönemleri, dönem istatistikleri |
+| Platform yöneticisi | `.env`'deki `ADMIN_EMAIL` | indirim kataloğu, fatura kesme |
+
+Demo verisi geliştirme veritabanı içindir; testler kendi atılabilir şemalarını kurar ve bundan etkilenmez.
+
 ## Çalıştırma
 
 ### Uygulama (arayüz + API)
@@ -221,11 +253,32 @@ Tek tek:
 | `npm test` | arayüzün kullanıcı akışı testleri (jsdom) | Hayır |
 | `npm run check` | bütün `.js`/`.mjs` dosyalarında sözdizimi kontrolü | Hayır |
 | `python -m pytest` | backend testleri; `UKUS_TEST_MYSQL=1` ile veritabanı testleri de | İsteğe bağlı |
-| `node db/tests/run_yavuz.mjs` | 19 tablo + Ural'ın, Yavuz'un ve eşzamanlılık SQL testleri (`ukus_yavuz_test` şemasında) | Evet |
+| `node db/tests/run_yavuz.mjs` | 19 tablo + faturalama, Ural'ın ve eşzamanlılık SQL testleri (`ukus_yavuz_test` şemasında) | Evet |
+| `node db/tests/run_ural.mjs` | kapasite, fiyat, istek yaşam döngüsü SQL testleri | Evet |
+| `node db/tests/run_anil.mjs` | kimlik, kayıt ve organizasyon SQL testleri | Evet |
 
 MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a dokunmaz. Bağlantı `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_BIN` ve yönetici parolası (`MYSQL_SETUP_PWD` ya da `MYSQL_PWD`) ile verilir. PowerShell'de boş değer atamak değişkeni sildiği için parolasız yerel hesaplarda bu testler çalışmaz; root'a bir parola ver.
 
-`run_ural.mjs` ve `run_anil.mjs` şu an yeşil değil. `run_ural.mjs` faturalama tabloları geldikten sonra uyarlanacak, `run_anil.mjs` de MySQL 8.0'da duruyor. İkisi de Sprint 2'nin ilk işleri (U1, A1).
+#### Yerelde adım adım (Windows, PowerShell)
+
+1. **MySQL çalışıyor mu?** `Get-Service MySQL80`. `Stopped` ise **yönetici** PowerShell'de `Start-Service MySQL80`.
+2. **Parola:** `.env`'de `MYSQL_SETUP_PWD` (root parolası) dolu olsun. Bilinmiyorsa [MySQL root parolasını sıfırlama](#mysql-root-parolasını-sıfırlama).
+3. **Bütün testler:** `.venv\Scripts\python.exe -m tools.test_all`. Özet her adımın sonucunu yazar; hepsi `geçti` olmalı.
+4. **Yalnızca backend, veritabanıyla:**
+
+   ```powershell
+   $env:UKUS_TEST_MYSQL = '1'
+   .venv\Scripts\python.exe -m pytest tests/api -q
+   ```
+
+5. **Kimlik uçları (Anıl'ın testleri)** ayrı bir şemayla ve ayrı komutla çalışır; `tests/api` ile aynı komutta çalıştırma, iki test paketi aynı ortam değişkenlerini paylaşır:
+
+   ```powershell
+   $env:IDENTITY_TEST_MYSQL = '1'
+   .venv\Scripts\python.exe -m pytest tests/identity_api -q
+   ```
+
+6. **Elle deneme:** `python -m tools.db_setup --reset --demo`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [demo hesaplarından](#demo-verisi) biriyle giriş yap.
 
 ### Sık karşılaşılan sorunlar
 
@@ -238,7 +291,6 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 | `'mysql' is not recognized` / `mysql: command not found` | MySQL `bin` klasörünü `PATH`'e ekle (yukarıdaki Windows notu) ya da testlerde `MYSQL_BIN` kullan. |
 | `ERROR 1045 (28000): Access denied` | Root parolası yanlış ya da verilmedi. `-p` ile sor ya da `MYSQL_PWD` değişkenini ayarla. |
 | `Python was not found; run without arguments to install from the Microsoft Store` | Python kurulu değil ya da Windows'un Store kısayolu araya giriyor. Python'u kur ya da *Ayarlar > Uygulamalar > Gelişmiş uygulama ayarları > Uygulama yürütme diğer adları* altından `python.exe` kısayolunu kapat. |
-| `MySQL 8.4 is required` (`run_anil.mjs`) | Bilinen durum; bu çalıştırıcı şimdilik sadece 8.4'te çalışıyor. Bütün testler için `run_yavuz.mjs`'yi kullan. |
 | Türkçe karakterler `?` görünüyor | `mysql` komutuna `--default-character-set=utf8mb4` ekle; SQL dosyalarını PowerShell `Get-Content | mysql` ile değil `source` ile yükle. |
 
 ## Ekranlar
@@ -300,12 +352,12 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `src/overview.js` — kullanım ve maliyet paneli.
 - `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
 - `src/data/*.js` — alan başına örnek veriler.
-- `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/billing`, …).
+- `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/catalog`, `backend/inference`, `backend/billing`); her alanın SQL sorguları kendi `queries.py` dosyasındadır, uç noktalar `routes.py` / `auth.py` / `org.py` gibi dosyalarda.
 - `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
-- `db/` — MySQL şeması (`00`–`51`), alan başına seed'ler (`db/seed/`) ve SQL testleri (`db/tests/`).
+- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), demo verisi (`db/demo/`) ve SQL testleri (`db/tests/`).
 - `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
 - `deploy/` — Raspberry Pi dağıtımı: `docker-compose.yml` (MySQL 8.4), `systemd/` (llama-server, ukus-api); rehber [docs/pi-kurulum.md](docs/pi-kurulum.md).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.
 - `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
-- `tests/api/` — backend testleri (pytest).
+- `tests/api/` — backend testleri (pytest); `tests/identity_api/` — kimlik uçlarının testleri.
 - `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü; `tools/db_setup.py` — veritabanı kurulumu; `tools/test_all.py` — bütün testler; `tools/dev.mjs` — `npm run dev`.

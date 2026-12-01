@@ -78,7 +78,7 @@ sudo -u ukus nano .env
 MYSQL_SETUP_PWD="$(sudo cat /etc/ukus/mysql_root_password)" sudo -E -u ukus .venv/bin/python -m tools.db_setup --reset
 ```
 
-Örnek veri istemiyorsan `--no-seed` ekle. Uygulama hesabı (`ukus_app`, sadece gereken izinler) Anıl'ın A-7 işiyle `db/security/ukus_app.sql` dosyasında gelir; birleştiğinde bu dosya root ile bir kez çalıştırılır ve üretilen parola `.env`'deki `MYSQL_PWD`'ye yazılır.
+Örnek veri istemiyorsan `--no-seed` ekle. Siteyi dolu görmek için `--demo` ekle (README > Demo verisi). Uygulama hesabı (`ukus_app`, sadece gereken izinler) `db/security/ukus_app.sql` dosyasındadır: root ile bir kez çalıştırılır ve üretilen parola `.env`'deki `MYSQL_PWD`'ye yazılır.
 
 ## 4. llama.cpp ve Qwen3-0.6B
 
@@ -96,7 +96,7 @@ sudo -u ukus env LLAMA_CACHE=/mnt/ssd/ukus/models ./build/bin/llama-server -hf Q
 curl -s http://127.0.0.1:8080/v1/models     # başka bir terminalde; model listesi dönmeli. Sonra Ctrl+C.
 ```
 
-Qwen3'ün "düşünme" modunun kapatılması ve akış (SSE) Ural'ın U3 işidir; `llama-server` ayarı değişirse servis dosyası da güncellenir.
+Qwen3'ün "düşünme" modunu kapatma ve akış (SSE) backend'dedir (`backend/inference/`); `llama-server` ayarı değişirse servis dosyası da güncellenir.
 
 ## 5. Servisler
 
