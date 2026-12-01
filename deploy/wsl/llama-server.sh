@@ -10,8 +10,8 @@
 # (sudo olmadan): apt-get download libgomp1 && dpkg-deb -x libgomp1_*.deb x && cp x/usr/lib/x86_64-linux-gnu/libgomp.so.1* ~/llama.cpp/lib/
 #
 # Çalıştırma (Windows PowerShell):  wsl -d Ubuntu -- bash deploy/wsl/llama-server.sh
-# Model ilk çalıştırmada ~/llama.cpp/models'e iner (Qwen3-0.6B Q8_0, ~640 MB). Ayarlar Pi servisiyle aynıdır
-# (deploy/systemd/llama-server.service): bağlam 4096, 2 paralel slot (.env: LLM_SLOTS=2).
+# Model ilk çalıştırmada ~/llama.cpp/models'e iner (Qwen3-0.6B Q8_0, ~640 MB). Ayarlar README > LLM bölümüyle aynıdır:
+# bağlam 4096, 2 paralel slot (.env: LLM_SLOTS=2).
 set -euo pipefail
 LLAMA_HOME="${LLAMA_HOME:-$HOME/llama.cpp}"
 SERVER_DIR="$LLAMA_HOME/current"

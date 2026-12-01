@@ -1,4 +1,4 @@
-# MySQL 8.4 (arm64 ve amd64) — Raspberry Pi 5 dağıtımı için. Kullanım: docs/pi-kurulum.md
+# MySQL 8.4 (arm64 ve amd64), Docker ile. Kullanım: docker compose -f deploy/docker-compose.yml up -d
 #   sudo docker compose -f deploy/docker-compose.yml up -d
 # Veri SSD'de tutulur (UKUS_DATA, varsayılan /mnt/ssd/ukus/mysql). Port yalnızca 127.0.0.1'e açılır.
 # Root parolası depoda değil, /etc/ukus/mysql_root_password dosyasındadır (sahibi root, izin 600).

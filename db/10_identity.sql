@@ -2,7 +2,7 @@
 -- Tablolar (8): customer, individual_user, organization, org_user, team, org_user_team, project, team_project.
 -- Sıra: customer → individual_user / organization → org_user, team, project → org_user_team, team_project.
 -- Müşteri oluşturma yordamı bu dosyadadır; 50_business_rules.sql içine tekrar kopyalanmaz.
--- Arayüz karşılığı: src/identity.js, src/data/identity.js.
+-- Arayüz karşılığı: src/identity.js, src/accounts.js.
 -- Temiz şema içindir; mevcut tabloları silmez veya sessizce atlamaz.
 
 CREATE TABLE customer (

@@ -6,15 +6,15 @@
 
 Dağılım, [MySQL görev dağılımı](docs/mysql-is-dagilimi.md) ile aynıdır.
 
-| Alan | Sahip | Arayüz | Seed verisi | Test | SQL |
-| --- | --- | --- | --- | --- | --- |
-| Kimlik, organizasyon, takım, proje | Anıl Serdar Ünal | `src/identity.js` | `src/data/identity.js` | `tests/identity.test.cjs` | `db/00_database.sql`, `db/10_identity.sql` |
-| Sağlayıcı, model, fiyat | Ural Şenyılmaz | `src/models.js` | `src/data/models.js` | `tests/models.test.cjs` | `db/20_models_access.sql` |
-| API anahtarı, MCP | Ural Şenyılmaz | `src/access.js` | `src/data/access.js` | `tests/access.test.cjs` | `db/20_models_access.sql` |
-| Inference isteği, kapasite, kayıtlar | Ural Şenyılmaz | `src/inference.js` | `src/data/inference.js` | `tests/inference.test.cjs` | `db/40_inference.sql`, `db/50_business_rules.sql` |
-| Abonelik, indirim, fatura, ödeme, bakiye | Yavuz Selim Oktar | `src/billing.js`, `src/billing-live.js` | `src/data/billing.js` | `tests/billing.test.cjs`, `tests/billing-live.test.cjs`, `tests/api/test_billing*.py` | `db/30_billing.sql`, `db/51_rules_billing.sql`; API: `backend/billing/` |
-| Genel bakış paneli | Yavuz Selim Oktar | `src/overview.js` | — | `tests/overview.test.cjs` | — |
-| Kurulum sırası | Yavuz (koordinasyon) | — | — | — | Dosya adındaki numara sırası: `db/NN_*.sql`, sonra `seed/anil` → `seed/ural` → `seed/yavuz` |
+| Alan | Sahip | Arayüz | Test | SQL |
+| --- | --- | --- | --- | --- |
+| Kimlik, oturum, organizasyon, takım, proje | Anıl Serdar Ünal | `src/accounts.js`, `src/identity.js` | `tests/identity_api/` | `db/00_database.sql`, `db/10_identity.sql` |
+| Sağlayıcı, model, fiyat | Ural Şenyılmaz | `src/models.js` | `tests/api/test_provider*.py` | `db/20_models_access.sql` |
+| API anahtarı, MCP | Ural Şenyılmaz | `src/access.js` | `tests/api/test_catalog*.py`, `tests/api/test_mcp.py` | `db/20_models_access.sql` |
+| Inference isteği, kayıtlar | Ural Şenyılmaz | `src/inference.js` | `tests/api/test_inference.py` | `db/40_inference.sql`, `db/50_business_rules.sql` |
+| Abonelik, indirim, fatura, ödeme, bakiye | Yavuz Selim Oktar | `src/billing.js`, `src/platform.js` | `tests/api/test_billing*.py` | `db/30_billing.sql`, `db/51_rules_billing.sql`; API: `backend/billing/` |
+| Genel bakış, veri yükleyici | Yavuz Selim Oktar | `src/overview.js`, `src/store.js` | `tests/app.test.cjs` | — |
+| Kurulum sırası | Yavuz (koordinasyon) | — | — | Dosya adındaki numara sırası: `db/NN_*.sql`, sonra `seed/anil` → `seed/ural` → `seed/yavuz` |
 
 Backend (FastAPI) de aynı alanlara göre paketlere ayrılır: `backend/identity/` (Anıl), `backend/inference/`, `backend/models/` gibi (Ural), `backend/billing/` (Yavuz). Her alan modülü bir `install(app)` fonksiyonu verir ve `backend/app.py` içindeki `DOMAINS` listesine bir satırla eklenir; listede olup bulunmayan modül atlanır. Ortak parçalar: `backend/db.py` (bağlantı havuzu: `Depends(connection)`, `call()`), `backend/session.py` (`current_user`, `individual`, `organization_admin` …; müşteri her zaman oturumdan gelir), `backend/errors.py` (hata gövdesi `{error, code, message}`; yeni bir `SIGNAL` kodu eklersen buraya da bir satır ekle, `tests/api` bunu denetler). Her alanın SQL sorguları kendi `queries.py` dosyasındadır (`backend/identity/queries.py`, `backend/catalog/queries.py`, `backend/billing/queries.py`); uç noktalar sorguyu çağırır, SQL yazmaz.
 
@@ -37,7 +37,7 @@ U.register({
   input:   { '#log-search': el => {} },     // CSS seçicisine göre input olayı
   change:  { '#overview-month': el => {} }, // CSS seçicisine göre change olayı
   keydown: e => {},
-  on:      { init, render, account, project } // yaşam döngüsü kancaları
+  on:      { init, render, load, project }    // yaşam döngüsü kancaları (load: store.js veriyi yükledi)
 });
 ```
 

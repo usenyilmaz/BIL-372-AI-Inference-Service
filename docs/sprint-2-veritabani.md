@@ -16,15 +16,15 @@ Uygulama **koşuyor**, yani çalışan bir beta sürümü var:
 7. Uygulama sorguları ham SQL'dir ve her alanın `queries.py` dosyasında toplanır (bkz. "Uygulama sorguları").
 4. Bireysel hesap **önce bakiye yükler, sonra kullanır.** Bireysel kullanım faturalanmaz. Kurumsal hesap kullanım faturası almaya devam eder.
 5. **Sağlayıcı** kendi hesabıyla giriş yapar; sadece kendi modellerini, fiyatlarını ve istatistiklerini görür.
-6. Aynı kurulum hem geliştiricinin bilgisayarında hem Raspberry Pi 5 üzerinde çalışır.
+6. Kurulum her geliştiricinin bilgisayarında aynı adımlarla çalışır.
 
 ## Alınan kararlar (19 Kasım 2026)
 
 | Konu | Karar | Neden |
 | --- | --- | --- |
-| Backend | **FastAPI her şeyi sunar:** `index.html`, `src/`, `assets/` ve `/api/*`. Node sadece arayüz testleri (`npm test`, `npm run check`) için kalır; `serve.mjs` ve `server/` kaldırılır. | Pi'de tek süreç, tek port, tek yapılandırma. |
+| Backend | **FastAPI her şeyi sunar:** `index.html`, `src/`, `assets/` ve `/api/*`. Node sadece arayüz testleri (`npm test`, `npm run check`) için kalır; `serve.mjs` ve `server/` kaldırılır. | Tek süreç, tek port, tek yapılandırma. |
 | Hesap ve giriş | **19 tablo korunur.** Giriş için mevcut tablolara sütun eklenir (`password_hash`, `disabled_at`, `last_login_at`). Oturum imzalı çerezle tutulur, oturum tablosu yok. | Ara rapordaki 19 tablo değişmez; final raporunda sadece "sütun eklendi" diye açıklanır. |
-| Beta LLM | **`Qwen/Qwen3-0.6B`** (GGUF, `Q8_0`), **llama.cpp `llama-server`** ile. Ollama yok. Adres ve model `.env` ile değişir (`LLM_BASE_URL`, `LLM_MODEL`). | Ekip kararı. Bu laptopta ve Pi'de CPU ile çalışır; gpt-oss bu donanımlarda çalışmıyor. |
+| Beta LLM | **`Qwen/Qwen3-0.6B`** (GGUF, `Q8_0`), **llama.cpp `llama-server`** ile. Ollama yok. Adres ve model `.env` ile değişir (`LLM_BASE_URL`, `LLM_MODEL`). | Ekip kararı. Dizüstünde CPU ile çalışır; gpt-oss bu donanımda çalışmıyor. |
 | Uygulama sorguları | Her alanın SELECT, INSERT ve UPDATE sorguları ham SQL olarak `queries.py` dosyasında toplanır. | SQL tek yerde okunur ve sınanır. Ayrıntılar "Uygulama sorguları" bölümünde. |
 | Ödeme modeli | **Bireysel hesap ön ödemeli** (bakiye yükle, kullan; kullanım faturası yok), **kurumsal hesap sonradan ödemeli** (aylık kullanım faturası, bugünkü model). Ayrıntılar aşağıdaki "Ödeme modeli" bölümünde. | Kullanıcının isteği; tasarım Yavuz'un #8'deki önerisine dayanıyor. Yeni tablo gerekmez. |
 
@@ -46,7 +46,7 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 
 **Ödeme yöntemi (0. gün kararı):** Gerçek para alınmaz. İki seçenek var:
 
-1. **Simülasyon (öneri):** Bugünkü ödeme ekranı gibi. Kart bilgisi istenmez; "Öde" düğmesi `payment` kaydını başarılı ya da başarısız (simülasyon) olarak yazar. Ek bağımlılık yok, Pi'de internet gerekmez.
+1. **Simülasyon (öneri):** Bugünkü ödeme ekranı gibi. Kart bilgisi istenmez; "Öde" düğmesi `payment` kaydını başarılı ya da başarısız (simülasyon) olarak yazar. Ek bağımlılık yok, internet gerekmez.
 2. **Ödeme sağlayıcısının test modu** (ör. Stripe ya da iyzico sandbox): Gerçek ödeme ekranı akışı olur, ama test anahtarları, internet ve webhook gerekir. Öneri: Sprint 3.
 
 İki seçenekte de `payment.reference` tekrar gönderime karşı güvenli kalır: aynı referansla ikinci çağrı yeni kayıt açmaz.
@@ -57,40 +57,24 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 
 ## LLM: Qwen3-0.6B, llama.cpp üzerinde
 
-- **Neden gpt-oss değil?** gpt-oss ailesinin en küçüğü (gpt-oss-20b) yaklaşık 16 GB bellek istiyor. Pi 5 8 GB'ta GPU olmadan çalışmaz; SSD'ye swap ile yüklense bile token başına saniyeler sürer.
+- **Neden gpt-oss değil?** gpt-oss ailesinin en küçüğü (gpt-oss-20b) yaklaşık 16 GB bellek istiyor. 8 GB bellekli, GPU'suz bir makinede çalışmaz; swap ile yüklense bile token başına saniyeler sürer.
 - **Her model için ayrı LLM çalıştırmak mümkün değil:** her biri ayrı bellek ister. Bunun yerine katalogdaki her model (Claude, GPT, Gemini…) arka planda **aynı yerel modele** gider. İstek kaydında hem seçilen katalog modeli hem gerçekte çalışan model tutulur.
 - **Model:** **`Qwen/Qwen3-0.6B`.** llama.cpp GGUF dosyası istediği için resmi GGUF sürümü kullanılır: `Qwen/Qwen3-0.6B-GGUF`, `Q8_0` nicemlemesi.
   - Dosya 1 GB'ın altında; RAM'de bağlamla birlikte yaklaşık 1–1.5 GB yer kaplar.
-  - Bu laptopta da, Pi 5'te de CPU ile çalışır.
+  - Dizüstünde CPU ile çalışır.
 - **Çalıştırıcı:** **llama.cpp'nin `llama-server`'ı.** Ollama kullanılmaz.
   - `llama-server` OpenAI uyumlu bir uç nokta sunar (`/v1/chat/completions`, akış destekli). FastAPI buna `httpx` ile bağlanır.
   - Windows: llama.cpp'nin GitHub sürümlerinden hazır CPU derlemesi.
-  - Pi: kaynak koddan `cmake` ile derlenir (ARM64).
-  - Örnek başlatma: `llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2`. Model dosyası ilk çalıştırmada indirilir; Pi'de SSD'ye kaydedilir.
+  - Linux: kaynak koddan `cmake` ile derlenir.
+  - Örnek başlatma: `llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2`. Model dosyası ilk çalıştırmada indirilir.
 - **Qwen3'ün "düşünme" modu:** Qwen3 yanıttan önce `<think>…</think>` bloğu üretebilir. Beta'da bu kapatılır (sohbet şablonunda `enable_thinking=false` ya da istemde `/no_think`). Kapatılamayan durumda düşünme metni kullanıcıya gösterilmez. Düşünme tokenları da çıkış tokenı sayıldığı için maliyete girer; bu kabul edilir.
 - **Ölçüm:** `llama-server` yanıtındaki `usage` alanı giriş (`prompt_tokens`) ve çıkış (`completion_tokens`) token sayısını verir. Yanıt önbellekten kullanılan prompt tokenlarını da bildiriyorsa (`timings.cache_n`) bu sayı cache hit olarak yazılır; bildirmiyorsa cache hit 0'dır. Bu, U3 sırasında doğrulanır.
 - **Maliyet:** Kullanıcının seçtiği katalog modelinin fiyatıyla hesaplanır. Böylece fiyat ve fatura mantığı gerçek veriyle denenir.
 - **Kapasite:** İki sınır birlikte uygulanır:
   - Sağlayıcı bazlı `max_instances`, yani mevcut mantık.
-  - `llama-server`'ın gerçek eşzamanlılığı, yani `--parallel` ile açılan slot sayısı (Pi'de 1–2). Bu, FastAPI'de genel bir semafor olarak da uygulanır, böylece slot dolunca kullanıcı beklemek yerine anlaşılır bir ret alır.
+  - `llama-server`'ın gerçek eşzamanlılığı, yani `--parallel` ile açılan slot sayısı (CPU'da 1–2). Bu, FastAPI'de genel bir semafor olarak da uygulanır, böylece slot dolunca kullanıcı beklemek yerine anlaşılır bir ret alır.
 - **Yapılandırma:** `.env` içinde `LLM_BASE_URL=http://127.0.0.1:8080/v1` ve `LLM_MODEL=qwen3-0.6b`. İleride daha büyük bir model gelirse sadece bunlar değişir, kod aynı kalır.
 
-## Raspberry Pi 5 dağıtım notları
-
-- **İşletim sistemi:** Raspberry Pi OS **64-bit** şart; llama.cpp ARM64 derlemesi ve MySQL Docker imajı bunu ister.
-- **MySQL:** Raspberry Pi OS depolarında MySQL değil MariaDB var. MariaDB bu şemayla birebir uyumlu değil (CHECK, generated column ve `CAST(... AS BINARY)` davranışları farklı). MySQL bu yüzden **Docker'da `mysql:8.4` (arm64)** olarak çalıştırılır.
-- **Bellek bütçesi (8 GB):**
-
-  | Bileşen | Yaklaşık bellek |
-  | --- | --- |
-  | MySQL | 0.5–1 GB (`innodb_buffer_pool_size` 256–512 MB) |
-  | FastAPI | 0.2 GB |
-  | `llama-server` + Qwen3-0.6B | 1–1.5 GB |
-  | Pi'deki diğer sunucular | ~4.5 GB |
-
-  Bellek sıkışırsa önce `-c` (bağlam) ve `--parallel` düşürülür.
-- **Disk:** Veriler 512 GB M.2 SSD'de tutulur: MySQL volume, llama.cpp ve GGUF model dosyası. SD kart kullanılmaz.
-- **Servisler:** Üç servis, Pi açılınca kendiliğinden başlar: `llama-server` (systemd), `mysql` (Docker, `restart: unless-stopped`) ve `ukus-api` (systemd + uvicorn).
 
 ## Sorularınızın cevapları: şu an ne var, ne eksik?
 
@@ -191,7 +175,7 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | --- | --- | --- |
 | E1 | Ortak API istemcisi (`src/api.js`): `fetch` sarmalayıcı, oturum, hata gösterimi. Arayüz bugün hiçbir yerde `fetch` çağırmıyor. | P0 |
 | E2 | Ekranların API'ye bağlanması, öncelik sırasıyla: giriş/kayıt → çalışma alanı → istek kayıtları → API anahtarları → projeler → bakiye/faturalar → genel bakış → modeller → sağlayıcı paneli → organizasyon → MCP. | P0 → P1 |
-| E3 | `src/data/*.js` demo verisi sadece testlerde ve API yokken kullanılır; jsdom testleri (`npm test`) API'siz çalışmaya devam eder. | P0 |
+| E3 | Arayüzde örnek veri yoktur; bütün ekranlar API'den beslenir. jsdom testleri (`npm test`) sahte bir API ile çalışır. | P0 |
 | E4 | Genel bakış ve sağlayıcı istatistikleri bugün tarayıcıda JS ile hesaplanıyor; SQL view'larından gelmeli (`v_usage_daily`, `v_provider_model_stats`). | P1 |
 
 ### F. Veritabanı, test ve süreç (testlerde görülenler)
@@ -210,14 +194,13 @@ Bugün iki hesap türü de aynı şekilde ödüyor: ay sonunda kullanım faturas
 | F10 | Performans kanıtı yok: `running` sayımı, istek listesi filtreleri ve view'lar için EXPLAIN raporu (`docs/sorgu-planlari.md`). | P2 |
 | F11 | MySQL sürüm kuralı belgelerde net değil: "8.4 hedef, 8.0.4x uyumlu". | P0 |
 
-### G. Dağıtım (Pi)
+### G. Dağıtım
 
 | # | Eksik | Öncelik |
 | --- | --- | --- |
-| G1 | Pi kurulum rehberi (`docs/pi-kurulum.md`): 64-bit OS, SSD, Docker `mysql:8.4`, llama.cpp derleme ve GGUF model indirme, Python ortamı, systemd servisleri, `.env`. | P0 |
 | G2 | Yerel geliştirme için de aynı adımlar: Windows'ta llama.cpp hazır CPU derlemesi, `llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0`, uvicorn ile çalıştırma; `requirements.txt`e FastAPI tarafının paketleri, sistem araçlarına llama.cpp eklenir; README'de "Çalıştırma" bölümü FastAPI'ye göre güncellenir. | P0 |
 | G3 | Yedekleme: MySQL dökümü (`mysqldump`) için günlük cron. | P2 |
-| G4 | Ağ: beta Pi'nin yerel ağında (`http://<pi-ip>:8000`) çalışır. İnternete açılacaksa HTTPS ve ters vekil (Caddy/nginx) gerekir. Öneri: Sprint 3. | P2 |
+| G4 | Ağ: beta yerel makinede çalışır. İnternete açılacaksa HTTPS ve ters vekil (Caddy/nginx) gerekir. Öneri: Sprint 3. | P2 |
 
 ## Uygulama sorguları
 
@@ -319,7 +302,7 @@ Her alanın SELECT, INSERT ve UPDATE sorguları kendi `queries.py` dosyasındad�
 | Y3 | F3 + F4: tek kurulum komutu ve tek test komutu (SQL testleri + pytest) | Temiz bir makinede iki komutla kurulum ve test |
 | Y4 | D1 + D3: `invoice.kind`, `sp_topup`, `fn_customer_available_credit`, bireysel müşteriye kullanım faturası kesilmemesi, testler | Aynı referansla iki yükleme tek kayıt; bireysel müşteriye `sp_invoice_generate` fatura kesmez |
 | Y5 | D4: bakiye ve faturalama API'leri + ekranları: bireysel için bakiye, yükleme ve geçmiş; kurumsal için abonelik, indirim, fatura, ödeme | Bireysel kullanıcı bakiye yükler ve konuşur; bakiye bitince "Yetersiz bakiye" görür; kurumsal kullanıcı faturasını öder |
-| Y6 | G1 + G2: Pi kurulum rehberi, Docker `mysql:8.4`, systemd servisleri, `.env.example` | Pi yeniden başlatılınca uygulama kendiliğinden ayağa kalkar |
+| Y6 | G2: yerel kurulum, Docker `mysql:8.4`, `.env.example` | Temiz bilgisayarda README adımlarıyla uygulama ayağa kalkar |
 | Y7 | (P1) F7 CI; D8 yuvarlama kuralı; F9 beta seed'i | PR'larda kontroller görünür |
 
 ### Ortak
@@ -337,8 +320,8 @@ Gün 2-3    : Y2 (FastAPI iskeleti) ─┬─► A-3 (auth) ─► herkesin uç 
              A-2, U2, Y4 (şema)  ───┘   herkes kendi makinesine llama.cpp + Qwen3-0.6B kurar
 Gün 4-9    : U3, U5, A-4, A-5, Y5 (uç noktalar + ekranlar), Y3
              uygulama sorguları (queries.py) ve testleri
-Gün 10-12  : U6, U4, Y6 (Pi), P1 işler
-Gün 13-15  : Pi'de uçtan uca deneme, hata düzeltme, demo, rapor
+Gün 10-12  : U6, U4, Y6, P1 işler
+Gün 13-15  : Uçtan uca deneme, hata düzeltme, demo, rapor
 ```
 
 Y2 (FastAPI iskeleti) ile A-3 (giriş) bütün uç noktaları blokluyor. Bunlar bitene kadar Ural ve Yavuz şema değişikliklerini (U2, Y4) ve testlerini yazar, Anıl kayıt yordamlarını (A-2) yazar.
@@ -352,11 +335,11 @@ Y2 (FastAPI iskeleti) ile A-3 (giriş) bütün uç noktaları blokluyor. Bunlar 
 
 ## Sprint sonu kabul (beta demo senaryosu)
 
-Pi'de, temiz kurulumdan sonra:
+Temiz kurulumdan sonra:
 
-1. `http://<pi-ip>:8000` açılır; `/api/health` → `database: ok`, `llm: ok`.
+1. `http://127.0.0.1:3000` açılır; `/api/health` → `database: ok`, `llm: ok`.
 2. **Bireysel:** Kayıt olunur, varsayılan proje ve API anahtarı hazır gelir. $5 yüklenir. Çalışma alanında "Claude Opus" seçilir, Türkçe bir soru sorulur, yanıt akarak gelir. Beta etiketi yanıtın Qwen3-0.6B'den geldiğini gösterir. İstek kayıtlarında gerçek token sayıları ve maliyet görünür, bakiye düşer. Bakiye bitince yeni istek "Yetersiz bakiye" ile reddedilir. Bireysel hesaba fatura kesilmez.
 3. **Kurumsal:** Organizasyon kaydı açılır; kayıt olan kişi yönetici olur. Bir üye geçici parolayla eklenir; üye girip parolasını değiştirir ve konuşur. Görüntüleyici rolündeki üye API anahtarı oluşturamaz. Kapanan dönem için fatura kesilir ve ödenir.
 4. **Sağlayıcı:** Platform yöneticisi bir sağlayıcı hesabı açar. Sağlayıcı girer, sadece kendi modellerini ve toplu istatistiklerini görür, yeni fiyat dönemi açar.
-5. Pi yeniden başlatılır; uygulama kendiliğinden açılır ve veriler durur.
+5. Sunucu yeniden başlatılır; veriler durur.
 6. Bütün testler (Node, SQL, pytest) yeşil.
