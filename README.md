@@ -62,13 +62,38 @@ Bütün hesaplar: [docs/ornek-hesaplar.md](docs/ornek-hesaplar.md).
 
 Site main'e her birleşmede <https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/> adresine yayınlanır (`.github/workflows/pages.yml`). Pages yalnızca statik dosyaları sunar; giriş ve veriler bir UKUŞ sunucusundan gelir.
 
-1. **Sunucuyu aç:** `.\run-local.cmd -Sample`. `.env`'deki `CORS_ORIGINS`, `https://usenyilmaz.github.io`'yu içermelidir; `run-local` bunu ilk kurulumda yazar.
-2. **Tünel aç:** Tünel, bilgisayara port açmadan ve ev IP'sini göstermeden sabit bir `https` adresi verir. İki seçenek:
-   - ngrok, ücretsiz sabit alan adıyla: `ngrok http --url=SENIN-ADIN.ngrok-free.app 3000`
-   - Cloudflare, hesapsız: `cloudflared tunnel --url http://127.0.0.1:3000`. Adres her başlatmada değişir.
-3. **Adresi siteye ver:** GitHub'da *Settings > Secrets and variables > Actions > Variables* altında `UKUS_API_URL` = tünel adresi. Sonra *Actions > Pages > Run workflow*. Bu bir **değişkendir, secret değil**: adres sayfanın kaynağında herkese görünür.
+Tünel, bilgisayara port açmadan ve ev IP'sini göstermeden bir `https` adresi verir. Ev IP'si doğrudan kullanılamaz: `https` olan Pages sayfası düz `http://IP` adresine istek gönderemez.
 
-Bilgisayar ve tünel açıkken Pages'i açan herkes bu sunucuya kaydolup giriş yapabilir.
+1. **Sunucuyu aç** (ilk pencere):
+
+   ```powershell
+   .\run-local.cmd -Sample
+   ```
+
+   `.env`'deki `CORS_ORIGINS`, `https://usenyilmaz.github.io`'yu içermelidir; `run-local` bunu ilk kurulumda yazar.
+
+2. **Tüneli aç** (ikinci pencere). Cloudflare hesapsız çalışır; bir kez kurulur:
+
+   ```powershell
+   winget install Cloudflare.cloudflared        # bir kez
+   cloudflared tunnel --url http://127.0.0.1:3000
+   ```
+
+   Çıktıdaki `https://….trycloudflare.com` adresini kopyala. `<adres>/api/health` tarayıcıda açılıyorsa tünel çalışıyor demektir.
+
+3. **Adresi siteye ver:**
+
+   ```powershell
+   gh variable set UKUS_API_URL --body "https://….trycloudflare.com"
+   gh workflow run pages.yml
+   ```
+
+   Ya da GitHub'da: *Settings > Secrets and variables > Actions > Variables* altında `UKUS_API_URL`, sonra *Actions > Pages > Run workflow*. Bu bir **değişkendir, secret değil**: adres sayfanın kaynağında herkese görünür.
+
+Bilgisayar, sunucu ve tünel açıkken Pages'i açan herkes bu sunucuya kaydolup giriş yapabilir.
+
+- **Hesapsız tünelin adresi her başlatmada değişir.** Tüneli yeniden açınca 3. adımı tekrarla.
+- **Sabit adres için:** ngrok'un ücretsiz sabit alan adı (`ngrok http --url=SENIN-ADIN.ngrok-free.app 3000`) ya da alan adı bağlanmış adlandırılmış bir Cloudflare tüneli.
 
 **Sunucu seçimi (geçici):** Giriş kartındaki *Sunucu (geçici)* listesinde şunlar var:
 
