@@ -15,7 +15,8 @@ Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** aras�
 Windows'ta depo klasöründe tek komut (Git, Python 3.12 ve MySQL 8.0 kurulu olmalı):
 
 ```powershell
-.un-local.cmd -Demo
+.
+un-local.cmd -Demo
 ```
 
 Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-demo-2026`):
@@ -33,6 +34,8 @@ Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her e
 | ![Çalışma alanı](docs/ekranlar/calisma-alani.png) | ![Genel bakış](docs/ekranlar/genel-bakis.png) |
 | **Faturalandırma (kurumsal)** | **Sağlayıcı paneli** |
 | ![Faturalandırma](docs/ekranlar/faturalandirma.png) | ![Sağlayıcı paneli](docs/ekranlar/saglayici-paneli.png) |
+| **Organizasyon** | **Bakiye (bireysel)** |
+| ![Organizasyon](docs/ekranlar/organizasyon.png) | ![Bakiye](docs/ekranlar/bakiye.png) |
 
 ## MySQL görev planı
 
@@ -327,7 +330,7 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 | MCP bağlantıları | Projeye göre listeleme, ekleme, düzenleme, silme, açma/kapatma; kimlik bilgisi gömülü URL'ler ve yerel geliştirme dışındaki HTTP adresleri reddedilir |
 | Projeler | Yeni proje (kurumsal hesapta takımlara bağlı), projeye geçiş, istek ve maliyet |
 | Organizasyon | (Kurumsal) ad, takımlar, üyeler; yönetici geçici parolayla üye ekler, rol değiştirir, üyeyi takıma ekler veya çıkarır (son yönetici korunur) |
-| Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
+| Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, harcama raporu (proje bazında; yöneticiye en çok harcayan üyeler), kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
 | Bakiye | (Bireysel) kullanılabilir bakiye, bakiye yükleme (simülasyon), yüklemeler ve günlük kullanım hareketleri |
 | Sağlayıcı paneli | (Sağlayıcı hesabı) kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
 | Platform yönetimi | (Platform yöneticisi) sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |

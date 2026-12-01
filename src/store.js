@@ -109,6 +109,8 @@
     state.payments = invoices.flatMap((i, n) => (details[n]?.payments || []).map(p => ({ id: id(p.id), invoice: id(i.id), amount: amount(p.amount), method: p.method, reference: p.reference, status: p.status, at: p.paidAt })));
     state.balance = balance ? { available: amount(balance.available), history: history.map(h => ({ at: h.at, kind: h.kind, amount: amount(h.amount), requests: h.requests })) } : null;
     state.canManage = !org || admin;
+    state.spend = {};
+    if (org) await U.spendReport(state.filters.spendMonth);
   }
 
   async function provider() {

@@ -4,7 +4,7 @@
 -- Sıra:     şema dosyaları -> seed'ler (anil, ural, yavuz) -> bu dosya. Yalnızca taze kurulumda çalışır.
 --
 -- Tarihler kurulum anına göredir: istekler son ~90 güne yayılır, faturalar kapanmış son üç ay için kesilir.
--- Bütün kişiler, e-postalar ve tutarlar örnektir. Demo hesaplarının hepsinin parolası: ukus-demo-2026
+-- Bütün kişiler, e-postalar ve tutarlar örnektir. Örnek hesapların hepsinin parolası: ukus-demo-2026
 -- (platform yöneticisi .env'deki ADMIN_EMAIL / ADMIN_PASSWORD_HASH ile girer).
 
 -- ---- Güvenlik: yalnızca seed'li ve demo verisi yüklenmemiş şemaya ----------------------------------------------------
@@ -62,13 +62,13 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
 -- ---- API anahtarları ve MCP bağlantıları -----------------------------------------------------------------------------
 -- Kurumsal anahtarların sahibi bir üyedir (en çok harcayanlar raporu buna dayanır); bireysel anahtarda sahip NULL.
 INSERT INTO api_key (key_id, project_id, owner_user_id, label, key_hash, key_hint) VALUES
-  (10, 1, 4, 'prod-gateway', SHA2('demo-prod-gateway', 256), 'p9k2'),
-  (11, 1, 2, 'platform-ci', SHA2('demo-platform-ci', 256), 'c41x'),
-  (12, 2, 3, 'notebooks', SHA2('demo-notebooks', 256), 'n7b3'),
-  (13, 4, 5, 'support-bot', SHA2('demo-support-bot', 256), 's2t8'),
-  (14, 2, 6, 'eval-runner', SHA2('demo-eval-runner', 256), 'e5v1'),
-  (15, 3, NULL, 'laptop', SHA2('demo-laptop', 256), 'l0p4'),
-  (16, 5, NULL, 'thesis', SHA2('demo-thesis', 256), 't6h9');
+  (10, 1, 4, 'prod-gateway', SHA2('sample-prod-gateway', 256), 'p9k2'),
+  (11, 1, 2, 'platform-ci', SHA2('sample-platform-ci', 256), 'c41x'),
+  (12, 2, 3, 'notebooks', SHA2('sample-notebooks', 256), 'n7b3'),
+  (13, 4, 5, 'support-bot', SHA2('sample-support-bot', 256), 's2t8'),
+  (14, 2, 6, 'eval-runner', SHA2('sample-eval-runner', 256), 'e5v1'),
+  (15, 3, NULL, 'laptop', SHA2('sample-laptop', 256), 'l0p4'),
+  (16, 5, NULL, 'thesis', SHA2('sample-thesis', 256), 't6h9');
 
 INSERT INTO mcp_connection (project_id, name, server_url, is_enabled) VALUES
   (4, 'Yardım merkezi', 'https://help.workspace.example/mcp', TRUE),
@@ -98,7 +98,7 @@ WITH RECURSIVE n (i) AS (
          CASE WHEN s.i % 3 = 0 THEN s.input_tokens DIV 2 ELSE 0 END AS cache_hit_tokens
   FROM shaped s
 )
-SELECT CONCAT('demo-', p.i), p.key_id, p.price_id, p.status,
+SELECT CONCAT('req-', p.i), p.key_id, p.price_id, p.status,
        IF(p.status = 'error', 'llm_timeout', NULL),
        IF(p.status = 'success', p.input_tokens, 0), IF(p.status = 'success', p.output_tokens, 0),
        IF(p.status = 'success', p.cache_hit_tokens, 0),
@@ -121,15 +121,15 @@ CALL sp_invoice_generate(1, DATE_FORMAT(@demo_now_tr - INTERVAL 1 MONTH, '%Y-%m'
 
 SET @demo_pay_old = (SELECT total FROM invoice WHERE invoice_id = @demo_inv_old);
 SET @demo_pay_mid = (SELECT ROUND(total / 2, 2) FROM invoice WHERE invoice_id = @demo_inv_mid);
-CALL sp_payment_record(@demo_inv_old, @demo_pay_old, 'saved', CONCAT('demo-invoice-', @demo_inv_old), @a, @b, @c, @d);
-CALL sp_payment_record(@demo_inv_mid, @demo_pay_mid, 'transfer', CONCAT('demo-invoice-', @demo_inv_mid), @a, @b, @c, @d);
-CALL sp_payment_record(@demo_inv_mid, 1.00, 'fail', CONCAT('demo-invoice-fail-', @demo_inv_mid), @a, @b, @c, @d);
+CALL sp_payment_record(@demo_inv_old, @demo_pay_old, 'saved', CONCAT('inv-', @demo_inv_old), @a, @b, @c, @d);
+CALL sp_payment_record(@demo_inv_mid, @demo_pay_mid, 'transfer', CONCAT('inv-', @demo_inv_mid), @a, @b, @c, @d);
+CALL sp_payment_record(@demo_inv_mid, 1.00, 'fail', CONCAT('inv-fail-', @demo_inv_mid), @a, @b, @c, @d);
 
 -- ---- Bakiye (bireysel): yüklemeler -----------------------------------------------------------------------------------
 -- Başarısız yükleme bakiyeye eklenmez ve hareketlerde görünmez.
-CALL sp_topup(2, 25.00, 'saved', 'demo-topup-1', @a, @b, @c);
-CALL sp_topup(2, 15.00, 'transfer', 'demo-topup-2', @a, @b, @c);
-CALL sp_topup(2, 40.00, 'fail', 'demo-topup-3', @a, @b, @c);
+CALL sp_topup(2, 25.00, 'saved', 'topup-1', @a, @b, @c);
+CALL sp_topup(2, 15.00, 'transfer', 'topup-2', @a, @b, @c);
+CALL sp_topup(2, 40.00, 'fail', 'topup-3', @a, @b, @c);
 
 -- ---- İndirim kataloğu ----------------------------------------------------------------------------------------------
 INSERT INTO discount (name, rate, valid_from, valid_to) VALUES

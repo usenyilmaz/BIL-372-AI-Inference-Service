@@ -38,7 +38,7 @@ CREATE TABLE inference_request (
   CONSTRAINT chk_inference_status CHECK (status IN ('running', 'success', 'error', 'cancelled')),
   CONSTRAINT chk_inference_cache_le_input CHECK (cache_hit_tokens <= input_tokens),
   CONSTRAINT chk_inference_cost_non_negative CHECK (cost >= 0),
-  -- Demo politikası: yalnızca başarılı istek ücretlenir ve yalnızca o faturaya bağlanır.
+  -- Ücret politikası: yalnızca başarılı istek ücretlenir ve yalnızca o faturaya bağlanır.
   CONSTRAINT chk_inference_cost_only_success CHECK (status = 'success' OR cost = 0),
   CONSTRAINT chk_inference_invoice_only_success CHECK (invoice_id IS NULL OR status = 'success'),
   CONSTRAINT chk_inference_finished_matches_status CHECK ((status = 'running') = (finished_at IS NULL)),

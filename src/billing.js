@@ -36,6 +36,30 @@
     return `<div class="usage-title"><span>Bu ayın kullanımı</span><span class="mono" data-sidebar-usage>${money(spent * (1 - rate / 100))}</span></div><div class="usage-caption">${nextPeriodCaption()}${rate ? ` · %${rate} indirim` : ''}</div>`;
   }
 
+  // ---- Harcama raporu (kurumsal): proje bazında harcama, yöneticiye en çok harcayan üyeler ------------------------
+  const reportMonths = () => Array.from({ length: 6 }, (_, i) => shiftMonth(currentPeriod(), -i));
+  async function spendReport(period) {
+    if (state.spend[period]) return state.spend[period];
+    const [projects, spenders] = await Promise.all([
+      api(`/api/org/billing/projects?period=${period}`),
+      isAdmin() ? api(`/api/org/billing/top-spenders?period=${period}&min=0.00000001`) : Promise.resolve(null)
+    ]);
+    return (state.spend[period] = { projects, spenders });
+  }
+  function spendPanel() {
+    const period = state.filters.spendMonth, report = state.spend[period];
+    const projectRows = (report?.projects || []).map(r => `<tr data-project-spend="${escape(r.projectId)}"><td>${escape(r.project)}</td><td class="mono">${num(r.requests)}</td><td class="mono">${money(r.spent, 4)}</td><td><div class="row gap-sm"><div class="usage-track" style="width:90px"><div class="usage-fill" style="width:${Number(r.share)}%"></div></div><span class="mono muted small">%${Number(r.share).toFixed(1)}</span></div></td></tr>`).join('');
+    const spenderRows = (report?.spenders || []).map((r, i) => `<tr data-spender="${escape(r.userId)}"><td class="mono muted">${i + 1}</td><td><div class="member-info">${escape(r.fullName)}<small>${escape(r.email)}</small></div></td><td class="mono">${num(r.requests)}</td><td class="mono">${money(r.spent, 4)}</td></tr>`).join('');
+    return [
+      `<section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Harcama raporu</h2><select id="spend-month" aria-label="Rapor dönemi" style="width:auto;flex:0 0 auto">${reportMonths().map(k => `<option value="${k}" ${k === period ? 'selected' : ''}>${monthLabel(k)}</option>`).join('')}</select></div>`,
+      `<div class="${isAdmin() ? 'grid-two' : ''}" style="margin:0;gap:0">`,
+      '<div><div class="table-wrap"><table id="project-spend-table"><thead><tr><th>Proje</th><th>İstek</th><th>Harcama</th><th>Pay</th></tr></thead>',
+      `<tbody>${projectRows || emptyRow(4, 'Bu dönemde harcama yok.')}</tbody></table></div></div>`,
+      isAdmin() ? `<div style="border-left:1px solid var(--border)"><div class="table-wrap"><table id="top-spender-table"><thead><tr><th>#</th><th>Üye</th><th>İstek</th><th>Harcama</th></tr></thead><tbody>${spenderRows || emptyRow(4, 'Bu dönemde üye harcaması yok.')}</tbody></table></div></div>` : '',
+      `</div><div class="table-footer"><span>${isAdmin() ? 'Üye harcaması, isteği yapan anahtarın sahibine yazılır.' : 'Üye bazında harcamayı yöneticiler görür.'}</span><span class="mono">USD</span></div></section>`
+    ].join('');
+  }
+
   // ---- Faturalandırma (kurumsal) -----------------------------------------------------------------------------
   function billing() {
     const sub = activeSub(), attached = subDiscounts(sub), rate = state.appliedRate || 0, period = currentPeriod();
@@ -63,6 +87,7 @@
       '<div class="table-wrap"><table id="subscription-table"><thead><tr><th>Plan</th><th>Başlangıç</th><th>Bitiş</th><th>Durum</th></tr></thead><tbody>',
       history.map(s => `<tr><td>${escape(s.plan)}</td><td class="muted">${fmtDate(s.startedAt)}</td><td class="muted">${s.endedAt ? fmtDate(s.endedAt) : '—'}</td><td><span class="status ${s.endedAt ? 'muted' : ''}"><span class="dot"></span>${s.endedAt ? 'Sona erdi' : 'Etkin'}</span></td></tr>`).join('') || emptyRow(4, 'Abonelik yok.'),
       '</tbody></table></div></section>',
+      spendPanel(),
       invoicesPanel()
     ].join('');
   }
@@ -156,15 +181,17 @@
     ].join(''));
   }
 
-  U.provide({ activeSub, sidebarUsage });
+  U.provide({ activeSub, sidebarUsage, spendReport });
 
   U.register({
-    state: { subscriptions: [], discounts: [], subscriptionDiscounts: [], appliedRate: 0, invoices: [], payments: [], balance: null },
+    state: { subscriptions: [], discounts: [], subscriptionDiscounts: [], appliedRate: 0, invoices: [], payments: [], balance: null, spend: {} },
+    filters: { spendMonth: currentPeriod() },
     pages: [
       { id: 'billing', section: 'management', order: 30, icon: 'card', label: 'Faturalandırma', render: billing, visible: isOrg },
       { id: 'balance', section: 'management', order: 30, icon: 'card', label: 'Bakiye', render: balance, visible: () => !isOrg() }
     ],
     actions: { 'plans': plansModal, 'attach-discount': attachDiscountModal, 'topup': topupModal },
+    change: { '#spend-month': act(async el => { state.filters.spendMonth = el.value; await spendReport(el.value); U.render(); }) },
     click: {
       plan: act(async plan => {
         if (activeSub()?.plan === plan) { closeModal(); return; }

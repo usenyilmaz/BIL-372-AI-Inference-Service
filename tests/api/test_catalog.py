@@ -94,7 +94,7 @@ def test_keys_are_scoped_to_the_customer_and_never_return_the_key(as_user, sql):
         "revokedAt",
     }
     admin = {k["id"]: k for k in as_user("organization", 1).get("/api/keys").json()}
-    assert org in admin and personal not in admin and admin[org]["ownerName"] == "Demo Kullanıcı"
+    assert org in admin and personal not in admin and admin[org]["ownerName"] == "Deniz Kaya"
     only_one = as_user("organization", 1).get("/api/keys?projectId=1").json()
     assert {k["projectId"] for k in only_one} == {1}
 
