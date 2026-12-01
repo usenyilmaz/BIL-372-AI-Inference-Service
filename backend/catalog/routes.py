@@ -5,7 +5,7 @@ GET    /api/models/{id}/prices               modelin bütün fiyat dönemleri (e
 GET    /api/keys[?projectId=]                hesabın görebildiği anahtarlar (düz anahtar hiç dönmez)
 POST   /api/keys                             yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
 DELETE /api/keys/{id}                        anahtarı iptal eder (sp_api_key_revoke; geri alınamaz)
-GET    /api/requests                         istek kayıtları: proje, model, durum, tarih filtresi; 20'şerli sayfa
+GET    /api/requests                         istek kayıtları: proje, model, durum, tarih filtresi; sayfa (20, en çok 1000)
 
 Yetki: müşteri her zaman oturumdan. Kurumsal geliştirici/görüntüleyici yalnızca takımlarının projelerini görür;
 görüntüleyici anahtar oluşturamaz ve iptal edemez; geliştirici yalnızca kendi anahtarını iptal eder; yönetici ve
@@ -221,6 +221,7 @@ def requests(
     dateFrom: date | None = Query(default=None, alias="from"),
     dateTo: date | None = Query(default=None, alias="to"),
     page: int = Query(default=1, ge=1, le=100000),
+    pageSize: int = Query(default=PAGE_SIZE, ge=1, le=1000),
     user=Depends(session.current_user),
     conn=Depends(connection),
 ):
@@ -241,10 +242,10 @@ def requests(
         status,
         from_at,
         to_at,
-        PAGE_SIZE,
-        (page - 1) * PAGE_SIZE,
+        pageSize,
+        (page - 1) * pageSize,
     )
-    return RequestPage(items=result["items"], total=result["total"], page=page, pageSize=PAGE_SIZE)
+    return RequestPage(items=result["items"], total=result["total"], page=page, pageSize=pageSize)
 
 
 def install(app) -> None:

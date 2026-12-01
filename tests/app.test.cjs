@@ -1,0 +1,127 @@
+// Arayüzün API ile çalıştığı ana akışlar: giriş, hesap türüne göre sayfalar, yazma ve akışlı yanıt.
+// Sunucu yerine sahte bir fetch kullanılır; her uç, gerçek backend'in döndürdüğü biçimde yanıt verir.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture } = require('./helpers/fixture.cjs');
+
+const INDIVIDUAL = { kind: 'individual', id: '2', customerId: '2', name: 'Deniz Kaya', email: 'deniz@example.com', role: null, mustChangePassword: false };
+const PROVIDER = { kind: 'provider', id: '3', customerId: null, name: 'Açık Model Lab', email: 'lab@example.com', role: null, mustChangePassword: false };
+const model = { id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
+const period = { id: 1, inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', validFrom: '2026-10-01T00:00:00Z' };
+const request = { id: 9, projectId: 1, projectName: 'personal-sandbox', keyId: 3, keyLabel: 'dev-key', modelId: 1, modelName: 'Claude Sonnet', providerName: 'Anthropic', servedModel: 'qwen3', status: 'success', errorCode: null, inputTokens: 100, outputTokens: 50, cacheHitTokens: 0, cost: '0.00105000', createdAt: '2026-11-20T10:00:00Z', finishedAt: '2026-11-20T10:00:01Z', durationMs: 800 };
+
+const ROUTES = {
+  'GET /api/projects': [{ id: 1, name: 'personal-sandbox', teamIds: [], requests: 1, cost: '0.00105000' }],
+  'GET /api/keys': [{ id: 3, label: 'dev-key', hint: 'a9f2', projectId: 1, projectName: 'personal-sandbox', ownerUserId: null, ownerName: null, createdAt: '2026-11-01T10:00:00Z', revokedAt: null }],
+  'GET /api/mcp': [],
+  'GET /api/models': [model],
+  'GET /api/models/1/prices': [period],
+  'GET /api/requests': { items: [request], total: 1, page: 1, pageSize: 1000 },
+  'GET /api/inference/config': { beta: true, servedModel: 'qwen3', slots: 1, availableSlots: 1 },
+  'GET /api/balance': { available: '4.50000000', currency: 'USD' },
+  'GET /api/balance/history': [{ at: '2026-11-02T09:00:00Z', kind: 'topup', amount: '5.00000000', requests: 0 }],
+  'POST /api/keys': { id: 4, key: 'uk_plain_secret_once', hint: 'once', projectId: 1, label: 'ci-key' },
+  'GET /api/provider': { id: 3, name: 'Açık Model Lab', email: 'lab@example.com', maxInstances: 4, running: 1 },
+  'GET /api/provider/models': [{ id: 5, name: 'Lab Chat', isActive: true, running: 1 }],
+  'GET /api/provider/models/5/prices': [period],
+  'GET /api/provider/stats': [{ modelId: 5, modelName: 'Lab Chat', isActive: true, requests: 10, success: 9, errors: 1, cancelled: 0, running: 0, successRate: '90.00', inputTokens: 1000, outputTokens: 500, cacheHitTokens: 0, revenue: '0.12000000' }]
+};
+
+// me: oturumdaki hesap (null → 401). Her çağrı calls'a yazılır.
+function server({ me = INDIVIDUAL, down = false, stream } = {}) {
+  const calls = [];
+  const respond = (status, data) => ({ ok: status < 400, status, json: async () => data });
+  return {
+    calls,
+    install(w) {
+      w.TextDecoder = TextDecoder;
+      w.fetch = async (url, init = {}) => {
+        if (down) throw new TypeError('Failed to fetch');
+        const method = init.method || 'GET', path = new URL(url, 'http://localhost:3000').pathname;
+        calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
+        if (path === '/api/auth/me') return me ? respond(200, me) : respond(401, { message: 'Oturum yok.' });
+        if (path === '/api/auth/login') { me = INDIVIDUAL; return respond(200, me); }
+        if (path === '/api/inference') return stream;
+        const data = ROUTES[`${method} ${path}`];
+        return data === undefined ? respond(404, { message: `Bilinmeyen uç: ${method} ${path}` }) : respond(200, data);
+      };
+    }
+  };
+}
+// Uygulamanın bekleyen isteklerinin bitmesini bekler.
+const settle = async w => { for (let i = 0; i < 30; i++) await new Promise(r => w.setTimeout(r, 0)); };
+
+test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle çalışma alanı gelir', async t => {
+  const api = server({ me: null });
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  assert.match(q('.auth-card h1').textContent, /Giriş yap/);
+  assert.equal(w.document.querySelector('.sidebar'), null);
+  fill('#field-email', 'deniz@example.com');
+  fill('#field-password', 'parola-1234');
+  submit('[data-form="login"]');
+  await settle(w);
+  assert.deepEqual(api.calls.find(c => c.path === '/api/auth/login').body, { email: 'deniz@example.com', password: 'parola-1234' });
+  assert.match(q('.composer-model').textContent, /Claude Sonnet/);
+  assert.match(q('[data-sidebar-usage]').textContent, /\$4\.50/);
+  assert.match(q('.user-button').textContent, /Deniz Kaya/);
+  assert.doesNotMatch(w.document.body.textContent, /demo/i);
+});
+
+test('sunucuya ulaşılamazsa giriş kartı bunu söyler', async t => {
+  const { w, q } = fixture(t, { before: server({ down: true }).install });
+  await settle(w);
+  assert.match(q('.auth-error').textContent, /Sunucuya ulaşılamıyor/);
+});
+
+test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını görür', async t => {
+  const { w, q, click } = fixture(t, { before: server().install });
+  await settle(w);
+  const pages = [...w.document.querySelectorAll('.nav-item')].map(b => b.dataset.page);
+  assert.ok(pages.includes('balance') && !pages.includes('organization') && !pages.includes('billing') && !pages.includes('provider'));
+  click('[data-page="balance"]');
+  assert.match(q('[data-balance]').textContent, /\$4\.5000/);
+  assert.equal(w.document.querySelectorAll('[data-balance-row="topup"]').length, 1);
+});
+
+test('yeni API anahtarı sunucuda oluşturulur ve düz hâli bir kez gösterilir', async t => {
+  const api = server();
+  const { w, q, fill, submit, click } = fixture(t, { before: api.install });
+  await settle(w);
+  click('[data-page="keys"]');
+  assert.match(q('[data-key-row="3"]').textContent, /uk_••••••••a9f2/);
+  click('[data-action="new-key"]');
+  fill('#field-name', 'ci-key');
+  submit('[data-form="key"]');
+  await settle(w);
+  assert.deepEqual(api.calls.find(c => c.method === 'POST' && c.path === '/api/keys').body, { projectId: 1, label: 'ci-key' });
+  assert.match(q('#modal .code-block').textContent, /uk_plain_secret_once/);
+});
+
+test('mesaj /api/inference akışıyla yanıtlanır; tokenlar ve maliyet yanıtın altında görünür', async t => {
+  const events = ['event: start\ndata: {"requestId": "77", "servedModel": "qwen3"}\n\n', 'event: delta\ndata: {"text": "Merhaba!"}\n\n',
+    'event: done\ndata: {"requestId": "77", "status": "success", "inputTokens": 12, "outputTokens": 3, "cacheHitTokens": 0, "cost": "0.00008100"}\n\n'];
+  const chunks = events.map(e => new TextEncoder().encode(e));
+  const stream = { ok: true, status: 200, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { value: undefined, done: true }) }) } };
+  const api = server({ stream });
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  fill('#prompt', 'Selam');
+  submit('#chat-form');
+  await settle(w);
+  const sent = api.calls.find(c => c.path === '/api/inference').body;
+  assert.equal(sent.modelId, 1);
+  assert.equal(sent.projectId, 1);
+  assert.deepEqual(sent.messages, [{ role: 'user', content: 'Selam' }]);
+  assert.match(q('.conversation').textContent, /Merhaba!/);
+  assert.match(q('.message-footer').textContent, /12 giriş.*3 çıkış/);
+});
+
+test('sağlayıcı hesabı yalnızca sağlayıcı panelini ve kendi istatistiklerini görür', async t => {
+  const { w, q } = fixture(t, { before: server({ me: PROVIDER }).install });
+  await settle(w);
+  const pages = [...w.document.querySelectorAll('.nav-item')].map(b => b.dataset.page);
+  assert.deepEqual(pages, ['provider']);
+  assert.match(q('[data-provider-usage]').textContent, /1 \/ 4/);
+  assert.match(q('[data-model-usage="5"]').textContent, /Lab Chat/);
+});

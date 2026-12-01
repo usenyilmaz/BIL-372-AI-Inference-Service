@@ -55,6 +55,7 @@ class NamedRef(IdentityRef):
 
 
 class ProjectSummary(NamedRef):
+    teamIds: list[str] = []
     requests: int
     cost: Decimal
 

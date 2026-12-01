@@ -1,16 +1,38 @@
 # UKUŞ AI Console
 
-BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe, mobil uyumlu ve etkileşimli **ön yüz prototipi**.
+BİL 372 ara raporundaki AI inference hizmeti için, OpenCode benzeri bir geliştirici çalışma alanı. Seçilen **C / Studio** tasarımı; Türkçe ve mobil uyumlu.
 
-Arayüz ve API tek bir FastAPI sürecinden sunulur (`backend/`); MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altındadır. Giriş, organizasyon, model kataloğu, API anahtarları, istek kayıtları, sağlayıcı paneli, MCP bağlantıları, bakiye ve faturalama veritabanına bağlıdır; sohbet yerel bir LLM'e (llama.cpp) gider. MCP sunucusuna bağlanılmaz ve gerçek ödeme alınmaz. Model adları temsilidir; fiyatlar ve faturalar örnektir. Siteyi dolu görmek için [Demo verisi](#demo-verisi) bölümüne bak.
+Arayüz ve API tek bir FastAPI sürecinden sunulur (`backend/`); MySQL şeması (19 tablo, yordamlar, seed ve testler) `db/` altındadır. Giriş, organizasyon, model kataloğu, API anahtarları, istek kayıtları, sağlayıcı paneli, MCP bağlantıları, bakiye ve faturalama veritabanına bağlıdır; sohbet yerel bir LLM'e (llama.cpp) gider. MCP sunucusuna bağlanılmaz ve gerçek ödeme alınmaz. Model adları temsilidir; fiyatlar ve faturalar örnektir. Siteyi dolu görmek için [Örnek veri](#örnek-veri) bölümüne bak.
 
-Backend olmadan açılan statik sürüm (GitHub Pages, `serve.py`) sayfa belleğindeki demo veriyle çalışır; yenilemeyle sıfırlanır.
+Arayüzde gömülü örnek veri yoktur: her ekran girişten sonra API'den beslenir. Oturum yoksa giriş kartı açılır; sunucuya ulaşılamazsa kart bunu söyler.
 
 ## Temalar
 
 Sağ üstteki tema düğmesiyle **Studio (açık)** ve **Obsidian (koyu)** arasında geçiş yap. İlk açılışta Obsidian seçilir; sonraki açılışlarda tercih hatırlanır. Tema değiştirmek sohbeti, yazılan mesajı veya sayfa durumunu sıfırlamaz. Tarayıcı depolaması kapalı olduğunda geçiş yine çalışır; tercih kaydedilmez.
 
-Geçici alternatif prototipler ve tasarım galerileri kaldırılmıştır.
+## Hızlı başlangıç
+
+Windows'ta depo klasöründe tek komut (Git, Python 3.12 ve MySQL 8.0 kurulu olmalı):
+
+```powershell
+.un-local.cmd -Demo
+```
+
+Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (parola hepsinde `ukus-demo-2026`):
+
+| Hesap | E-posta |
+| --- | --- |
+| Bireysel | `user@example.com` |
+| Kurum yöneticisi | `elif@workspace.example` |
+| Sağlayıcı | `ops@openlab.example` |
+
+Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her ekran çalışır. Ayrıntılar: [Tek komutla çalıştırma](#tek-komutla-çalıştırma-windows), [Örnek veri](#örnek-veri).
+
+| Çalışma alanı | Genel bakış |
+| --- | --- |
+| ![Çalışma alanı](docs/ekranlar/calisma-alani.png) | ![Genel bakış](docs/ekranlar/genel-bakis.png) |
+| **Faturalandırma (kurumsal)** | **Sağlayıcı paneli** |
+| ![Faturalandırma](docs/ekranlar/faturalandirma.png) | ![Sağlayıcı paneli](docs/ekranlar/saglayici-paneli.png) |
 
 ## MySQL görev planı
 
@@ -32,12 +54,12 @@ Git, Python 3.12, MySQL 8.0 ve WSL'de Ubuntu kuruluysa depo klasöründe tek kom
 Yapılmış adımlar atlanır, böylece her seferinde aynı komut kullanılır:
 
 1. **Python:** `.venv`'i oluşturur, paketleri kurar (`requirements.txt` değişince yeniden).
-2. **`.env`:** yoksa oluşturur (oturum anahtarı, `root`, GitHub Pages izni). MySQL parolası boşsa bir kez sorar.
+2. **`.env`:** yoksa oluşturur (oturum anahtarı, `root`). MySQL parolası boşsa bir kez sorar.
 3. **Veritabanı:** MySQL bağlantısını dener, `ukus` veritabanı yoksa örnek verilerle kurar.
 4. **Model:** llama.cpp'yi WSL'e kurar (yoksa) ve llama-server + Qwen3-0.6B'yi ayrı pencerede başlatır (`127.0.0.1:8080`; ilk seferde ~640 MB model iner).
 5. **Backend:** `http://127.0.0.1:3000`'de başlatır. Ctrl+C ile durur.
 
-Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Demo` siteyi dolduran [demo verisiyle](#demo-verisi) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. GitHub Pages sitesi de bu sunucuyu kullanır (*Çalışma alanı > Yerel sunucuya bağlan*). Adım adım kurulum aşağıda.
+Seçenekler: `.\run-local.cmd -Reset` veritabanını silip yeniden kurar, `.\run-local.cmd -Demo` siteyi dolduran [örnek veriyle](#örnek-veri) kurar, `.\run-local.cmd -NoLlm` model olmadan başlatır. Adım adım kurulum aşağıda.
 
 ### MySQL root parolasını sıfırlama
 
@@ -175,15 +197,15 @@ python -m tools.db_setup --reset    # 'ukus'u silip yeniden kurar
 
 Komut `db/` altındaki numaralı şema dosyalarını ad sırasıyla (`00`, `10`, `2x`, `30`, `40`, `50`, `51` …), sonra örnek verileri (`anil` → `ural` → `yavuz`) yükler ve tablo sayısını yazar (`19`). Kurulum yönetici hesabıyla yapılır: varsayılan `root`, parola `MYSQL_SETUP_PWD`'den okunur ya da sorulur. Başka veritabanı için `--database ukus_dev`, örnek verisiz kurulum için `--no-seed`. `mysql` `PATH`'te değilse `MYSQL_BIN` ile gösterilir.
 
-### Demo verisi
+### Örnek veri
 
-Örnek veri yalnızca testlerin ihtiyaç duyduğu birkaç satırdır. Ekranları dolu görmek için veritabanını demo verisiyle kur:
+Örnek veri yalnızca testlerin ihtiyaç duyduğu birkaç satırdır. Ekranları dolu görmek için veritabanını örnek veriyle kur:
 
 ```bash
 python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd -Demo
 ```
 
-[db/demo/demo_data.sql](db/demo/demo_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden demo her gün güncel görünür:
+[db/demo/demo_data.sql](db/demo/demo_data.sql) seed'in üstüne şunları ekler. Tarihler kurulum anına göredir, bu yüzden site her gün güncel görünür:
 
 - **Kurum ekibi:** 7 üye (yönetici, geliştirici, görüntüleyici), 3 takım, takımlara bağlı projeler.
 - **Kullanım:** son ~90 güne yayılmış ~1.400 istek; 5 model, 3 sağlayıcı; başarılı, hatalı ve iptal edilmiş istekler.
@@ -192,7 +214,7 @@ python -m tools.db_setup --reset --demo     # ya da Windows'ta: .\run-local.cmd 
 - **Bakiye:** bireysel hesapta yüklemeler (biri başarısız) ve günlük kullanım hareketleri.
 - **Erişim:** sahipli API anahtarları ve MCP bağlantıları.
 
-Demo hesaplarının hepsinin parolası **`ukus-demo-2026`**:
+Örnek hesapların hepsinin parolası **`ukus-demo-2026`**:
 
 | Hesap | E-posta | Ne görülür? |
 | --- | --- | --- |
@@ -203,7 +225,7 @@ Demo hesaplarının hepsinin parolası **`ukus-demo-2026`**:
 | Sağlayıcı | `ops@openlab.example` | kapasite, modeller, fiyat dönemleri, dönem istatistikleri |
 | Platform yöneticisi | `.env`'deki `ADMIN_EMAIL` | indirim kataloğu, fatura kesme |
 
-Demo verisi geliştirme veritabanı içindir; testler kendi atılabilir şemalarını kurar ve bundan etkilenmez.
+Örnek veri geliştirme veritabanı içindir; testler kendi atılabilir şemalarını kurar ve bundan etkilenmez.
 
 ## Çalıştırma
 
@@ -215,7 +237,7 @@ python -m backend          # ya da: npm run dev (aynı komutu .venv ile, otomati
 
 Tarayıcıda **http://127.0.0.1:3000** adresini aç. Arayüz ve `/api/*` tek bir FastAPI sürecinden gelir. **http://127.0.0.1:3000/api/health** veritabanı ve LLM durumunu gösterir: `{"ok":true,"database":"ok","llm":"ok"}`. Ayarlanmamış olan `not_configured`, ulaşılamayan `error` döner. API belgesi **http://127.0.0.1:3000/docs** adresindedir.
 
-Başka adres/port için `.env`'de `HOST` ve `PORT` (Pi'de `HOST=0.0.0.0`, `PORT=8000`) ya da doğrudan uvicorn: `uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000`.
+Başka adres/port için `.env`'de `HOST` ve `PORT` ya da doğrudan uvicorn: `uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000`.
 
 ### Yerel LLM (llama-server)
 
@@ -225,17 +247,17 @@ Beta'da katalogdaki bütün modeller tek bir yerel modele gider: **Qwen3-0.6B**,
   - **Smart App Control açıksa** (Windows 11; *Windows Güvenliği > Uygulama ve tarayıcı denetimi*) imzasız `llama-server.exe` çalışmaz (`0xC0E90002`). Kapatmak yerine WSL'de çalıştır:
     - **Kurulum:** `llama-*-bin-ubuntu-x64.tar.gz`'yi WSL'de `~/llama.cpp/<sürüm>/` altına aç ve `~/llama.cpp/current`'ı `llama-server`'ın klasörüne bağla (ayrıntı [deploy/wsl/llama-server.sh](deploy/wsl/llama-server.sh) başında).
     - **Başlatma:** `wsl -d Ubuntu -- bash deploy/wsl/llama-server.sh`. WSL, `127.0.0.1:8080`'i Windows'a yansıtır; `.env` değişmez.
-- **macOS:** `brew install llama.cpp`. **Linux:** kaynak koddan derle ([docs/pi-kurulum.md](docs/pi-kurulum.md) > 4).
+- **macOS:** `brew install llama.cpp`. **Linux:** kaynak koddan `cmake` ile derle.
 
 ```bash
 llama-server -hf Qwen/Qwen3-0.6B-GGUF:Q8_0 --host 127.0.0.1 --port 8080 -c 4096 --parallel 2
 ```
 
-Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Bu ayarlarla (CPU, Q8_0) ilk token yaklaşık 0,4 sn'de gelir; aynı istem tekrar gönderilince giriş tokenlarının çoğu önbellekten okunur ve cache hit olarak ücretlendirilir. Raspberry Pi 5 dağıtımı için: [docs/pi-kurulum.md](docs/pi-kurulum.md).
+Model (< 1 GB) ilk çalıştırmada indirilir. `/api/health` yanıtında `"llm":"ok"` görünür. Bu ayarlarla (CPU, Q8_0) ilk token yaklaşık 0,4 sn'de gelir; aynı istem tekrar gönderilince giriş tokenlarının çoğu önbellekten okunur ve cache hit olarak ücretlendirilir.
 
-**Canlı demo (GitHub Pages):** main'e her birleşmede arayüzün demo sürümü https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/ adresine yayınlanır (`.github/workflows/pages.yml`). Orada API yoktur; arayüz demo verisiyle açılır.
+**GitHub Pages:** main'e her birleşmede site https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/ adresine yayınlanır (`.github/workflows/pages.yml`). Pages yalnızca statik dosyaları sunar; giriş ve veriler için çalışan bir UKUŞ sunucusu gerekir. Sunucu adresi `index.html` içindeki `<meta name="ukus-api" content="…">` ile verilir (boşsa site, kendisini sunan sunucunun API'sini kullanır) ve o sunucunun `.env` dosyasındaki `CORS_ORIGINS` Pages adresini içermelidir. Adres verilmemişse Pages'te giriş kartı "Sunucuya ulaşılamıyor" der.
 
-Backend olmadan sadece statik ön izleme için `python serve.py --port 3000` kullanılabilir; `/api/*` bu modda çalışmaz ve arayüz demo verisiyle açılır. `index.html` doğrudan tarayıcıda da açılabilir. Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
+Manrope ve Geist Mono yazı tipleri, lisanslarıyla birlikte `assets/fonts/` içinde yereldir; internet bağlantısı gerektirmez.
 
 ### Testler
 
@@ -278,7 +300,7 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
    .venv\Scripts\python.exe -m pytest tests/identity_api -q
    ```
 
-6. **Elle deneme:** `python -m tools.db_setup --reset --demo`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [demo hesaplarından](#demo-verisi) biriyle giriş yap.
+6. **Elle deneme:** `python -m tools.db_setup --reset --demo`, sonra `python -m backend` ve <http://127.0.0.1:3000> adresinde [örnek hesaplardan](#örnek-veri) biriyle giriş yap.
 
 ### Sık karşılaşılan sorunlar
 
@@ -297,44 +319,33 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 
 | Ekran | Denenebilen işlemler |
 | --- | --- |
-| Çalışma alanı | Model seçimi, hazır istemler, akış halinde demo yanıt, durdurma, oturum geçmişi, model parametreleri, API kod örneği |
-| Genel bakış | İstek kayıtlarından hesaplanan istek, token, maliyet ve cache hit göstergeleri; dönem (ay) ve proje filtresi, önceki dönemle karşılaştırma, günlük/aylık aktivite grafiği, model dağılımı, proje bazında kullanım tablosu |
-| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, güncel fiyat dönemi ve fiyat geçmişi, Playground’da deneme |
-| İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi durumları, arama, proje/model/dönem/durum filtreleri, 20'şerli sayfalama, maliyet dökümü, filtrelenmiş CSV indirme |
-| API anahtarları | Projeye bağlı demo anahtar oluşturma, bir kez gösterme, kopyalama, iptal etme; oluşturulma/iptal tarihi, son kullanım, anahtar başına istek ve maliyet. Çalışma alanındaki istekler seçili anahtarla kaydedilir; iptal edilmiş anahtarla yeni istek başlatılamaz |
-| MCP bağlantıları | Projeye göre listeleme, demo bağlantı ekleme, düzenleme (ad, URL, proje), silme, açma/kapatma; kimlik bilgisi gömülü (kullanıcı:parola@ veya token/anahtar parametreli) URL'ler, yerel geliştirme dışındaki HTTP adresleri ve projede tekrar eden adres/ad reddedilir |
-| Projeler | Yeni proje oluşturma, bir veya birden fazla takıma atama (bireysel hesapta takımsız), projeye geçiş, kayıtlardan hesaplanan istek/maliyet |
-| Organizasyon | Organizasyon adını düzenleme; takım oluşturma, yeniden adlandırma, silme; takım ↔ üye ve takım ↔ proje çoka-çok ilişkileri; üye ekleme (organizasyonda tekrar eden e-posta engellenir), rol ve takım düzenleme, üyeyi çıkarma (son yönetici korunur). E-posta veya davet gönderilmez |
-| Faturalandırma | Etkin abonelik ve abonelik geçmişi (plan değişince eski abonelik sona erer); abonelik indirimleri: katalogdan atama, yeni indirim tanımlama, kaldırma, geçerlilik tarihleri ve geçerli+başlamamış indirim toplamı için %100 sınırı; kayıtlardan hesaplanan dönem tahmini ve bütçe; kapanan her ay için faturalanmamış başarılı isteklerden üretilen faturalar (ara toplam, dönem başında geçerli indirim, toplam, ödenen, kalan; tutarlar SQL ile aynı kuralla 8 ondalığa yuvarlanır), fatura detayı (model dökümü, ödemeler), ödeme ekranı (kısmi ödeme, başarısız ödeme simülasyonu, fazla ödeme ve aynı referansla tekrar ödeme reddi), ödeme geçmişi |
-| Sağlayıcı paneli | Ayrı "Sağlayıcı arayüzü" menüsü; sağlayıcı seçimi, yeni sağlayıcı ekleme, ad/e-posta düzenleme; tüm müşterilerin toplamı olarak (müşteri/proje bilgisi olmadan) dönem bazında model kullanım istatistikleri: istek, başarı oranı, token, cache hit, gelir; model ekleme, yayından kaldırma/yayına alma (kaldırılan model katalogda ve seçimde görünmez, geçmiş korunur), fiyat dönemleri ve ortak instance kapasitesi |
+| Çalışma alanı | Model seçimi, hazır istemler, `/api/inference` üzerinden akış halinde yanıt (beta: yanıtı yerel model üretir, ücret seçilen modelin fiyatıyla), durdurma (kayıt "İptal edildi" olur), oturum geçmişi, model parametreleri, API kod örneği |
+| Genel bakış | İstek kayıtlarından hesaplanan istek, token, maliyet ve cache hit göstergeleri; dönem ve proje filtresi, önceki dönemle karşılaştırma, aktivite grafiği, model dağılımı, proje bazında kullanım |
+| Modeller | Arama, sağlayıcı filtresi, en fazla 3 modeli karşılaştırma, güncel ve planlanmış fiyat dönemi, fiyat geçmişi, çalışma alanında deneme |
+| İstek kayıtları | Tarih/saat (UTC saklanır, İstanbul saatiyle gösterilir), Çalışıyor/Başarılı/Hata/İptal edildi, arama, proje/model/dönem/durum filtreleri, sayfalama, maliyet dökümü, CSV indirme |
+| API anahtarları | Projeye bağlı anahtar oluşturma (düz anahtar yalnızca bir kez gösterilir), kopyalama, iptal etme; son kullanım, anahtar başına istek ve maliyet |
+| MCP bağlantıları | Projeye göre listeleme, ekleme, düzenleme, silme, açma/kapatma; kimlik bilgisi gömülü URL'ler ve yerel geliştirme dışındaki HTTP adresleri reddedilir |
+| Projeler | Yeni proje (kurumsal hesapta takımlara bağlı), projeye geçiş, istek ve maliyet |
+| Organizasyon | (Kurumsal) ad, takımlar, üyeler; yönetici geçici parolayla üye ekler, rol değiştirir, üyeyi takıma ekler veya çıkarır (son yönetici korunur) |
+| Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
+| Bakiye | (Bireysel) kullanılabilir bakiye, bakiye yükleme (simülasyon), yüklemeler ve günlük kullanım hareketleri |
+| Sağlayıcı paneli | (Sağlayıcı hesabı) kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
+| Platform yönetimi | (Platform yöneticisi) sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |
 
-Sol üstteki çalışma alanı seçicisinden bireysel/kurumsal müşteri arasında geçiş yapılabilir. Her müşteri ya kurumsal ya bireyseldir; projeler, plan ve faturalar yalnızca sahibi olan müşteride görünür. Bireysel projeler takımsızdır; kurumsal projeler bir veya birden fazla takıma atanabilir. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
-
-## Sağlayıcı ve instance kapasitesi
-
-- `src/data/models.js` içindeki `providers` nesneleri `id`, `name`, `email` ve `maxInstances` alanlarına sahiptir. Her model `providerId` ile tam bir sağlayıcıya bağlıdır.
-- Başlangıç demo kapasiteleri: Anthropic 4, OpenAI 6, Google 8, DeepSeek 3, Meta 2 ve Mistral 2. Bunlar bu hizmetin örnek değerleridir; gerçek şirketlerin limitleri değildir.
-- Bir aktif inference isteği bir instance kullanır. Aynı sağlayıcının tüm modelleri, projeleri ve sohbet oturumları tek kapasite havuzunu paylaşır. Farklı sağlayıcıların havuzları bağımsızdır.
-- Sağlayıcı panelinden maksimum kapasite düzenlenir. Pozitif tam sayı gerekir; limit mevcut aktif instance sayısının altına indirilemez. Yeni modeller seçilen sağlayıcıya bağlanır ve aynı limiti kullanır.
-- Her oturumda tek istek çalışır; farklı oturumlarda eşzamanlı demo istekler başlatılabilir. Kapasite doluyken yeni istek reddedilir, taslak korunur, oturum/mesaj/maliyet kaydı oluşturulmaz. Otomatik kuyruk yoktur; kapasite boşaldığında yeniden gönderilebilir.
-- Tamamlanan, durdurulan veya hata alan demo istekler instance'ı serbest bırakır. Tamamlanan kayıtta sağlayıcı kimliği ve istek başladığındaki kapasite limiti de tutulur. Sonraki limit değişiklikleri eski kayıtların bu değerini değiştirmez.
-- Katalog, model karşılaştırması, model seçimi ve mesaj alanındaki instance göstergesi aynı sağlayıcı verisini kullanır.
-- Kapasite takibi bu tarayıcı sekmesinin belleğindeki demo isteklere uygulanır. Sekmeler veya kullanıcılar arasında gerçek sunucu kapasitesi yönetimi ve veritabanı entegrasyonu yapılmaz.
+Hesap türü menüyü belirler: bireysel ve kurumsal hesaplar müşteri ekranlarını, sağlayıcı yalnızca kendi panelini, platform yöneticisi platform ekranını görür. Kurumsal görüntüleyici ekranları görür ama değiştiremez. Hesap penceresinden (sol alttaki kullanıcı) ad ve parola değiştirilir, çıkış yapılır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
 
 ## Veri ve maliyet davranışı
 
-- `src/data/` başlangıç demo verilerini alan başına ayrı dosyalarda içerir. `src/` altındaki modüller arayüzü ve yalnızca bellekteki etkileşimleri yönetir.
-- Demo sohbetler hazır metinleri akış halinde gösterir. Mesaj içeriği bir sağlayıcıya gönderilmez; token sayısı karakter sayısından yaklaşık olarak hesaplanır.
-- Demo istekler başladığı anda "Çalışıyor" durumuyla oturum kayıtlarına ve genel istek listesine eklenir; tamamlanınca "Başarılı", durdurulunca "İptal edildi", hata alınca "Hata" olur. Yalnızca başarılı istekler ücretlendirilir.
-- `src/data/inference.js`, 1 Ağustos – 24 Ekim 2026 arası için deterministik örnek geçmiş üretir; böylece kayıtlar, kullanım ve faturalar birden fazla dönem içerir.
-- Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`.
-- Fiyatlar `src/data/models.js` içindeki `prices` dönemlerinde (`validFrom`) tutulur. Fiyat değişikliği eski kaydı düzenlemez, yeni bir dönem açar; geçmişe tarihli dönem açılamaz, ileri tarihli dönem "Planlandı" olarak görünür. Her istek başladığı anda geçerli dönemin `priceId` değerini saklar, bu yüzden eski isteklerin maliyeti değişmez.
-- API anahtarları `uk_demo_` önekli işlevsiz kimliklerdir. MCP URL’leri yalnızca form verisidir; bağlantı kurulmaz. Ödeme ekranı kart veya hesap bilgisi istemez ve para tahsil etmez; yalnızca bellekteki demo faturanın durumunu günceller.
-- API örneğindeki `api.example.com` gerçek bir servis değildir.
+- Ekranlar veriyi girişten sonra `src/store.js` ile API'den yükler; her yazmadan sonra yeniden okur, böylece ekran veritabanıyla aynı kalır.
+- Tutarları ve fatura durumlarını veritabanı hesaplar (`sp_inference_finish`, `sp_invoice_generate`, `sp_payment_record`); arayüz yalnızca gösterir.
+- Giriş token toplamına cache hit dahildir. Maliyet: `((giriş − cache) × giriş_fiyatı + çıkış × çıkış_fiyatı + cache × cache_fiyatı) / 1.000.000`. Yalnızca başarılı istekler ücretlendirilir.
+- Fiyat değişikliği eski dönemi düzenlemez, ileri tarihli yeni bir dönem açar; her istek başladığı anda geçerli olan fiyatla kaydedilir.
+- Sohbet içeriği veritabanına yazılmaz; yalnızca istek kaydı (token, süre, maliyet) tutulur.
+- MCP sunucularına bağlanılmaz; ödeme ve bakiye yükleme simülasyondur, kart bilgisi istenmez.
 
 ## Doğrulama
 
-Komutlar için yukarıdaki [Testler](#testler) bölümüne bak. Testler kullanıcı akışlarını, tema tercihlerini, sağlayıcı/model ilişkisini, eşzamanlı ortak kapasiteyi, sağlayıcı havuzlarının bağımsızlığını ve kapasitenin başarı/iptal/hata sonrasında serbest kalmasını kontrol eder. Studio ve Obsidian görünümleri ayrıca izole bir tarayıcıda masaüstü/mobil ekran görüntüleriyle incelenmiştir.
+Komutlar için yukarıdaki [Testler](#testler) bölümüne bak. Arayüz testleri (`tests/app.test.cjs`) sahte bir API ile giriş, hesap türüne göre sayfalar, anahtar oluşturma, akışlı yanıt ve sağlayıcı panelini sınar; backend ve SQL testleri gerçek MySQL ile çalışır.
 
 ## Dosyalar
 
@@ -344,20 +355,22 @@ Kod, üç kişinin paralel çalışabilmesi için alanlara bölünmüştür. Sah
 - `styles.css` — tasarım sistemi, masaüstü ve mobil düzen.
 - `assets/fonts/` — yerel Manrope/Geist Mono yazı tipleri ve lisansları.
 - `src/core.js` — ortak kabuk: yardımcılar, modül kaydı (`UKUS.register` / `UKUS.provide`), düzen, modal ve olay yönlendirme.
+- `src/api.js` — API istemcisi (aynı kaynak ya da `<meta name="ukus-api">` adresi).
+- `src/accounts.js` — giriş, kayıt, ilk parola, hesap penceresi ve hesap türüne göre açılan sayfalar.
 - `src/identity.js` — müşteri, proje, organizasyon, takım ve üye ekranları.
 - `src/models.js` — model kataloğu, fiyat dönemleri ve sağlayıcı paneli.
 - `src/access.js` — API anahtarları ve MCP bağlantıları.
-- `src/inference.js` — çalışma alanı, istek yaşam döngüsü, instance kapasitesi ve istek kayıtları.
-- `src/billing.js` — abonelik, indirim, fatura ve ödeme.
+- `src/inference.js` — çalışma alanı (akışlı inference) ve istek kayıtları.
+- `src/billing.js` — abonelik, indirim, fatura, ödeme ve bireysel bakiye.
 - `src/overview.js` — kullanım ve maliyet paneli.
+- `src/platform.js` — platform yöneticisi ekranı.
+- `src/store.js` — hesabın verilerini API'den ekranların biçimine yükler.
 - `src/main.js` — tüm modüller kaydolduktan sonra uygulamayı başlatır.
-- `src/data/*.js` — alan başına örnek veriler.
 - `backend/` — FastAPI: `app.py` (uygulama, statik dosyalar, alan modüllerinin kurulumu), `db.py` (MySQL havuzu), `errors.py` (hata gövdesi ve MySQL hata kodu eşlemesi), `session.py` (oturumdaki kullanıcı), `health.py`; alan başına alt paketler (`backend/identity`, `backend/catalog`, `backend/inference`, `backend/billing`); her alanın SQL sorguları kendi `queries.py` dosyasındadır, uç noktalar `routes.py` / `auth.py` / `org.py` gibi dosyalarda.
-- `serve.py` — Python ile yalnızca statik ön izleme (`/api/*` route'larını çalıştırmaz).
-- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), demo verisi (`db/demo/`) ve SQL testleri (`db/tests/`).
+- `db/` — MySQL şeması (`00`–`60`), alan başına seed'ler (`db/seed/`), örnek veri (`db/demo/`) ve SQL testleri (`db/tests/`).
 - `.env.example` — ayar değişkenleri; `.env` olarak kopyalanır.
-- `deploy/` — Raspberry Pi dağıtımı: `docker-compose.yml` (MySQL 8.4), `systemd/` (llama-server, ukus-api); rehber [docs/pi-kurulum.md](docs/pi-kurulum.md).
+- `deploy/` — `docker-compose.yml` (Docker ile MySQL 8.4) ve `wsl/llama-server.sh` (Windows'ta WSL ile model sunucusu).
 - `requirements.txt` — kurulum gereksinimleri: sistem araçlarının sürümleri ve Python paketleri.
-- `tests/*.test.cjs` — alan başına kullanıcı akışı testleri; `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
+- `tests/app.test.cjs` — arayüz akış testleri (sahte API); `tests/helpers/fixture.cjs` ortak jsdom kurulumudur.
 - `tests/api/` — backend testleri (pytest); `tests/identity_api/` — kimlik uçlarının testleri.
 - `tools/check.mjs` — tüm betiklerde sözdizimi kontrolü; `tools/db_setup.py` — veritabanı kurulumu; `tools/test_all.py` — bütün testler; `tools/dev.mjs` — `npm run dev`.

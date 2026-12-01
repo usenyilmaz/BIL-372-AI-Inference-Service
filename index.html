@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#151517">
   <meta name="description" content="UKUŞ AI — modeller, projeler ve inference kullanımı için geliştirici çalışma alanı.">
   <title>UKUŞ AI · Çalışma alanı</title>
+  <!-- API address. Empty: same origin (python -m backend serves the site). A static copy (GitHub Pages) sets the
+       server here, e.g. content="https://api.example.com"; that server's CORS_ORIGINS must list the site. -->
+  <meta name="ukus-api" content="">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <script>
     try {
@@ -16,29 +19,18 @@
     } catch { /* Theme switching also works when browser storage is unavailable. */ }
   </script>
   <link rel="stylesheet" href="styles.css">
-  <!-- Seed data, one file per owner. inference.js needs models.js and access.js. -->
-  <script src="src/data/identity.js" defer></script>
-  <script src="src/data/models.js" defer></script>
-  <script src="src/data/access.js" defer></script>
-  <script src="src/data/billing.js" defer></script>
-  <script src="src/data/inference.js" defer></script>
-  <!-- Shell first, then domain modules in dependency order, main.js last. -->
+  <!-- Shell first, then account/session, domain modules in dependency order, the data loader, main.js last. -->
   <script src="src/core.js" defer></script>
   <script src="src/api.js" defer></script>
   <script src="src/accounts.js" defer></script>
-  <script src="src/account-workspace.js" defer></script>
-  <script src="src/account-settings.js" defer></script>
   <script src="src/identity.js" defer></script>
   <script src="src/models.js" defer></script>
   <script src="src/access.js" defer></script>
   <script src="src/inference.js" defer></script>
   <script src="src/billing.js" defer></script>
-  <script src="src/billing-live.js" defer></script>
-  <script src="src/inference-live.js" defer></script>
-  <script src="src/catalog-live.js" defer></script>
-  <script src="src/provider-live.js" defer></script>
-  <script src="src/mcp-live.js" defer></script>
   <script src="src/overview.js" defer></script>
+  <script src="src/platform.js" defer></script>
+  <script src="src/store.js" defer></script>
   <script src="src/main.js" defer></script>
 </head>
 <body>

@@ -9,7 +9,7 @@ Sıcak yoldaki sorguların MySQL'de hangi indeksle çalıştığını gösterir.
 - **Sunucu:** MySQL 8.0.46, `python -m tools.db_setup` ile temiz kurulum.
 - **Yük:** 40 proje ve anahtar, bir yıla yayılmış 100.000 istek. 500'ü `running`, 2.689'u `error`, gerisi `success`. Çoğu kurumsal müşteri 1'de. `ANALYZE TABLE` çalıştırıldı.
 - **Neden yük:** Seed verisi birkaç satır olduğundan optimizer her yerde tam tarama seçebilir. Ölçüm yük verisiyle yapıldı.
-- **Yöntem:** `EXPLAIN` ile plan, `EXPLAIN ANALYZE` ile gerçek süre ölçüldü. Süreler bu dizüstünde ölçüldü; Pi 5'te birkaç kat yavaş olabilir.
+- **Yöntem:** `EXPLAIN` ile plan, `EXPLAIN ANALYZE` ile gerçek süre ölçüldü. Süreler bir geliştirici dizüstünde ölçüldü.
 
 ## Sonuç
 
@@ -47,7 +47,7 @@ Tam tablo taraması yalnızca Q7'de var. İndeks eklemek orada işe yaramaz (aş
 - **Neden indeks yardım etmez:**
   - Gün, `DATE(CONVERT_TZ(created_at, '+00:00', '+03:00'))` ifadesidir; bu ifade bir indeksle eşleşmez.
   - View zaten bütünüyle hesaplanır.
-- **Beta için:** Sorun değil; Pi'de demo verisi birkaç bin istektir.
+- **Beta için:** Sorun değil; demo verisi birkaç bin istektir.
 - **Büyürse:**
   - Genel bakış ekranı tarih aralığını `created_at` üzerinden UTC sınırlarla daraltan doğrudan bir sorgu kullanabilir. `[İstanbul gün başı − 3 saat, …)` ifadesi `ix_inference_status_created` ile çalışır.
   - Ya da günlük özet tablosu tutulur. Bu 20. tablo olur.

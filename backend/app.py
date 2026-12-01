@@ -1,7 +1,6 @@
 """FastAPI application: serves the interface (index.html, src/, assets/) and every /api/* route in one process.
 
 Run:  python -m backend            (http://127.0.0.1:3000, see backend/__main__.py)
-      uvicorn backend.app:create_app --factory --host 0.0.0.0 --port 8000   (Raspberry Pi)
 
 Each domain module exposes install(app) and is listed in DOMAINS. A domain that is not merged yet is skipped,
 so the app runs with whatever is on the branch. Add your module's line here in a small PR.
