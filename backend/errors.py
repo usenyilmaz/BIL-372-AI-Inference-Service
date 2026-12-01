@@ -47,6 +47,7 @@ MYSQL_ERRORS: dict[int, tuple[int, str, str]] = {
     45205: (503, "busy", "Tekrar deneyin."),
     45206: (404, "not_found", "Kayıt bulunamadı."),
     45207: (409, "last_admin", "Organizasyonun son yöneticisi kaldırılamaz."),
+    45208: (409, "application_not_pending", "Başvuru zaten sonuçlanmış."),
     # Yavuz: abonelik, indirim, fatura, ödeme, bakiye (453xx)
     45301: (400, "invalid_argument", "Geçersiz değer."),
     45302: (404, "customer_not_found", "Müşteri bulunamadı."),

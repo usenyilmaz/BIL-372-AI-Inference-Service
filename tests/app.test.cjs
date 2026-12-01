@@ -20,6 +20,7 @@ const ROUTES = {
   'GET /api/inference/config': { beta: true, servedModel: 'qwen3', slots: 1, availableSlots: 1 },
   'GET /api/balance': { available: '4.50000000', currency: 'USD' },
   'GET /api/balance/history': [{ at: '2026-11-02T09:00:00Z', kind: 'topup', amount: '5.00000000', requests: 0 }],
+  'POST /api/auth/provider-application': { id: '1', status: 'pending' },
   'POST /api/keys': { id: 4, key: 'uk_plain_secret_once', hint: 'once', projectId: 1, label: 'ci-key' },
   'GET /api/provider': { id: 3, name: 'Açık Model Lab', email: 'lab@example.com', maxInstances: 4, running: 1 },
   'GET /api/provider/models': [{ id: 5, name: 'Lab Chat', isActive: true, running: 1 }],
@@ -28,15 +29,18 @@ const ROUTES = {
 };
 
 // me: oturumdaki hesap (null → 401). Her çağrı calls'a yazılır.
-function server({ me = INDIVIDUAL, down = false, stream } = {}) {
+function server({ me = INDIVIDUAL, down = false, stream, pages = false } = {}) {
   const calls = [];
-  const respond = (status, data) => ({ ok: status < 400, status, json: async () => data });
+  const json = { get: name => (name.toLowerCase() === 'content-type' ? 'application/json' : null) };
+  const respond = (status, data) => ({ ok: status < 400, status, headers: json, json: async () => data });
   return {
     calls,
     install(w) {
       w.TextDecoder = TextDecoder;
       w.fetch = async (url, init = {}) => {
         if (down) throw new TypeError('Failed to fetch');
+        // GitHub Pages: her uç HTML 404 döner, API yoktur.
+        if (pages) return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('html'); } };
         const method = init.method || 'GET', path = new URL(url, 'http://localhost:3000').pathname;
         calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
         if (path === '/api/auth/me') return me ? respond(200, me) : respond(401, { message: 'Oturum yok.' });
@@ -68,10 +72,35 @@ test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle
   assert.doesNotMatch(w.document.body.textContent, /demo/i);
 });
 
+test('model sağlayıcısı giriş ekranından başvurur; kişi ve organizasyon alanları gizlenir', async t => {
+  const api = server({ me: null });
+  const { w, q, fill, submit, click } = fixture(t, { before: api.install });
+  await settle(w);
+  click('[data-action="auth-provider"]');
+  assert.equal(q('#field-kind').value, 'provider');
+  assert.equal(q('[data-person-field]').hidden, true);
+  assert.equal(q('[data-org-field]').hidden, true);
+  fill('#field-providerName', 'Açık Model Lab');
+  fill('#field-email', 'ops@lab.example');
+  fill('#field-password', 'lab-password-123');
+  fill('#field-endpointUrl', 'https://models.lab.example/v1');
+  submit('[data-form="signup"]');
+  await settle(w);
+  assert.deepEqual(api.calls.find(c => c.path === '/api/auth/provider-application').body,
+    { name: 'Açık Model Lab', email: 'ops@lab.example', password: 'lab-password-123', maxInstances: 2, endpointUrl: 'https://models.lab.example/v1' });
+  assert.match(q('.auth-card h1').textContent, /Başvurun alındı/);
+});
+
 test('sunucuya ulaşılamazsa giriş kartı bunu söyler', async t => {
   const { w, q } = fixture(t, { before: server({ down: true }).install });
   await settle(w);
   assert.match(q('.auth-error').textContent, /Sunucuya ulaşılamıyor/);
+});
+
+test('backend olmayan bir sitede (GitHub Pages) giriş kartı bunu açıkça söyler', async t => {
+  const { w, q } = fixture(t, { before: server({ pages: true }).install });
+  await settle(w);
+  assert.match(q('.auth-error').textContent, /Bu adreste UKUŞ sunucusu yok/);
 });
 
 test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını görür', async t => {

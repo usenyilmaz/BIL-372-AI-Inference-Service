@@ -126,7 +126,8 @@
   }
 
   async function admin() {
-    const [models, discounts] = await Promise.all([api('/api/models'), api('/api/discounts')]);
+    const [models, discounts, applications] = await Promise.all([api('/api/models'), api('/api/discounts'), api('/api/admin/provider-applications')]);
+    state.applications = applications;
     state.providers = [...new Map(models.map(m => [id(m.providerId), { id: id(m.providerId), name: m.providerName }])).values()];
     await catalog(models.map(m => toModel(m)), modelId => api(`/api/models/${modelId}/prices`));
     state.discounts = discounts.map(d => ({ id: id(d.id), name: d.name, rate: amount(d.rate), validFrom: d.validFrom, validTo: d.validTo, state: d.state }));
