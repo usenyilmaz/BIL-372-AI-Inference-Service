@@ -6,6 +6,7 @@ Run:  python -m backend            (http://127.0.0.1:3000, see backend/__main__.
 Each domain module exposes install(app) and is listed in DOMAINS. A domain that is not merged yet is skipped,
 so the app runs with whatever is on the branch. Add your module's line here in a small PR.
 """
+
 import asyncio
 import importlib
 import logging
@@ -23,17 +24,22 @@ from .db import Pool
 log = logging.getLogger("ukus")
 
 # Same types on every OS (Windows takes them from the registry otherwise).
-for _type, _ext in (("text/javascript", ".js"), ("text/css", ".css"), ("image/svg+xml", ".svg"), ("font/woff2", ".woff2")):
+for _type, _ext in (
+    ("text/javascript", ".js"),
+    ("text/css", ".css"),
+    ("image/svg+xml", ".svg"),
+    ("font/woff2", ".woff2"),
+):
     mimetypes.add_type(_type, _ext)
 
 DOMAINS = [
-    "backend.identity.auth",     # Anıl: giriş, oturum, hesap, organizasyon (oturum ara katmanını da kurar)
-    "backend.billing.routes",    # Yavuz: bakiye, abonelik, indirim, fatura, ödeme
-    "backend.catalog.routes",    # Ural: model kataloğu (U3/U5), anahtarlar, istek kayıtları, sağlayıcı, MCP
+    "backend.identity.auth",  # Anıl: giriş, oturum, hesap, organizasyon (oturum ara katmanını da kurar)
+    "backend.billing.routes",  # Yavuz: bakiye, abonelik, indirim, fatura, ödeme
+    "backend.catalog.routes",  # Ural: model kataloğu (U3/U5), anahtarlar, istek kayıtları, sağlayıcı, MCP
     "backend.inference.routes",  # Ural: çalışma alanından inference akışı (U3)
     "backend.catalog.provider",  # Ural: sağlayıcı paneli (U6)
     "backend.inference.openai",  # Ural: OpenAI uyumlu /v1/chat/completions (U7)
-    "backend.catalog.mcp",       # Ural: MCP bağlantıları (U8)
+    "backend.catalog.mcp",  # Ural: MCP bağlantıları (U8)
 ]
 
 
@@ -43,7 +49,7 @@ def install_domains(app: FastAPI) -> list[str]:
         try:
             module = importlib.import_module(name)
         except ModuleNotFoundError as exc:
-            if exc.name and name.startswith(exc.name):   # the domain itself is absent, not one of its imports
+            if exc.name and name.startswith(exc.name):  # the domain itself is absent, not one of its imports
                 log.info("domain %s not present; skipped", name)
                 continue
             raise
@@ -75,7 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.state.domains = install_domains(app)
     errors.install(app)
-    cors.install(app)                # last: wraps everything; see backend/cors.py
+    cors.install(app)  # last: wraps everything; see backend/cors.py
 
     for directory in ("src", "assets"):
         app.mount("/" + directory, StaticFiles(directory=ROOT / directory), name=directory)

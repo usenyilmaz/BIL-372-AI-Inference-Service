@@ -12,6 +12,7 @@ Bağlantı: MYSQL_HOST, MYSQL_PORT (ortam ya da .env). Kurulum yönetici hesabı
 --user (varsayılan MYSQL_SETUP_USER ya da root). Parola MYSQL_SETUP_PWD'den okunur; yoksa sorulur
 (terminal değilse MYSQL_PWD kullanılır). mysql istemcisi PATH'te değilse MYSQL_BIN ile gösterilir.
 """
+
 import argparse
 import getpass
 import os
@@ -44,7 +45,10 @@ def mysql_binary() -> str:
     found = shutil.which("mysql")
     if found:
         return found
-    for candidate in (r"C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe", r"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"):
+    for candidate in (
+        r"C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe",
+        r"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe",
+    ):
         if Path(candidate).is_file():
             return candidate
     sys.exit("mysql istemcisi bulunamadı. PATH'e ekle ya da MYSQL_BIN ile göster.")
@@ -52,15 +56,23 @@ def mysql_binary() -> str:
 
 class Client:
     def __init__(self, user: str, password: str):
-        self.base = [mysql_binary(), "--no-defaults", "--protocol=tcp", "--default-character-set=utf8mb4",
-                     "--batch", "--skip-column-names",
-                     "--host=" + os.environ.get("MYSQL_HOST", "127.0.0.1"), "--port=" + os.environ.get("MYSQL_PORT", "3306"),
-                     "--user=" + user]
+        self.base = [
+            mysql_binary(),
+            "--no-defaults",
+            "--protocol=tcp",
+            "--default-character-set=utf8mb4",
+            "--batch",
+            "--skip-column-names",
+            "--host=" + os.environ.get("MYSQL_HOST", "127.0.0.1"),
+            "--port=" + os.environ.get("MYSQL_PORT", "3306"),
+            "--user=" + user,
+        ]
         self.env = {**os.environ, "MYSQL_PWD": password}
 
     def run(self, sql: str, database: str | None = None) -> str:
-        result = subprocess.run(self.base + ([database] if database else []), input=sql.encode("utf8"),
-                                capture_output=True, env=self.env)
+        result = subprocess.run(
+            self.base + ([database] if database else []), input=sql.encode("utf8"), capture_output=True, env=self.env
+        )
         if result.returncode:
             raise RuntimeError(result.stderr.decode("utf8", "replace").strip())
         return result.stdout.decode("utf8", "replace").strip()
@@ -77,16 +89,20 @@ def setup(database: str, reset: bool, seed: bool, user: str, password: str, demo
     exists = client.run(f"SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '{database}';") == "1"
     if exists and not reset:
         sys.exit(f"'{database}' zaten var. Silip yeniden kurmak için --reset ekle.")
-    client.run(f"DROP DATABASE IF EXISTS `{database}`; "
-               f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;")
+    client.run(
+        f"DROP DATABASE IF EXISTS `{database}`; "
+        f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+    )
     for path in plan(seed=seed, demo=demo):
         print("  ", path.relative_to(ROOT).as_posix())
         try:
             client.run(path.read_text(encoding="utf8"), database)
         except RuntimeError as error:
             sys.exit(f"{path.name} yüklenemedi:\n{error}")
-    tables = client.run("SELECT COUNT(*) FROM information_schema.tables "
-                        f"WHERE table_schema = '{database}' AND table_type = 'BASE TABLE';")
+    tables = client.run(
+        "SELECT COUNT(*) FROM information_schema.tables "
+        f"WHERE table_schema = '{database}' AND table_type = 'BASE TABLE';"
+    )
     print(f"Kurulum tamam: '{database}', {tables} tablo.")
     return 0 if tables == "19" else 1
 
@@ -94,6 +110,7 @@ def setup(database: str, reset: bool, seed: bool, user: str, password: str, demo
 def main(argv=None) -> int:
     sys.path.insert(0, str(ROOT))
     from backend.config import load_dotenv
+
     load_dotenv()
     parser = argparse.ArgumentParser(description="UKUŞ veritabanı kurulumu")
     parser.add_argument("--database", default=os.environ.get("MYSQL_DATABASE", "ukus"))
@@ -104,7 +121,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     password = os.environ.get("MYSQL_SETUP_PWD")
     if password is None:
-        password = getpass.getpass(f"MySQL {args.user} parolası: ") if sys.stdin.isatty() else os.environ.get("MYSQL_PWD", "")
+        password = (
+            getpass.getpass(f"MySQL {args.user} parolası: ") if sys.stdin.isatty() else os.environ.get("MYSQL_PWD", "")
+        )
     if args.demo and args.no_seed:
         sys.exit("--demo seed hesaplarının üstüne kurulur; --no-seed ile birlikte kullanılamaz.")
     return setup(args.database, args.reset, not args.no_seed, args.user, password, demo=args.demo)

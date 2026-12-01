@@ -11,9 +11,10 @@ Qwen3 may open its answer with a <think>…</think> block. Thinking is switched 
 (`chat_template_kwargs.enable_thinking = false`); any thinking text that still arrives is removed before it reaches
 the user. Its tokens are still counted as output tokens by the server, which the sprint accepts.
 """
+
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import AsyncIterator
 
 import httpx
 
@@ -25,11 +26,13 @@ transport: httpx.AsyncBaseTransport | None = None
 
 class LLMError(Exception):
     """The model server answered, but not with a usable completion."""
+
     code = "llm_error"
 
 
 class LLMUnavailable(LLMError):
     """The model server cannot be reached (not running, wrong LLM_BASE_URL)."""
+
     code = "llm_unavailable"
 
 
@@ -64,6 +67,7 @@ def timeouts() -> httpx.Timeout:
 
 class ThinkFilter:
     """Removes <think>…</think> spans from streamed text, also when a tag is split across chunks."""
+
     OPEN, CLOSE = "<think>", "</think>"
 
     def __init__(self):
@@ -79,12 +83,14 @@ class ThinkFilter:
             if at >= 0:
                 if not self.thinking:
                     out.append(self.buffer[:at])
-                self.buffer = self.buffer[at + len(tag):]
+                self.buffer = self.buffer[at + len(tag) :]
                 self.thinking = not self.thinking
                 continue
             # Keep a possible partial tag at the end for the next chunk.
-            keep = next((n for n in range(min(len(tag) - 1, len(self.buffer)), 0, -1) if tag.startswith(self.buffer[-n:])), 0)
-            ready, self.buffer = self.buffer[:len(self.buffer) - keep], self.buffer[len(self.buffer) - keep:]
+            keep = next(
+                (n for n in range(min(len(tag) - 1, len(self.buffer)), 0, -1) if tag.startswith(self.buffer[-n:])), 0
+            )
+            ready, self.buffer = self.buffer[: len(self.buffer) - keep], self.buffer[len(self.buffer) - keep :]
             if not self.thinking:
                 out.append(ready)
             break

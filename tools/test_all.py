@@ -6,6 +6,7 @@
 MySQL testleri MYSQL_PWD (ya da MYSQL_SETUP_PWD) tanımlıyken çalışır; her çalıştırıcı kendi atılabilir
 veritabanını kurar ve 'ukus'a dokunmaz. Bağlantı: MYSQL_HOST, MYSQL_PORT, MYSQL_USER (varsayılan root), MYSQL_BIN.
 """
+
 import argparse
 import os
 import shutil
@@ -29,6 +30,7 @@ def main(argv=None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     sys.path.insert(0, str(ROOT))
     from backend.config import load_dotenv
+
     load_dotenv()
     parser = argparse.ArgumentParser(description="UKUŞ testleri")
     parser.add_argument("--no-db", action="store_true", help="MySQL gerektiren testleri atla")
@@ -41,13 +43,19 @@ def main(argv=None) -> int:
     db_env["MYSQL_USER"] = os.environ.get("MYSQL_SETUP_USER", "root")
     if not db_env.get("MYSQL_BIN"):
         from tools.db_setup import mysql_binary
+
         db_env["MYSQL_BIN"] = mysql_binary() if not args.no_db else ""
     db = not args.no_db and ("MYSQL_PWD" in os.environ or "MYSQL_SETUP_PWD" in os.environ)
 
     steps = [
         ("Arayüz testleri (node --test)", [node(), "--test"], os.environ, False),
         ("Sözdizimi (tools/check.mjs)", [node(), "tools/check.mjs"], os.environ, False),
-        ("Backend (pytest)", [sys.executable, "-m", "pytest", "-q"],{**db_env, "UKUS_TEST_MYSQL": "1" if db else "0"}, False),
+        (
+            "Backend (pytest)",
+            [sys.executable, "-m", "pytest", "-q"],
+            {**db_env, "UKUS_TEST_MYSQL": "1" if db else "0"},
+            False,
+        ),
     ]
     for runner in ("run_yavuz.mjs", "run_ural.mjs", "run_anil.mjs"):
         if (ROOT / "db" / "tests" / runner).is_file():

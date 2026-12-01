@@ -1,10 +1,10 @@
 """U8: MCP bağlantıları uçları (MySQL ile). Seed: bağlantı 1 proje 1'de (müşteri 1), bağlantı 2 proje 2'de.
 PATCH davranışı tests/api/test_catalog_queries.py içindedir."""
+
 import uuid
 
 import pytest
-
-from test_catalog import add_viewer, as_member   # aynı klasör (pytest sys.path)
+from test_catalog import add_viewer, as_member  # aynı klasör (pytest sys.path)
 
 
 def name():
@@ -25,19 +25,35 @@ def test_list_is_scoped_to_the_customer(as_user):
 
 def test_add_and_delete_a_connection(as_user, sql):
     client = as_user("individual", 2)
-    created = client.post("/api/mcp", json={"projectId": 3, "name": name(), "serverUrl": "https://tools.example.com/mcp"})
+    created = client.post(
+        "/api/mcp", json={"projectId": 3, "name": name(), "serverUrl": "https://tools.example.com/mcp"}
+    )
     assert created.status_code == 201, created.text
     c = created.json()
     assert (c["projectId"], c["isEnabled"]) == (3, True)
     assert c["id"] in {x["id"] for x in client.get("/api/mcp?projectId=3").json()}
-    assert client.post("/api/mcp", json={"projectId": 3, "name": c["name"], "serverUrl": "https://x.example.com"}).status_code == 409
+    assert (
+        client.post(
+            "/api/mcp", json={"projectId": 3, "name": c["name"], "serverUrl": "https://x.example.com"}
+        ).status_code
+        == 409
+    )
     assert client.delete(f"/api/mcp/{c['id']}").status_code == 204
     assert sql("SELECT COUNT(*) AS n FROM mcp_connection WHERE mcp_id = %s", (c["id"],))[0]["n"] == 0
     assert client.delete(f"/api/mcp/{c['id']}").status_code == 404
 
 
-@pytest.mark.parametrize("url", ["ftp://example.com/mcp", "https://user:pw@example.com/mcp", "https://example.com/mcp?token=abc",
-                                 "https://example.com/mcp?x=1&API_KEY=z", "javascript:alert(1)", "https://exa mple.com"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://example.com/mcp",
+        "https://user:pw@example.com/mcp",
+        "https://example.com/mcp?token=abc",
+        "https://example.com/mcp?x=1&API_KEY=z",
+        "javascript:alert(1)",
+        "https://exa mple.com",
+    ],
+)
 def test_urls_with_credentials_or_other_schemes_are_refused(as_user, url):
     response = as_user("individual", 2).post("/api/mcp", json={"projectId": 3, "name": name(), "serverUrl": url})
     assert response.status_code == 400, url
@@ -47,13 +63,19 @@ def test_other_customers_connection_is_not_found(as_user):
     client = as_user("individual", 2)
     assert client.delete("/api/mcp/1").status_code == 404
     assert client.patch("/api/mcp/1", json={"isEnabled": False}).status_code == 404
-    assert client.post("/api/mcp", json={"projectId": 1, "name": name(), "serverUrl": "https://x.example.com"}).status_code == 404
+    assert (
+        client.post("/api/mcp", json={"projectId": 1, "name": name(), "serverUrl": "https://x.example.com"}).status_code
+        == 404
+    )
 
 
 def test_viewer_reads_but_cannot_change(db_client, sql):
-    viewer = as_member(db_client, sql, add_viewer(sql))       # Platform takımı: proje 1 ve 2
+    viewer = as_member(db_client, sql, add_viewer(sql))  # Platform takımı: proje 1 ve 2
     assert 1 in {c["id"] for c in viewer.get("/api/mcp").json()}
-    assert viewer.post("/api/mcp", json={"projectId": 1, "name": name(), "serverUrl": "https://x.example.com"}).status_code == 403
+    assert (
+        viewer.post("/api/mcp", json={"projectId": 1, "name": name(), "serverUrl": "https://x.example.com"}).status_code
+        == 403
+    )
     assert viewer.patch("/api/mcp/1", json={"isEnabled": False}).status_code == 403
     assert viewer.delete("/api/mcp/1").status_code == 403
 

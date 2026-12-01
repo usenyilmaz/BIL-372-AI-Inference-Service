@@ -4,6 +4,7 @@ Sorguların kendisi (katalog, istek kayıtları, anahtar ekleme) tests/api/test_
 Seed: müşteri 1 kurumsal (üye 1 yönetici, üye 2 geliştirici; üye 2 yalnızca
 Platform takımında → proje 1 ve 2), müşteri 2 bireysel (proje 3). Şema diğer testlerle paylaşılır.
 """
+
 import uuid
 
 import pytest
@@ -11,14 +12,19 @@ import pytest
 
 def add_key(sql, project_id, owner=None, label=None):
     label = label or "t-" + uuid.uuid4().hex[:8]
-    sql("INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, SHA2(%s, 256), 'tkey')",
-        (project_id, owner, label, uuid.uuid4().hex))
+    sql(
+        "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, SHA2(%s, 256), 'tkey')",
+        (project_id, owner, label, uuid.uuid4().hex),
+    )
     return sql("SELECT key_id FROM api_key WHERE label = %s", (label,))[0]["key_id"]
 
 
 def add_viewer(sql):
     email = f"u5-viewer-{uuid.uuid4().hex[:8]}@example.test"
-    sql("INSERT INTO org_user (organization_id, email, full_name, role, password_hash) VALUES (1, %s, 'U5 Viewer', 'viewer', 'x')", (email,))
+    sql(
+        "INSERT INTO org_user (organization_id, email, full_name, role, password_hash) VALUES (1, %s, 'U5 Viewer', 'viewer', 'x')",
+        (email,),
+    )
     uid = sql("SELECT user_id FROM org_user WHERE email = %s", (email,))[0]["user_id"]
     sql("INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES (%s, 1, 1)", (uid,))
     return uid
@@ -27,10 +33,14 @@ def add_viewer(sql):
 def as_member(db_client, sql, user_id):
     from argon2 import PasswordHasher
     from starlette.responses import Response
+
     from backend.identity import auth
+
     # Oturum parola özeti olan hesap ister; seed üyelerinde yoksa verilir (test sırasından bağımsız olsun diye).
-    sql("UPDATE org_user SET password_hash = %s WHERE user_id = %s AND (password_hash IS NULL OR password_hash = 'x')",
-        (PasswordHasher().hash("member-test-password"), user_id))
+    sql(
+        "UPDATE org_user SET password_hash = %s WHERE user_id = %s AND (password_hash IS NULL OR password_hash = 'x')",
+        (PasswordHasher().hash("member-test-password"), user_id),
+    )
     with auth.connect() as conn:
         row = auth.row_by_id(conn, "organization", user_id)
     response = Response()
@@ -42,8 +52,14 @@ def as_member(db_client, sql, user_id):
 
 def test_catalog_routes_require_a_session(db_client):
     db_client.cookies.clear()
-    for method, path in [("get", "/api/models"), ("get", "/api/models/1/prices"), ("get", "/api/keys"),
-                         ("post", "/api/keys"), ("delete", "/api/keys/1"), ("get", "/api/requests")]:
+    for method, path in [
+        ("get", "/api/models"),
+        ("get", "/api/models/1/prices"),
+        ("get", "/api/keys"),
+        ("post", "/api/keys"),
+        ("delete", "/api/keys/1"),
+        ("get", "/api/requests"),
+    ]:
         response = getattr(db_client, method)(path, **({"json": {}} if method == "post" else {}))
         assert response.status_code == 401, path
 
@@ -66,7 +82,17 @@ def test_keys_are_scoped_to_the_customer_and_never_return_the_key(as_user, sql):
     org = add_key(sql, 1, owner=1)
     mine = {k["id"]: k for k in as_user("individual", 2).get("/api/keys").json()}
     assert personal in mine and org not in mine
-    assert set(mine[personal]) == {"id", "label", "hint", "projectId", "projectName", "ownerUserId", "ownerName", "createdAt", "revokedAt"}
+    assert set(mine[personal]) == {
+        "id",
+        "label",
+        "hint",
+        "projectId",
+        "projectName",
+        "ownerUserId",
+        "ownerName",
+        "createdAt",
+        "revokedAt",
+    }
     admin = {k["id"]: k for k in as_user("organization", 1).get("/api/keys").json()}
     assert org in admin and personal not in admin and admin[org]["ownerName"] == "Demo Kullanıcı"
     only_one = as_user("organization", 1).get("/api/keys?projectId=1").json()
@@ -77,7 +103,7 @@ def test_team_limited_member_sees_only_their_teams_projects(db_client, sql):
     sql("INSERT INTO project (customer_id, name) VALUES (1, %s)", ("u5-secret-" + uuid.uuid4().hex[:6],))
     secret = sql("SELECT MAX(project_id) AS id FROM project WHERE customer_id = 1")[0]["id"]
     hidden_key = add_key(sql, secret, owner=1)
-    client = as_member(db_client, sql, 2)                   # geliştirici, Platform takımı
+    client = as_member(db_client, sql, 2)  # geliştirici, Platform takımı
     assert hidden_key not in {k["id"] for k in client.get("/api/keys").json()}
     assert client.get(f"/api/keys?projectId={secret}").json() == []
     assert client.delete(f"/api/keys/{hidden_key}").status_code == 404
@@ -113,7 +139,9 @@ def test_viewer_cannot_create_or_revoke_and_developer_revokes_only_own(db_client
     assert developer.delete(f"/api/keys/{own}").status_code == 204
 
 
-@pytest.mark.parametrize("query", ["status=queued", "page=0", "from=2026-13-01", "projectId=0", "from=2026-10-02&to=2026-10-01"])
+@pytest.mark.parametrize(
+    "query", ["status=queued", "page=0", "from=2026-13-01", "projectId=0", "from=2026-10-02&to=2026-10-01"]
+)
 def test_request_log_filters_are_validated(as_user, query):
     response = as_user("individual", 2).get("/api/requests?" + query)
     assert response.status_code in (400, 422), query

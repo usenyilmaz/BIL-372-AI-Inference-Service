@@ -45,13 +45,25 @@ def insert_api_key(conn, project_id: int, owner_user_id: int | None, label: str,
     değilse 45114, olmayan proje 1452 verir.
     """
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, %s, %s)",
-                    (project_id, owner_user_id, label, key_hash, key_hint))
+        cur.execute(
+            "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, %s, %s)",
+            (project_id, owner_user_id, label, key_hash, key_hint),
+        )
         return cur.lastrowid
 
 
-def list_requests(conn, customer_id: int, member_user_id: int | None, project_id: int | None, model_id: int | None,
-                  status: str | None, from_at, to_at, limit: int, offset: int) -> dict:
+def list_requests(
+    conn,
+    customer_id: int,
+    member_user_id: int | None,
+    project_id: int | None,
+    model_id: int | None,
+    status: str | None,
+    from_at,
+    to_at,
+    limit: int,
+    offset: int,
+) -> dict:
     """İstek kayıtları: {"total", "items"}; en yeni önce, sayfa sayfa.
 
     member_user_id verilirse yalnızca o üyenin takımlarının projeleri. project_id, model_id, status, from_at, to_at
@@ -60,8 +72,10 @@ def list_requests(conn, customer_id: int, member_user_id: int | None, project_id
     """
     where, args = ["p.customer_id = %s"], [customer_id]
     if member_user_id is not None:
-        where.append("EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
-                     " WHERE tp.project_id = p.project_id AND ut.user_id = %s)")
+        where.append(
+            "EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
+            " WHERE tp.project_id = p.project_id AND ut.user_id = %s)"
+        )
         args.append(member_user_id)
     if project_id is not None:
         where.append("p.project_id = %s")
@@ -78,13 +92,15 @@ def list_requests(conn, customer_id: int, member_user_id: int | None, project_id
     if to_at is not None:
         where.append("r.created_at < %s")
         args.append(to_at)
-    source = (" FROM inference_request r"
-              " JOIN api_key k      ON k.key_id = r.key_id"
-              " JOIN project p      ON p.project_id = k.project_id"
-              " JOIN model_price mp ON mp.price_id = r.price_id"
-              " JOIN ai_model m     ON m.model_id = mp.model_id"
-              " JOIN provider pr    ON pr.provider_id = m.provider_id"
-              " WHERE " + " AND ".join(where))
+    source = (
+        " FROM inference_request r"
+        " JOIN api_key k      ON k.key_id = r.key_id"
+        " JOIN project p      ON p.project_id = k.project_id"
+        " JOIN model_price mp ON mp.price_id = r.price_id"
+        " JOIN ai_model m     ON m.model_id = mp.model_id"
+        " JOIN provider pr    ON pr.provider_id = m.provider_id"
+        " WHERE " + " AND ".join(where)
+    )
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) AS total" + source, args)
         total = cur.fetchone()["total"]
@@ -95,7 +111,8 @@ def list_requests(conn, customer_id: int, member_user_id: int | None, project_id
             " r.input_tokens AS inputTokens, r.output_tokens AS outputTokens, r.cache_hit_tokens AS cacheHitTokens,"
             " r.cost, r.created_at AS createdAt, r.finished_at AS finishedAt,"
             " CAST(TIMESTAMPDIFF(MICROSECOND, r.started_at, r.finished_at) DIV 1000 AS SIGNED) AS durationMs"
-            + source + " ORDER BY r.created_at DESC, r.request_id DESC LIMIT %s OFFSET %s",
+            + source
+            + " ORDER BY r.created_at DESC, r.request_id DESC LIMIT %s OFFSET %s",
             [*args, limit, offset],
         )
         return {"total": total, "items": cur.fetchall()}
@@ -138,7 +155,9 @@ def provider_stats(conn, provider_id: int, period: str) -> list[dict]:
         return cur.fetchall()
 
 
-def insert_price(conn, provider_id: int, model_id: int, input_price, output_price, cache_hit_price, valid_from) -> int | None:
+def insert_price(
+    conn, provider_id: int, model_id: int, input_price, output_price, cache_hit_price, valid_from
+) -> int | None:
     """Sağlayıcının kendi modeli için yeni fiyat dönemi; yeni price_id ya da model bu sağlayıcının değilse None.
 
     Eski dönemler değişmez. Aynı (model_id, valid_from) 1062, negatif fiyat 3819 verir.
@@ -164,20 +183,26 @@ def set_model_active(conn, provider_id: int, model_id: int, active: bool) -> boo
         cur.execute("SELECT 1 FROM ai_model WHERE model_id = %s AND provider_id = %s", (model_id, provider_id))
         if cur.fetchone() is None:
             return False
-        cur.execute("UPDATE ai_model SET is_active = %s WHERE model_id = %s AND provider_id = %s",
-                    (active, model_id, provider_id))
+        cur.execute(
+            "UPDATE ai_model SET is_active = %s WHERE model_id = %s AND provider_id = %s",
+            (active, model_id, provider_id),
+        )
         return True
 
 
-def update_mcp_connection(conn, customer_id: int, mcp_id: int, name: str | None, server_url: str | None,
-                          is_enabled: bool | None) -> bool:
+def update_mcp_connection(
+    conn, customer_id: int, mcp_id: int, name: str | None, server_url: str | None, is_enabled: bool | None
+) -> bool:
     """MCP bağlantısının adını, URL'sini ya da durumunu değiştirir (None = değiştirme).
 
     Bağlantı bu müşterinin projesinde değilse False. Aynı projede aynı ad 1062 verir.
     """
     with conn.cursor() as cur:
-        cur.execute("""SELECT 1 FROM mcp_connection c JOIN project p ON p.project_id = c.project_id
-                       WHERE c.mcp_id = %s AND p.customer_id = %s""", (mcp_id, customer_id))
+        cur.execute(
+            """SELECT 1 FROM mcp_connection c JOIN project p ON p.project_id = c.project_id
+                       WHERE c.mcp_id = %s AND p.customer_id = %s""",
+            (mcp_id, customer_id),
+        )
         if cur.fetchone() is None:
             return False
         cur.execute(

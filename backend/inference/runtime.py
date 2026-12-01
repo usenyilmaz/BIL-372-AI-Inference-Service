@@ -11,6 +11,7 @@ Reaper: the app calls sp_inference_reap_stale(REAP_TIMEOUT_SECONDS) every REAP_I
 a crashed process or a lost connection are closed even when MySQL's event_scheduler is off (ev_inference_reap_stale
 does the same inside the database when it is on). REAP_INTERVAL_SECONDS=0 turns the app-side reaper off.
 """
+
 import asyncio
 import logging
 import threading
@@ -72,7 +73,7 @@ async def keep_alive(pool, request_id: int, expired: asyncio.Event, interval: fl
             alive = await run_in_threadpool(heartbeat, pool, request_id)
         except pymysql.MySQLError:
             log.warning("heartbeat failed for request %s", request_id, exc_info=True)
-            continue                       # bir sonraki turda tekrar dener; zaman aşımı payı 10 kat
+            continue  # bir sonraki turda tekrar dener; zaman aşımı payı 10 kat
         if not alive:
             expired.set()
             return

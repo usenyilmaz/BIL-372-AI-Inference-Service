@@ -6,6 +6,7 @@
 - Tutarlar Decimal döner; routes.py bunları metne çevirir.
 - Veritabanı hataları yutulmaz; backend/errors.py HTTP koduna çevirir.
 """
+
 from datetime import datetime
 from decimal import Decimal
 

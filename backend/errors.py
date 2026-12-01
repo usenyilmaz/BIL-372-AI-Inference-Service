@@ -3,6 +3,7 @@
 MySQL errors are mapped by MYSQL_ERRNO. Business-rule codes live at the top of each rules file:
 451xx 50_business_rules.sql (Ural), 452xx 10_identity.sql and account files (Anıl), 453xx 51_rules_billing.sql (Yavuz).
 """
+
 import logging
 
 import pymysql
@@ -64,9 +65,19 @@ MYSQL_ERRORS: dict[int, tuple[int, str, str]] = {
     45315: (409, "not_prepaid", "Kurumsal hesaplar bakiye yüklemez; aylık fatura alır."),
 }
 
-STATUS_SLUGS = {400: "bad_request", 401: "unauthorized", 402: "payment_required", 403: "forbidden", 404: "not_found",
-                405: "method_not_allowed", 409: "conflict", 422: "validation_error", 429: "too_many_requests",
-                501: "not_implemented", 503: "unavailable"}
+STATUS_SLUGS = {
+    400: "bad_request",
+    401: "unauthorized",
+    402: "payment_required",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    422: "validation_error",
+    429: "too_many_requests",
+    501: "not_implemented",
+    503: "unavailable",
+}
 
 
 def body(status: int, error: str, code, message: str) -> JSONResponse:

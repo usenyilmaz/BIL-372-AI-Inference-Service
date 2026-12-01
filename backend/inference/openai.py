@@ -11,6 +11,7 @@ sp_inference_finish. Oturum çerezi kullanılmaz; müşteri anahtardan gelir (an
 Hatalar OpenAI biçimindedir: {"error": {"message", "type", "code"}}.
 İstek tekrarına karşı isteğe bağlı `Idempotency-Key` başlığı: aynı anahtarla ikinci istek ikinci kayıt açmaz (409).
 """
+
 import json
 import time
 import uuid
@@ -54,6 +55,7 @@ class StreamOptions(BaseModel):
 
 class Completion(BaseModel):
     """Yalnızca kullanılan alanlar okunur; OpenAI istemcilerinin gönderdiği diğer alanlar yok sayılır."""
+
     model_config = ConfigDict(extra="ignore")
     model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     messages: list[Message] = Field(min_length=1, max_length=50)
@@ -73,8 +75,16 @@ def failure(status: int, message: str, kind: str, code: str) -> JSONResponse:
     return JSONResponse({"error": {"message": message, "type": kind, "code": code}}, status_code=status)
 
 
-KIND = {400: "invalid_request_error", 401: "authentication_error", 402: "insufficient_credit", 403: "permission_error",
-        404: "not_found_error", 409: "conflict_error", 429: "rate_limit_error", 503: "server_error"}
+KIND = {
+    400: "invalid_request_error",
+    401: "authentication_error",
+    402: "insufficient_credit",
+    403: "permission_error",
+    404: "not_found_error",
+    409: "conflict_error",
+    429: "rate_limit_error",
+    503: "server_error",
+}
 
 
 def from_mysql(exc: pymysql.MySQLError) -> Refusal:
@@ -104,11 +114,19 @@ def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int
         if not found:
             raise Refusal(404, f"Model bulunamadı: {model}", "not_found_error", "model_not_found")
         if len(found) > 1:
-            raise Refusal(400, f"Bu adla birden fazla model var; model kimliğini kullanın: {', '.join(str(m['model_id']) for m in found)}",
-                          "invalid_request_error", "model_ambiguous")
+            raise Refusal(
+                400,
+                f"Bu adla birden fazla model var; model kimliğini kullanın: {', '.join(str(m['model_id']) for m in found)}",
+                "invalid_request_error",
+                "model_ambiguous",
+            )
         try:
-            request_id, _status, replayed = call(conn, "sp_inference_reserve",
-                                                 (key["key_id"], found[0]["model_id"], idempotency_key, llm.served_model()), out=3)
+            request_id, _status, replayed = call(
+                conn,
+                "sp_inference_reserve",
+                (key["key_id"], found[0]["model_id"], idempotency_key, llm.served_model()),
+                out=3,
+            )
         except pymysql.MySQLError as exc:
             raise from_mysql(exc) from exc
     if replayed:
@@ -117,36 +135,61 @@ def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int
 
 
 def usage(done: dict) -> dict:
-    return {"prompt_tokens": done["inputTokens"], "completion_tokens": done["outputTokens"],
-            "total_tokens": done["inputTokens"] + done["outputTokens"],
-            "prompt_tokens_details": {"cached_tokens": done["cacheHitTokens"]}}
+    return {
+        "prompt_tokens": done["inputTokens"],
+        "completion_tokens": done["outputTokens"],
+        "total_tokens": done["inputTokens"] + done["outputTokens"],
+        "prompt_tokens_details": {"cached_tokens": done["cacheHitTokens"]},
+    }
 
 
 def extra(done: dict | None, request_id: int) -> dict:
-    return {"request_id": str(request_id), "served_model": llm.served_model(),
-            "cost": done["cost"] if done else "0.00000000"}
+    return {
+        "request_id": str(request_id),
+        "served_model": llm.served_model(),
+        "cost": done["cost"] if done else "0.00000000",
+    }
 
 
 @router.post("/chat/completions")
-async def chat_completions(request: Request, authorization: str | None = Header(default=None),
-                           idempotency_key: str | None = Header(default=None)):
+async def chat_completions(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None),
+):
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token.startswith("uk_"):
         return failure(401, "Authorization: Bearer uk_... başlığı gerekli.", "authentication_error", "missing_api_key")
     try:
         body = Completion.model_validate(await request.json())
     except (ValidationError, json.JSONDecodeError, UnicodeDecodeError):
-        return failure(400, "İstek gövdesi geçersiz: model ve messages gerekli.", "invalid_request_error", "invalid_body")
+        return failure(
+            400, "İstek gövdesi geçersiz: model ve messages gerekli.", "invalid_request_error", "invalid_body"
+        )
     if body.messages[-1].role != "user":
         return failure(400, "Son mesaj kullanıcıdan (role=user) olmalı.", "invalid_request_error", "invalid_body")
-    if idempotency_key is not None and not (8 <= len(idempotency_key) <= 128 and idempotency_key.replace("-", "").replace("_", "").isalnum()):
-        return failure(400, "Idempotency-Key 8–128 harf, rakam, - ya da _ olmalı.", "invalid_request_error", "invalid_idempotency_key")
+    if idempotency_key is not None and not (
+        8 <= len(idempotency_key) <= 128 and idempotency_key.replace("-", "").replace("_", "").isalnum()
+    ):
+        return failure(
+            400,
+            "Idempotency-Key 8–128 harf, rakam, - ya da _ olmalı.",
+            "invalid_request_error",
+            "invalid_idempotency_key",
+        )
 
     pool, slots = request.app.state.pool, request.app.state.llm_slots
     if not slots.try_acquire():
-        return failure(429, "Model sunucusu şu an meşgul (bütün slotlar dolu). Biraz sonra tekrar deneyin.", "rate_limit_error", "llm_busy")
+        return failure(
+            429,
+            "Model sunucusu şu an meşgul (bütün slotlar dolu). Biraz sonra tekrar deneyin.",
+            "rate_limit_error",
+            "llm_busy",
+        )
     try:
-        request_id, model_name = await run_in_threadpool(resolve, pool, token, body.model, idempotency_key or uuid.uuid4().hex)
+        request_id, model_name = await run_in_threadpool(
+            resolve, pool, token, body.model, idempotency_key or uuid.uuid4().hex
+        )
     except Refusal as r:
         slots.release()
         return failure(r.status, r.message, r.kind, r.code)
@@ -172,15 +215,29 @@ async def chat_completions(request: Request, authorization: str | None = Header(
         if error:
             status = 504 if error["error"] in ("llm_timeout", "request_expired") else 502
             return failure(status, error["message"], "server_error", error["error"])
-        return {"id": completion_id, "object": "chat.completion", "created": created, "model": model_name,
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": "".join(text)}, "finish_reason": "stop"}],
-                "usage": usage(done), "ukus": extra(done, request_id)}
+        return {
+            "id": completion_id,
+            "object": "chat.completion",
+            "created": created,
+            "model": model_name,
+            "choices": [
+                {"index": 0, "message": {"role": "assistant", "content": "".join(text)}, "finish_reason": "stop"}
+            ],
+            "usage": usage(done),
+            "ukus": extra(done, request_id),
+        }
 
     include_usage = bool(body.stream_options and body.stream_options.include_usage)
 
     def chunk(delta: dict, finish_reason=None, **more) -> str:
-        data = {"id": completion_id, "object": "chat.completion.chunk", "created": created, "model": model_name,
-                "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}], **more}
+        data = {
+            "id": completion_id,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": model_name,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+            **more,
+        }
         return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     async def sse():
@@ -198,7 +255,9 @@ async def chat_completions(request: Request, authorization: str | None = Header(
                     yield f"data: {json.dumps({'error': {'message': data['message'], 'type': 'server_error', 'code': data['error']}}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(sse(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        sse(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+    )
 
 
 def install(app) -> None:

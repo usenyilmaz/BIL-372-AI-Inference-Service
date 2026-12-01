@@ -3,6 +3,7 @@
 Bağlantılar PyMySQL'dir (autocommit açık, satırlar dict); değerler her zaman %s parametresiyle bağlanır.
 Veritabanı hataları (1062, 1452, 45xxx) yutulmaz; ortak işleyici HTTP koduna çevirir.
 """
+
 import pymysql
 
 
@@ -75,8 +76,16 @@ def members(conn, organization_id: int, team: int | None):
         # Satırlar üye-takım çiftleridir; üye başına tek kayıtta toplanır (takımsız üyede teams = []).
         result: dict[int, dict] = {}
         for row in cur.fetchall():
-            member = result.setdefault(row["user_id"], {"id": row["user_id"], "fullName": row["full_name"],
-                                                        "email": row["email"], "role": row["role"], "teams": []})
+            member = result.setdefault(
+                row["user_id"],
+                {
+                    "id": row["user_id"],
+                    "fullName": row["full_name"],
+                    "email": row["email"],
+                    "role": row["role"],
+                    "teams": [],
+                },
+            )
             if row["team_id"] is not None:
                 member["teams"].append({"id": row["team_id"], "name": row["team_name"]})
         return list(result.values())
@@ -117,8 +126,10 @@ def projects(conn, user):
 def add_membership(conn, organization_id: int, team_id: int, user_id: int):
     """Kurumdaki üyeyi aynı kurumun takımına ekler. Tekrar 1062, geçersiz dış anahtar 1452 verir."""
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES (%s, %s, %s)",
-                    (user_id, team_id, organization_id))
+        cur.execute(
+            "INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES (%s, %s, %s)",
+            (user_id, team_id, organization_id),
+        )
 
 
 def create_project(conn, user, name: str, team_ids: list[int]):
@@ -129,8 +140,10 @@ def create_project(conn, user, name: str, team_ids: list[int]):
             cur.execute("INSERT INTO project (customer_id, name) VALUES (%s, %s)", (user.customerId, name))
             project_id = cur.lastrowid
             if team_ids:
-                cur.executemany("INSERT INTO team_project (team_id, project_id, organization_id) VALUES (%s, %s, %s)",
-                                [(team_id, project_id, user.customerId) for team_id in team_ids])
+                cur.executemany(
+                    "INSERT INTO team_project (team_id, project_id, organization_id) VALUES (%s, %s, %s)",
+                    [(team_id, project_id, user.customerId) for team_id in team_ids],
+                )
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -145,20 +158,26 @@ def change_role(conn, organization_id: int, member_id: int, role: str):
     conn.begin()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT COUNT(*) AS n FROM org_user
+            cur.execute(
+                """SELECT COUNT(*) AS n FROM org_user
                            WHERE organization_id = %s AND role = 'admin' AND disabled_at IS NULL FOR UPDATE""",
-                        (organization_id,))
+                (organization_id,),
+            )
             admins = cur.fetchone()["n"]
-            cur.execute("""SELECT role FROM org_user
+            cur.execute(
+                """SELECT role FROM org_user
                            WHERE user_id = %s AND organization_id = %s AND disabled_at IS NULL FOR UPDATE""",
-                        (member_id, organization_id))
+                (member_id, organization_id),
+            )
             target = cur.fetchone()
             if target is None:
                 raise pymysql.err.OperationalError(45206, "MEMBER_NOT_FOUND")
             if target["role"] == "admin" and role != "admin" and admins <= 1:
                 raise pymysql.err.OperationalError(45207, "LAST_ADMIN")
-            cur.execute("UPDATE org_user SET role = %s WHERE user_id = %s AND organization_id = %s",
-                        (role, member_id, organization_id))
+            cur.execute(
+                "UPDATE org_user SET role = %s WHERE user_id = %s AND organization_id = %s",
+                (role, member_id, organization_id),
+            )
         conn.commit()
     except BaseException:
         conn.rollback()

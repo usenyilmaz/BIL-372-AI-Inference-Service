@@ -5,6 +5,7 @@
 
 Çıkış kodları: 0 hazır · 2 MySQL parolası yanlış · 3 MySQL'e bağlanılamıyor · 4 parola girilmedi · 1 diğer.
 """
+
 import argparse
 import getpass
 import re
@@ -81,14 +82,22 @@ def ensure_password(path: Path = ENV, ask=getpass.getpass, interactive: bool | N
 def check_mysql(values: dict) -> tuple[int, str]:
     """(kod, mesaj): 0 bağlanıldı · 2 parola yanlış · 3 sunucu yok."""
     import pymysql
+
     try:
-        conn = pymysql.connect(host=values.get("MYSQL_HOST") or "127.0.0.1", port=int(values.get("MYSQL_PORT") or 3306),
-                               user=values.get("MYSQL_SETUP_USER") or "root",
-                               password=values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "", connect_timeout=5)
+        conn = pymysql.connect(
+            host=values.get("MYSQL_HOST") or "127.0.0.1",
+            port=int(values.get("MYSQL_PORT") or 3306),
+            user=values.get("MYSQL_SETUP_USER") or "root",
+            password=values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "",
+            connect_timeout=5,
+        )
     except pymysql.err.OperationalError as exc:
         code = exc.args[0] if exc.args else 0
         if code == 1045:
-            return 2, f"MySQL root parolası kabul edilmedi. .env'deki MYSQL_PWD / MYSQL_SETUP_PWD'yi düzelt ya da parolayı sıfırla ({RESET_HELP})."
+            return (
+                2,
+                f"MySQL root parolası kabul edilmedi. .env'deki MYSQL_PWD / MYSQL_SETUP_PWD'yi düzelt ya da parolayı sıfırla ({RESET_HELP}).",
+            )
         return 3, "MySQL'e bağlanılamıyor. Servis çalışıyor mu? Yönetici PowerShell: Start-Service MySQL80"
     conn.close()
     return 0, "MySQL bağlantısı tamam."
@@ -96,9 +105,13 @@ def check_mysql(values: dict) -> tuple[int, str]:
 
 def database_exists(values: dict, name: str) -> bool:
     import pymysql
-    conn = pymysql.connect(host=values.get("MYSQL_HOST") or "127.0.0.1", port=int(values.get("MYSQL_PORT") or 3306),
-                           user=values.get("MYSQL_SETUP_USER") or "root",
-                           password=values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "")
+
+    conn = pymysql.connect(
+        host=values.get("MYSQL_HOST") or "127.0.0.1",
+        port=int(values.get("MYSQL_PORT") or 3306),
+        user=values.get("MYSQL_SETUP_USER") or "root",
+        password=values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "",
+    )
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = %s", (name,))
@@ -128,13 +141,21 @@ def main(argv=None) -> int:
     if args.reset or args.demo or not database_exists(values, database):
         print(f"'{database}' veritabanı kuruluyor…")
         import os
+
         sys.path.insert(0, str(ROOT))
         from tools import db_setup
+
         for key in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_BIN"):
             if values.get(key):
                 os.environ.setdefault(key, values[key])
-        result = db_setup.setup(database, True, True, values.get("MYSQL_SETUP_USER") or "root",
-                                values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "", demo=args.demo)
+        result = db_setup.setup(
+            database,
+            True,
+            True,
+            values.get("MYSQL_SETUP_USER") or "root",
+            values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "",
+            demo=args.demo,
+        )
         if result:
             print("HATA: veritabanı kurulumu tamamlanamadı (yukarıdaki çıktıya bak).")
             return 1

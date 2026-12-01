@@ -8,6 +8,7 @@ DELETE /api/mcp/{id}                bağlantıyı siler (sp_mcp_connection_delet
 Yetki: müşteri oturumdan; kurumsal geliştirici/görüntüleyici yalnızca takımlarının projeleri; görüntüleyici yalnızca
 okur. Başka müşterinin bağlantısı 404. URL'de kullanıcı adı/parola ya da token gibi kimlik bilgisi olamaz.
 """
+
 import re
 from typing import Annotated
 
@@ -65,11 +66,15 @@ class Connection(BaseModel):
     isEnabled: bool
 
 
-SELECT = ("SELECT c.mcp_id AS id, c.project_id AS projectId, p.name AS projectName, c.name, c.server_url AS serverUrl,"
-          " c.is_enabled AS isEnabled FROM mcp_connection c JOIN project p ON p.project_id = c.project_id"
-          " WHERE p.customer_id = %s")
-TEAMS = (" AND EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
-         " WHERE tp.project_id = p.project_id AND ut.user_id = %s)")
+SELECT = (
+    "SELECT c.mcp_id AS id, c.project_id AS projectId, p.name AS projectName, c.name, c.server_url AS serverUrl,"
+    " c.is_enabled AS isEnabled FROM mcp_connection c JOIN project p ON p.project_id = c.project_id"
+    " WHERE p.customer_id = %s"
+)
+TEAMS = (
+    " AND EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
+    " WHERE tp.project_id = p.project_id AND ut.user_id = %s)"
+)
 
 
 def visible(conn, user, extra: str = "", args: tuple = ()) -> list[dict]:
@@ -93,8 +98,9 @@ def writer(user=Depends(session.current_user)):
 
 
 @router.get("", response_model=list[Connection])
-def list_connections(projectId: int | None = Query(default=None, gt=0), user=Depends(session.current_user),
-                     conn=Depends(connection)):
+def list_connections(
+    projectId: int | None = Query(default=None, gt=0), user=Depends(session.current_user), conn=Depends(connection)
+):
     if projectId is None:
         return visible(conn, user)
     scope.project(conn, user, projectId)
@@ -110,7 +116,7 @@ def add_connection(body: NewConnection, user=Depends(writer), conn=Depends(conne
 
 @router.patch("/{mcp_id}", response_model=Connection)
 def change_connection(mcp_id: int, body: Change, user=Depends(writer), conn=Depends(connection)):
-    one_visible(conn, user, mcp_id)                  # takım dışı / başka müşteri → 404
+    one_visible(conn, user, mcp_id)  # takım dışı / başka müşteri → 404
     url = check_url(body.serverUrl) if body.serverUrl is not None else None
     if not queries.update_mcp_connection(conn, session.customer_id(user), mcp_id, body.name, url, body.isEnabled):
         raise HTTPException(404, "MCP bağlantısı bulunamadı.")

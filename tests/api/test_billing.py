@@ -1,5 +1,6 @@
 """Y5: bakiye ve faturalama API'si (MySQL ile; UKUS_TEST_MYSQL=1). Seed: müşteri 1 kurumsal (üye 1 yönetici,
 üye 2 geliştirici), müşteri 2 bireysel. Testler aynı şemayı paylaşır; her biri farkları ve kendi referanslarını kullanır."""
+
 import uuid
 from decimal import Decimal
 
@@ -11,8 +12,13 @@ def ref():
 
 
 def test_billing_requires_a_session(db_client):
-    for method, path in [("get", "/api/balance"), ("post", "/api/balance/topups"), ("get", "/api/subscription"),
-                         ("get", "/api/invoices"), ("post", "/api/admin/invoices/generate")]:
+    for method, path in [
+        ("get", "/api/balance"),
+        ("post", "/api/balance/topups"),
+        ("get", "/api/subscription"),
+        ("get", "/api/invoices"),
+        ("post", "/api/admin/invoices/generate"),
+    ]:
         response = getattr(db_client, method)(path, **({"json": {}} if method == "post" else {}))
         assert response.status_code == 401, path
         assert response.json()["code"] == 401
@@ -41,11 +47,17 @@ def test_failed_top_up_does_not_add_credit(as_user):
     assert Decimal(failed.json()["available"]) == before
 
 
-@pytest.mark.parametrize("body", [
-    {"amount": "0.005", "method": "saved"}, {"amount": "1000.01", "method": "saved"}, {"amount": "0", "method": "saved"},
-    {"amount": "5", "method": "card"}, {"amount": "5", "method": "saved", "reference": "kisa"},
-    {"amount": "5", "method": "saved", "customerId": 1},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"amount": "0.005", "method": "saved"},
+        {"amount": "1000.01", "method": "saved"},
+        {"amount": "0", "method": "saved"},
+        {"amount": "5", "method": "card"},
+        {"amount": "5", "method": "saved", "reference": "kisa"},
+        {"amount": "5", "method": "saved", "customerId": 1},
+    ],
+)
 def test_top_up_validation(as_user, body):
     body = {"reference": ref(), **body}
     response = as_user("individual", 2).post("/api/balance/topups", json=body)
@@ -65,7 +77,7 @@ def test_individual_cannot_use_organization_billing(as_user):
 
 
 def test_subscription_shows_current_plan_history_and_discount_states(as_user):
-    data = as_user("organization", 2).get("/api/subscription").json()      # developers can read
+    data = as_user("organization", 2).get("/api/subscription").json()  # developers can read
     assert data["current"]["plan"] in ("Team", "Enterprise") and data["current"]["endedAt"] is None
     assert len(data["history"]) >= 2 and data["history"][-1]["plan"] == "Developer"
     states = {d["name"]: d["state"] for d in data["discounts"]}
@@ -116,7 +128,9 @@ def test_platform_admin_generates_invoices_and_organization_pays(as_user, sql):
            VALUES ('api-test-sep', 1, 2, 'success', 1000, 0, 0.00300000, 4, '2026-09-10 10:00:00', '2026-09-10 10:00:00',
                    '2026-09-10 10:00:00', '2026-09-10 10:00:01')""")
     admin = as_user("admin", 0)
-    assert as_user("organization", 1).post("/api/admin/invoices/generate", json={"period": "2026-09"}).status_code == 403
+    assert (
+        as_user("organization", 1).post("/api/admin/invoices/generate", json={"period": "2026-09"}).status_code == 403
+    )
     admin = as_user("admin", 0)
     results = admin.post("/api/admin/invoices/generate", json={"period": "2026-09"}).json()
     created = next(r for r in results if r["customerId"] == "1")
@@ -132,10 +146,17 @@ def test_platform_admin_generates_invoices_and_organization_pays(as_user, sql):
     reference = ref()
     partial = org.post(f"/api/invoices/{invoice}/payments", json={"amount": "0.001", "reference": reference}).json()
     assert partial["paymentStatus"] == "success" and partial["invoiceStatus"] == "partial"
-    assert org.post(f"/api/invoices/{invoice}/payments", json={"amount": "0.001", "reference": reference}).json()["replayed"] is True
+    assert (
+        org.post(f"/api/invoices/{invoice}/payments", json={"amount": "0.001", "reference": reference}).json()[
+            "replayed"
+        ]
+        is True
+    )
     over = org.post(f"/api/invoices/{invoice}/payments", json={"amount": str(total), "reference": ref()})
     assert over.status_code == 409 and over.json()["error"] == "overpayment"
-    rest = org.post(f"/api/invoices/{invoice}/payments", json={"amount": str(total - Decimal("0.001")), "reference": ref()}).json()
+    rest = org.post(
+        f"/api/invoices/{invoice}/payments", json={"amount": str(total - Decimal("0.001")), "reference": ref()}
+    ).json()
     assert rest["invoiceStatus"] == "paid"
 
 
@@ -143,6 +164,13 @@ def test_cannot_pay_another_customers_invoice_or_a_top_up(as_user, sql):
     reference = ref()
     as_user("individual", 2).post("/api/balance/topups", json={"amount": "1.00", "reference": reference})
     top_up = sql("SELECT invoice_id FROM payment WHERE reference = %s", (reference,))[0]["invoice_id"]
-    response = as_user("organization", 1).post(f"/api/invoices/{top_up}/payments", json={"amount": "1", "reference": ref()})
+    response = as_user("organization", 1).post(
+        f"/api/invoices/{top_up}/payments", json={"amount": "1", "reference": ref()}
+    )
     assert response.status_code == 404
-    assert as_user("organization", 1).post("/api/invoices/999999/payments", json={"amount": "1", "reference": ref()}).status_code == 404
+    assert (
+        as_user("organization", 1)
+        .post("/api/invoices/999999/payments", json={"amount": "1", "reference": ref()})
+        .status_code
+        == 404
+    )
