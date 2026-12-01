@@ -3,9 +3,10 @@
     python -m tools.db_setup              # 'ukus' yoksa oluşturur; varsa durur
     python -m tools.db_setup --reset      # 'ukus'u silip yeniden kurar
     python -m tools.db_setup --database ukus_dev --no-seed
+    python -m tools.db_setup --reset --demo   # seed'in üstüne siteyi dolduran demo verisi (db/demo/demo_data.sql)
 
 Sıra: db/ altındaki numaralı şema dosyaları ad sırasıyla (00, 10, 2x, 30, 40, 50, 51 ...), sonra seed'ler
-(anil -> ural -> yavuz). Yeni şema dosyası, bağlı olduğu dosyalardan büyük bir numarayla eklenir; bu araç değişmez.
+(anil -> ural -> yavuz), istenirse en sonda demo verisi. Yeni şema dosyası, bağlı olduğu dosyalardan büyük bir numarayla eklenir; bu araç değişmez.
 
 Bağlantı: MYSQL_HOST, MYSQL_PORT (ortam ya da .env). Kurulum yönetici hesabıyla yapılır:
 --user (varsayılan MYSQL_SETUP_USER ya da root). Parola MYSQL_SETUP_PWD'den okunur; yoksa sorulur
@@ -22,13 +23,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = ("anil_seed.sql", "ural_seed.sql", "yavuz_seed.sql")
+DEMO = Path("demo") / "demo_data.sql"
 NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
-def plan(db_dir: Path = ROOT / "db", seed: bool = True) -> list[Path]:
+def plan(db_dir: Path = ROOT / "db", seed: bool = True, demo: bool = False) -> list[Path]:
+    """Files to load, in order. Demo data builds on the seed accounts, so it is only added together with them."""
     files = sorted(p for p in db_dir.glob("*.sql") if re.match(r"^\d{2}_", p.name))
     if seed:
         files += [db_dir / "seed" / name for name in SEEDS if (db_dir / "seed" / name).is_file()]
+        if demo:
+            files.append(db_dir / DEMO)
     return files
 
 
@@ -61,7 +66,7 @@ class Client:
         return result.stdout.decode("utf8", "replace").strip()
 
 
-def setup(database: str, reset: bool, seed: bool, user: str, password: str) -> int:
+def setup(database: str, reset: bool, seed: bool, user: str, password: str, demo: bool = False) -> int:
     if not NAME.match(database):
         sys.exit("Veritabanı adı yalnızca harf, rakam ve _ içerebilir.")
     client = Client(user, password)
@@ -74,7 +79,7 @@ def setup(database: str, reset: bool, seed: bool, user: str, password: str) -> i
         sys.exit(f"'{database}' zaten var. Silip yeniden kurmak için --reset ekle.")
     client.run(f"DROP DATABASE IF EXISTS `{database}`; "
                f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;")
-    for path in plan(seed=seed):
+    for path in plan(seed=seed, demo=demo):
         print("  ", path.relative_to(ROOT).as_posix())
         try:
             client.run(path.read_text(encoding="utf8"), database)
@@ -94,12 +99,15 @@ def main(argv=None) -> int:
     parser.add_argument("--database", default=os.environ.get("MYSQL_DATABASE", "ukus"))
     parser.add_argument("--reset", action="store_true", help="veritabanı varsa silip yeniden kur")
     parser.add_argument("--no-seed", action="store_true", help="örnek verileri yükleme")
+    parser.add_argument("--demo", action="store_true", help="seed'in üstüne demo verisi yükle (db/demo/demo_data.sql)")
     parser.add_argument("--user", default=os.environ.get("MYSQL_SETUP_USER", "root"))
     args = parser.parse_args(argv)
     password = os.environ.get("MYSQL_SETUP_PWD")
     if password is None:
         password = getpass.getpass(f"MySQL {args.user} parolası: ") if sys.stdin.isatty() else os.environ.get("MYSQL_PWD", "")
-    return setup(args.database, args.reset, not args.no_seed, args.user, password)
+    if args.demo and args.no_seed:
+        sys.exit("--demo seed hesaplarının üstüne kurulur; --no-seed ile birlikte kullanılamaz.")
+    return setup(args.database, args.reset, not args.no_seed, args.user, password, demo=args.demo)
 
 
 if __name__ == "__main__":

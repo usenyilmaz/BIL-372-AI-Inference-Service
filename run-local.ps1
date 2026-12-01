@@ -2,6 +2,7 @@
 #
 #   .\run-local.cmd            eksikleri kurar, llama-server'ı ayrı pencerede, backend'i bu pencerede başlatır
 #   .\run-local.cmd -Reset     'ukus' veritabanını silip örnek verilerle yeniden kurar
+#   .\run-local.cmd -Demo      'ukus'u silip siteyi dolduran demo verisiyle kurar (README > Demo verisi)
 #   .\run-local.cmd -NoLlm     model sunucusunu başlatmaz (yalnızca backend)
 #
 # Adımlar (yapılmış olanlar atlanır):
@@ -9,7 +10,7 @@
 #   2. .env, MySQL bağlantısı ve 'ukus' veritabanı (tools/dev_setup.py; parola boşsa bir kez sorar)
 #   3. llama.cpp (WSL/Ubuntu içinde) ve llama-server + Qwen3-0.6B, ayrı pencerede (127.0.0.1:8080)
 #   4. Backend (127.0.0.1:3000). Ctrl+C ile durur; llama-server penceresi açık kalır.
-param([switch]$Reset, [switch]$NoLlm)
+param([switch]$Reset, [switch]$Demo, [switch]$NoLlm)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -48,6 +49,7 @@ Done 'paketler hazır'
 Step '.env, MySQL ve veritabanı'
 $setupArgs = @('-m', 'tools.dev_setup')
 if ($Reset) { $setupArgs += '--reset' }
+if ($Demo) { $setupArgs += '--demo' }
 & $python @setupArgs
 switch ($LASTEXITCODE) {
     0 { }

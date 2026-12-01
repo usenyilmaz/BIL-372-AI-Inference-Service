@@ -110,6 +110,7 @@ def database_exists(values: dict, name: str) -> bool:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="UKUŞ yerel kurulum denetimi")
     parser.add_argument("--reset", action="store_true", help="veritabanını silip yeniden kur")
+    parser.add_argument("--demo", action="store_true", help="veritabanını demo verisiyle yeniden kur (--reset içerir)")
     args = parser.parse_args(argv)
 
     if ensure_env():
@@ -124,7 +125,7 @@ def main(argv=None) -> int:
         return code
 
     database = values.get("MYSQL_DATABASE") or "ukus"
-    if args.reset or not database_exists(values, database):
+    if args.reset or args.demo or not database_exists(values, database):
         print(f"'{database}' veritabanı kuruluyor…")
         import os
         sys.path.insert(0, str(ROOT))
@@ -133,7 +134,7 @@ def main(argv=None) -> int:
             if values.get(key):
                 os.environ.setdefault(key, values[key])
         result = db_setup.setup(database, True, True, values.get("MYSQL_SETUP_USER") or "root",
-                                values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "")
+                                values.get("MYSQL_SETUP_PWD") or values.get("MYSQL_PWD") or "", demo=args.demo)
         if result:
             print("HATA: veritabanı kurulumu tamamlanamadı (yukarıdaki çıktıya bak).")
             return 1
