@@ -15,7 +15,7 @@ test('live bootstrap, registration, session navigation, pending query and logout
   const replies=[
     [401,{}],[201,{apiKey:'uk_test_opaque'}],
     [200,{kind:'individual',id:'12',customerId:'12',name:'Ada',email:'a@example.test'}],
-    [501,{code:'A-H3',message:'Bu özellik henüz yazılmadı (A-H3).'}],[204,{}]
+    [200,[{id:'5',name:'ada-sandbox',requests:3,cost:'0.42000000'}]],[204,{}]
   ];
   const calls=[];
   w.fetch=async(path,options)=>{
@@ -44,7 +44,7 @@ test('live bootstrap, registration, session navigation, pending query and logout
   await tick();
   click('[data-live-click="projects"]');
   await tick();
-  assert.match(d.querySelector('main').textContent,/A-H3/);
+  assert.match(d.querySelector('main').textContent,/ada-sandbox · 3 istek/);
   click('[data-live-click="home"]');
   click('[data-live-click="logout"]');
   await tick();

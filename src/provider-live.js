@@ -18,8 +18,7 @@
   let period = null, openModel = null;
 
   async function section(path, render) {
-    try { return render(await api(path)); }
-    catch (error) { if (error.status === 501) return `<p class="muted" data-pending>${safe(error.message)}</p>`; throw error; }
+    return render(await api(path));
   }
 
   /* API zamanları UTC'dir ve saat dilimi işareti taşımaz ("2026-09-30T21:00:00"). */

@@ -40,7 +40,6 @@ function setup(responses) {
   return { w, calls, view, values, app, close: () => w.close() };
 }
 
-const pending = code => Object.assign(new Error(`Bu özellik henüz yazılmadı (${code}).`), { status: 501, code });
 
 test('does nothing without the live account shell', () => {
   const dom = new JSDOM('', { runScripts: 'outside-only' });
@@ -50,11 +49,12 @@ test('does nothing without the live account shell', () => {
   dom.window.close();
 });
 
-test('individual balance: shows credit, tops up once per form and reports pending history', async t => {
+test('individual balance: shows credit, tops up once per form and lists history', async t => {
   let available = '1.25000000';
   const s = setup({
     'GET /api/balance': () => ({ available, currency: 'USD' }),
-    'GET /api/balance/history': pending('Y-H4'),
+    'GET /api/balance/history': () => [{ at: '2026-11-30T09:00:00Z', kind: 'topup', amount: '5.00000000', requests: 0 },
+      { at: '2026-11-29T00:00:00Z', kind: 'usage', amount: '-0.25000000', requests: 3 }],
     'POST /api/balance/topups': body => { available = '6.25000000'; return { invoiceId: '9', paymentStatus: 'success', replayed: false, available }; }
   });
   t.after(s.close);
@@ -64,7 +64,8 @@ test('individual balance: shows credit, tops up once per form and reports pendin
   assert.equal(s.view('billing').visible(user), false);
   await s.view('balance').open(user);
   assert.match(s.app().querySelector('[data-balance]').textContent, /\$1\.2500/);
-  assert.match(s.app().textContent, /henüz yazılmadı \(Y-H4\)/);
+  assert.match(s.app().textContent, /Kullanım \(3 istek\)/);
+  assert.equal(s.app().querySelectorAll('[data-balance-row]').length, 2);
   assert.match(s.app().textContent, /Kullanım faturası kesilmez/);
   const form = s.values('[data-op="topup"]');
   assert.match(form.reference, /^[A-Za-z0-9_-]{8,128}$/);
@@ -135,11 +136,12 @@ test('organization admin manages plan and discounts and pays open invoices', asy
   assert.ok(s.calls.some(c => c.method === 'DELETE' && c.path === '/api/subscription/discounts/1'));
 });
 
-test('organization members without admin role only read; pending invoice query is shown', async t => {
-  const s = setup({ 'GET /api/subscription': subscription, 'GET /api/invoices': pending('Y-H2') });
+test('organization members without admin role only read invoices', async t => {
+  const s = setup({ 'GET /api/subscription': subscription, 'GET /api/invoices': () => [{ id: '4', period: '2026-11', total: '12.00000000', paid: '0.00000000',
+    remaining: '12.00000000', status: 'open' }] });
   t.after(s.close);
   await s.view('billing').open({ kind: 'organization', role: 'viewer' });
   assert.equal(s.app().querySelector('form'), null, 'No write forms for non-admins');
   assert.ok(!s.calls.some(c => c.path === '/api/discounts'), 'Catalog is only loaded for admins');
-  assert.match(s.app().textContent, /henüz yazılmadı \(Y-H2\)/);
+  assert.ok(s.app().querySelector('[data-invoice-row="2026-11"]'));
 });

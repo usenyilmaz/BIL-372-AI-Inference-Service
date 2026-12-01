@@ -1,7 +1,7 @@
 """U5: fiyat dönemleri, API anahtarları ve istek kayıtları uçlarının yetki ve doğrulama kuralları (MySQL ile).
 
-Elle yazılacak sorgulara (U-H1, U-H2, U-H5) bağlı davranış tests/api/test_catalog_hand.py içindedir; buradaki testler
-o sorgular yazılmadan da geçer. Seed: müşteri 1 kurumsal (üye 1 yönetici, üye 2 geliştirici; üye 2 yalnızca
+Sorguların kendisi (katalog, istek kayıtları, anahtar ekleme) tests/api/test_catalog_queries.py içinde sınanır.
+Seed: müşteri 1 kurumsal (üye 1 yönetici, üye 2 geliştirici; üye 2 yalnızca
 Platform takımında → proje 1 ve 2), müşteri 2 bireysel (proje 3). Şema diğer testlerle paylaşılır.
 """
 import uuid

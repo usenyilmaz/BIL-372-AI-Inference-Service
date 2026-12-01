@@ -43,10 +43,6 @@ def failing(client):
     def mysql(code: int):
         raise pymysql.err.OperationalError(code, "SIGNAL")
 
-    @router.get("/test/hand")
-    def hand():
-        raise NotImplementedError("Test with hand [T-H1]")
-
     @router.get("/test/number")
     def number(value: int):
         return value
@@ -66,12 +62,6 @@ def test_mysql_errors_map_to_http(failing, code, status, error):
     assert response.status_code == status
     assert response.json()["error"] == error and response.json()["code"] == code % 65536
     assert response.json()["message"]
-
-
-def test_hand_written_placeholder_returns_501(failing):
-    response = failing.get("/test/hand")
-    assert response.status_code == 501
-    assert response.json() == {"error": "hand_written_pending", "code": "T-H1", "message": "Bu özellik henüz yazılmadı (T-H1)."}
 
 
 def test_validation_and_unknown_routes_use_the_same_body(failing):

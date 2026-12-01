@@ -1,14 +1,9 @@
-"""Elle yazılacak sorguların (Y-H1 … Y-H7) beklenen sonuçları. Varsayılan çalıştırmada atlanır (pytest.ini: -m "not hand").
-Sorguyu yazınca:  UKUS_TEST_MYSQL=1 python -m pytest -m hand -k Y_H2
+"""Faturalama sorgularının (backend/billing/queries.py) API üzerinden beklenen sonuçları. MySQL ister (UKUS_TEST_MYSQL=1).
 
 Her test kendi verisini 2025 dönemlerine yazar; seed ve diğer testlerle karışmaz.
 """
 import uuid
 from decimal import Decimal
-
-import pytest
-
-pytestmark = pytest.mark.hand
 
 
 def ref():
@@ -24,18 +19,14 @@ def add_request(sql, key_id, at, cost, price_id=2, input_tokens=1000, output_tok
 
 
 def individual_key(sql):
-    rows = sql("SELECT key_id FROM api_key WHERE project_id = 3 AND label = 'hand-test'")
+    rows = sql("SELECT key_id FROM api_key WHERE project_id = 3 AND label = 'report-test'")
     if rows:
         return rows[0]["key_id"]
-    sql("INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (3, 'hand-test', SHA2(%s, 256), 'ht01')", (ref(),))
+    sql("INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (3, 'report-test', SHA2(%s, 256), 'ht01')", (ref(),))
     return sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
 
 
-def test_Y_H1_top_spenders(as_user, sql):
-    has_owner = sql("""SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE()
-                       AND table_name = 'api_key' AND column_name = 'owner_user_id'""")[0]["n"]
-    if not has_owner:
-        pytest.skip("api_key.owner_user_id (B11, U2) henüz yok")
+def test_top_spenders(as_user, sql):
     for user in (1, 2):
         sql("INSERT INTO api_key (project_id, label, key_hash, key_hint, owner_user_id) VALUES (1, %s, SHA2(%s, 256), 'hs01', %s)",
             (f"spender-{user}-{uuid.uuid4().hex[:6]}", ref(), user))
@@ -50,7 +41,7 @@ def test_Y_H1_top_spenders(as_user, sql):
     assert [r["userId"] for r in everyone] == [2, 1]
 
 
-def test_Y_H2_invoices(as_user, sql):
+def test_invoices(as_user, sql):
     add_request(sql, 1, "2025-02-10 10:00:00", Decimal("0.25"))
     sql("CALL sp_invoice_generate(1, '2025-02', @i, @o)")
     invoice = sql("SELECT @i AS id")[0]["id"]
@@ -71,7 +62,7 @@ def test_Y_H2_invoices(as_user, sql):
     assert topups == 0 and len(rows) == sql("SELECT COUNT(*) AS n FROM invoice WHERE customer_id = 1")[0]["n"]
 
 
-def test_Y_H3_invoice_detail(as_user, sql):
+def test_invoice_detail(as_user, sql):
     add_request(sql, 1, "2025-03-05 10:00:00", Decimal("0.01"), price_id=2, input_tokens=1000, output_tokens=200, cache=100)
     add_request(sql, 2, "2025-03-06 10:00:00", Decimal("0.02"), price_id=2, input_tokens=500, output_tokens=100)
     sql("CALL sp_invoice_generate(1, '2025-03', @i, @o)")
@@ -91,7 +82,7 @@ def test_Y_H3_invoice_detail(as_user, sql):
     assert as_user("organization", 1).get(f"/api/invoices/{top_up}").status_code == 404, "başka müşterinin faturası"
 
 
-def test_Y_H4_balance_history(as_user, sql):
+def test_balance_history(as_user, sql):
     client = as_user("individual", 2)
     key = individual_key(sql)
     add_request(sql, key, "2025-04-01 08:00:00", Decimal("0.4"))
@@ -111,7 +102,7 @@ def test_Y_H4_balance_history(as_user, sql):
     assert sum(Decimal(r["amount"]) for r in rows) == Decimal(client.get("/api/balance").json()["available"]), "çalışan istek yokken"
 
 
-def test_Y_H5_project_spend(as_user, sql):
+def test_project_spend(as_user, sql):
     add_request(sql, 1, "2025-05-03 10:00:00", Decimal("0.3"))
     add_request(sql, 2, "2025-05-04 10:00:00", Decimal("0.1"))
     add_request(sql, 2, "2025-05-04 11:00:00", Decimal("1"), status="cancelled")
@@ -122,7 +113,7 @@ def test_Y_H5_project_spend(as_user, sql):
     assert as_user("organization", 1).get("/api/org/billing/projects?period=2025-06").json() == []
 
 
-def test_Y_H6_create_discount(as_user, sql):
+def test_create_discount(as_user, sql):
     admin = as_user("admin", 0)
     name = "El yazisi " + uuid.uuid4().hex[:6]      # ASCII: utf8mb4_0900_ai_ci 'ı' ile 'I'yı ayrı harf sayar
     created = admin.post("/api/admin/discounts", json={"name": name, "rate": "12.50", "validFrom": "2026-12-01T00:00:00+03:00"})
@@ -138,7 +129,7 @@ def test_Y_H6_create_discount(as_user, sql):
                                                                           "validFrom": "2026-12-01T00:00:00Z"}).status_code == 403
 
 
-def test_Y_H7_update_discount(as_user, sql):
+def test_update_discount(as_user, sql):
     admin = as_user("admin", 0)
     name = "Güncellenecek " + uuid.uuid4().hex[:6]
     sql("INSERT INTO discount (name, rate, valid_from, valid_to) VALUES (%s, 5, '2026-01-01', '2099-01-01')", (name,))

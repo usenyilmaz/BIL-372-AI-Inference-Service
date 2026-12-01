@@ -99,10 +99,3 @@ def install(app) -> None:
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         return body(422, "validation_error", 422, "Formdaki bilgileri kontrol edin.")
-
-    @app.exception_handler(NotImplementedError)
-    async def pending(request, exc):
-        # Elle yazılacak fonksiyonlar `raise NotImplementedError("<isim> with hand [X-Hn]")` ile işaretlidir.
-        text = str(exc)
-        code = text.split("[")[-1].rstrip("]") if "[" in text else "pending"
-        return body(501, "hand_written_pending", code, f"Bu özellik henüz yazılmadı ({code}).")

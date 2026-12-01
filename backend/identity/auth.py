@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import hand
+from . import queries
 
 router = APIRouter(prefix="/api")
 hashes = PasswordHasher()
@@ -187,13 +187,13 @@ def login(body: Login, request: Request, response: Response, conn=Depends(db)):
         kind, ident = "admin", 0
         row = row_by_id(conn, kind, ident)
     else:
-        result = hand.find_login(conn, body.email)
+        result = queries.find_login(conn, body.email)
         kind, ident = (result["kind"],result["id"]) if result else (None,None)
         row = row_by_id(conn, kind, ident)
     if not verify(row["password_hash"] if row else None, body.password) or row["disabled_at"]:
         raise HTTPException(401,"E-posta veya parola hatalı.")
     if kind != "admin":
-        hand.record_account_event(conn, kind, ident, "login")
+        queries.record_account_event(conn, kind, ident, "login")
     issue_cookie(response,kind,row)
     return public(kind,row)
 
@@ -237,11 +237,6 @@ def install(app):
         if path.startswith("/api/"):
             result.headers["Cache-Control"] = "no-store"
         return result
-
-    @app.exception_handler(NotImplementedError)
-    async def pending(request, exc):
-        code = str(exc).split("[")[-1].rstrip("]")
-        return JSONResponse({"error":"hand_written_pending","code":code,"message":f"Bu özellik henüz yazılmadı ({code})."},501)
 
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):

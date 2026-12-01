@@ -1,13 +1,13 @@
-"""Check the HTTP contract on either side of the seven hand-written queries."""
+"""Check the HTTP contract around the identity queries (backend/identity/queries.py)."""
 import pytest
-from backend.identity import auth, hand
+from backend.identity import auth, queries
 
 def test_authenticated_login_and_own_account_closure(client,as_user,monkeypatch):
     as_user("individual",2)
     client.cookies.clear()
     seen=[]
-    monkeypatch.setattr(hand,"find_login",lambda conn,mail: {"kind":"individual","id":2})
-    monkeypatch.setattr(hand,"record_account_event",lambda conn,kind,uid,event: seen.append((kind,uid,event)))
+    monkeypatch.setattr(queries,"find_login",lambda conn,mail: {"kind":"individual","id":2})
+    monkeypatch.setattr(queries,"record_account_event",lambda conn,kind,uid,event: seen.append((kind,uid,event)))
     credentials={"email":"user@example.com","password":"test-account-password"}
     assert client.post("/api/auth/login",json=credentials).status_code==200
     assert client.get("/api/auth/me").json()["customerId"]=="2"
@@ -16,7 +16,7 @@ def test_authenticated_login_and_own_account_closure(client,as_user,monkeypatch)
     assert seen==[("individual",2,"login"),("individual",2,"disable")]
     assert client.get("/api/auth/me").status_code==401
 
-def test_tenant_guard_before_hand_queries(client,as_user,monkeypatch):
+def test_tenant_guard_before_queries(client,as_user,monkeypatch):
     as_user("organization",1)
     new=client.post("/api/auth/signup",json={"email":"other@example.test","password":"test-only-password",
         "kind":"organization","fullName":"Other","organizationName":"Other Org"}).json()
@@ -30,17 +30,13 @@ def test_tenant_guard_before_hand_queries(client,as_user,monkeypatch):
     assert client.delete(f"/api/org/members/{other}").status_code==404
     assert client.get(f"/api/org/members?team={team}").status_code==404
 
-def test_pending_routes_reach_the_correct_query(client,as_user):
+def test_org_routes_answer_for_an_admin(client,as_user):
     as_user("organization",1)
-    for method,path,body,code in [
-        ("GET","/api/org/members",None,"A-H2"),("GET","/api/projects",None,"A-H3"),
-        ("POST","/api/org/teams/2/members",{"userId":2},"A-H4"),
-        ("POST","/api/projects",{"name":"test","teamIds":[1]},"A-H5"),
-        ("PATCH","/api/org/members/2",{"role":"viewer"},"A-H6")
+    for method,path,body in [
+        ("GET","/api/org/members",None),("GET","/api/projects",None),
+        ("POST","/api/org/teams/1/members",{"userId":3}),
+        ("POST","/api/projects",{"name":"boundary-test","teamIds":[1]}),
+        ("PATCH","/api/org/members/3",{"role":"viewer"})
     ]:
         response=client.request(method,path,json=body)
-        # Implemented hand queries graduate from 501 to their normal success response.
-        if response.status_code==501:
-            assert response.json()["code"]==code
-        else:
-            assert response.is_success,response.text
+        assert response.is_success,response.text

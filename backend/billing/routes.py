@@ -1,11 +1,11 @@
 """Bakiye (bireysel, ön ödemeli) ve faturalama (kurumsal, sonradan ödemeli) uç noktaları.
 
-Bireysel:   GET  /api/balance · POST /api/balance/topups · GET /api/balance/history (Y-H4)
+Bireysel:   GET  /api/balance · POST /api/balance/topups · GET /api/balance/history
 Kurumsal:   GET  /api/subscription · POST /api/subscription (yönetici)
             GET  /api/discounts · POST /api/subscription/discounts · DELETE /api/subscription/discounts/{id} (yönetici)
-            GET  /api/invoices (Y-H2) · GET /api/invoices/{id} (Y-H3) · POST /api/invoices/{id}/payments (yönetici)
-            GET  /api/org/billing/projects (Y-H5) · GET /api/org/billing/top-spenders (Y-H1, yönetici)
-Platform:   POST /api/admin/discounts (Y-H6) · PATCH /api/admin/discounts/{id} (Y-H7) · POST /api/admin/invoices/generate
+            GET  /api/invoices · GET /api/invoices/{id} · POST /api/invoices/{id}/payments (yönetici)
+            GET  /api/org/billing/projects · GET /api/org/billing/top-spenders (yönetici)
+Platform:   POST /api/admin/discounts · PATCH /api/admin/discounts/{id} · POST /api/admin/invoices/generate
 
 Yazmalar yordamlarla yapılır (sp_topup, sp_payment_record, sp_subscription_*); finans tablolarına doğrudan yazılmaz.
 Müşteri her zaman oturumdan gelir. Tutarlar JSON'da metin olarak döner ("5.00000000"); kayan nokta yuvarlaması olmaz.
@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .. import session
 from ..db import call, connection, errno
-from . import hand
+from . import queries
 
 router = APIRouter(prefix="/api", tags=["billing"])
 
@@ -89,7 +89,7 @@ def out(row: dict) -> dict:
     result = {}
     for key, value in row.items():
         if isinstance(value, Decimal):
-            result[key] = str(value)
+            result[key] = format(value, "f")      # str() sıfırı "0E-8" yazar
         elif isinstance(value, datetime):
             result[key] = iso(value)
         else:
@@ -130,7 +130,7 @@ def top_up(body: TopUp, user=Depends(session.individual), conn=Depends(connectio
 
 @router.get("/balance/history")
 def balance_history(user=Depends(session.individual), conn=Depends(connection)):
-    return [out(r) for r in hand.balance_history(conn, session.customer_id(user))]
+    return [out(r) for r in queries.balance_history(conn, session.customer_id(user))]
 
 
 # ---- Kurumsal: abonelik ve indirim ------------------------------------------------------------------------------
@@ -204,13 +204,13 @@ def detach_discount(discount_id: int, user=Depends(session.organization_admin), 
 
 @router.get("/invoices")
 def list_invoices(user=Depends(session.organization_member), conn=Depends(connection)):
-    return [out(r) for r in hand.invoices(conn, session.customer_id(user))]
+    return [out(r) for r in queries.invoices(conn, session.customer_id(user))]
 
 
 @router.get("/invoices/{invoice_id}")
 def invoice_detail(invoice_id: int, user=Depends(session.organization_member), conn=Depends(connection)):
     customer = session.customer_id(user)
-    items = hand.invoice_detail(conn, customer, invoice_id)
+    items = queries.invoice_detail(conn, customer, invoice_id)
     if items is None:
         raise HTTPException(404, "Fatura bulunamadı.")
     payments = rows(conn, """SELECT pay.payment_id AS id, pay.amount, pay.method, pay.reference, pay.status, pay.paid_at AS paidAt
@@ -232,27 +232,27 @@ def pay_invoice(invoice_id: int, body: Payment, user=Depends(session.organizatio
 
 @router.get("/org/billing/projects")
 def project_spend(period: Period, user=Depends(session.organization_member), conn=Depends(connection)):
-    return [out(r) for r in hand.project_spend(conn, session.customer_id(user), period)]
+    return [out(r) for r in queries.project_spend(conn, session.customer_id(user), period)]
 
 
 @router.get("/org/billing/top-spenders")
 def top_spenders(period: Period, min_spent: Annotated[Decimal, Query(gt=0, alias="min")],
                  user=Depends(session.organization_admin), conn=Depends(connection)):
-    return [out(r) for r in hand.top_spenders(conn, session.customer_id(user), period, min_spent)]
+    return [out(r) for r in queries.top_spenders(conn, session.customer_id(user), period, min_spent)]
 
 
 # ---- Platform yöneticisi --------------------------------------------------------------------------------------------
 
 @router.post("/admin/discounts", status_code=201)
 def create_discount(body: DiscountCreate, user=Depends(session.platform_admin), conn=Depends(connection)):
-    discount_id = hand.create_discount(conn, body.name, body.rate, utc(body.validFrom),
+    discount_id = queries.create_discount(conn, body.name, body.rate, utc(body.validFrom),
                                        utc(body.validTo) if body.validTo else None)
     return {"id": str(discount_id)}
 
 
 @router.patch("/admin/discounts/{discount_id}", status_code=204)
 def update_discount(discount_id: int, body: DiscountUpdate, user=Depends(session.platform_admin), conn=Depends(connection)):
-    if not hand.update_discount(conn, discount_id, body.name, utc(body.validTo) if body.validTo else None):
+    if not queries.update_discount(conn, discount_id, body.name, utc(body.validTo) if body.validTo else None):
         raise HTTPException(404, "İndirim bulunamadı.")
     return Response(status_code=204)
 

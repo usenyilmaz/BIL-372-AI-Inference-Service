@@ -5,9 +5,9 @@ PATCH /api/provider                             kapasite (sp_provider_set_limit;
 GET   /api/provider/models                      kendi modelleri (yayında olmayanlar da) ve çalışan istekleri
 POST  /api/provider/models                      yeni model + ilk fiyat dönemi (sp_ai_model_add)
 GET   /api/provider/models/{id}/prices          modelin bütün fiyat dönemleri
-POST  /api/provider/models/{id}/prices  (U-H4)  yeni fiyat dönemi; geçmiş tarih reddedilir
-PATCH /api/provider/models/{id}         (U-H7)  yayından kaldır / yayına al
-GET   /api/provider/stats?period=YYYY-MM (U-H3) model bazında toplu kullanım ve gelir; müşteri bilgisi yok
+POST  /api/provider/models/{id}/prices          yeni fiyat dönemi; geçmiş tarih reddedilir
+PATCH /api/provider/models/{id}                 yayından kaldır / yayına al
+GET   /api/provider/stats?period=YYYY-MM        model bazında toplu kullanım ve gelir; müşteri bilgisi yok
 
 Başka sağlayıcının modeli 404 döner (karar: var olduğu belli olmaz; sprint belgesindeki U6 kabul ölçütü buna göre).
 Ad ve parola değişikliği Anıl'ın hesap uçlarındadır (backend/identity/profile.py).
@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import session
 from ..db import call, connection
-from . import hand
-from .routes import PricePeriod, rows
+from . import queries
+from .routes import Amount, PricePeriod, rows
 from .scope import one
 
 router = APIRouter(prefix="/api/provider", tags=["provider"])
@@ -82,11 +82,11 @@ class ModelStats(BaseModel):
     errors: int
     cancelled: int
     running: int
-    successRate: Decimal | None
+    successRate: Amount | None
     inputTokens: int
     outputTokens: int
     cacheHitTokens: int
-    revenue: Decimal
+    revenue: Amount
 
 
 def provider(user=Depends(session.current_user)):
@@ -148,7 +148,7 @@ def add_price(model_id: int, body: NewPrice, user=Depends(provider), conn=Depend
     valid_from = body.validFrom if body.validFrom.tzinfo is None else body.validFrom.astimezone(timezone.utc).replace(tzinfo=None)
     if valid_from <= datetime.now(timezone.utc).replace(tzinfo=None):
         raise HTTPException(400, "Fiyat dönemi gelecekte başlamalı; geçmiş dönemler değiştirilemez.")
-    price_id = hand.insert_price(conn, provider_id(user), model_id, body.inputPrice, body.outputPrice, body.cacheHitPrice, valid_from)
+    price_id = queries.insert_price(conn, provider_id(user), model_id, body.inputPrice, body.outputPrice, body.cacheHitPrice, valid_from)
     if price_id is None:
         raise HTTPException(404, "Model bulunamadı.")
     return {"id": int(price_id), "modelId": model_id, "validFrom": valid_from}
@@ -156,7 +156,7 @@ def add_price(model_id: int, body: NewPrice, user=Depends(provider), conn=Depend
 
 @router.patch("/models/{model_id}", response_model=ProviderModel)
 def set_active(model_id: int, body: Activity, user=Depends(provider), conn=Depends(connection)):
-    if not hand.set_model_active(conn, provider_id(user), model_id, body.isActive):
+    if not queries.set_model_active(conn, provider_id(user), model_id, body.isActive):
         raise HTTPException(404, "Model bulunamadı.")
     return one(conn, f"SELECT m.model_id AS id, m.name, m.is_active AS isActive, {RUNNING} AS running"
                      " FROM ai_model m WHERE m.model_id = %s AND m.provider_id = %s", (model_id, provider_id(user)))
@@ -164,7 +164,7 @@ def set_active(model_id: int, body: Activity, user=Depends(provider), conn=Depen
 
 @router.get("/stats", response_model=list[ModelStats])
 def stats(period: Period | None = Query(default=None), user=Depends(provider), conn=Depends(connection)):
-    return hand.provider_stats(conn, provider_id(user), period or datetime.now(ISTANBUL).strftime("%Y-%m"))
+    return queries.provider_stats(conn, provider_id(user), period or datetime.now(ISTANBUL).strftime("%Y-%m"))
 
 
 def install(app) -> None:

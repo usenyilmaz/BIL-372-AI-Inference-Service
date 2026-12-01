@@ -1,7 +1,7 @@
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field
-from . import hand
+from . import queries
 from .auth import (Body, Login, admin_email, current_user, db, hashes, issue_cookie, logout,
                    one, platform_admin, public, row_by_id, run, verify)
 from .org import Name, IdentityRef
@@ -84,7 +84,7 @@ def close_account(body:Confirm,response:Response,user=Depends(editable),conn=Dep
         account=one(conn,f"SELECT password_hash FROM {table} WHERE {key}=%s AND disabled_at IS NULL FOR UPDATE",(user.id,))
         if not account or not verify(account["password_hash"],body.currentPassword):
             raise HTTPException(403,"Mevcut parola yanlış.")
-        hand.record_account_event(conn,user.kind,int(user.id),"disable")
+        queries.record_account_event(conn,user.kind,int(user.id),"disable")
         conn.commit()
     except Exception:
         conn.rollback()

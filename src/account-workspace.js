@@ -7,8 +7,7 @@
   const option = x=>`<option value="${safe(x.id)}">${safe(x.name || x.fullName)}</option>`;
   const typed = user=>!user.mustChangePassword && ['organization','individual'].includes(user.kind);
   async function list(path,format){
-    try { return format(await api(path)); }
-    catch(e){if(e.status===501) return safe(e.message); throw e;}
+    return format(await api(path));
   }
   async function projects(user){
     const rows=await list('/api/projects',items=>items.map(p=>`<li>${safe(p.name)} · ${safe(p.requests)} istek · $${safe(p.cost)}</li>`).join(''));

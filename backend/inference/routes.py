@@ -16,7 +16,7 @@ HTTP koduyla döner. Akış başladıktan sonra olaylar:
 
 Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
 Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurumsal üyede üyenin kendi anahtarı
-(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur (U-H5). Görüntüleyici anahtar
+(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur. Görüntüleyici anahtar
 oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kaydı tutulur.
 """
 import asyncio
@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from starlette.concurrency import run_in_threadpool
 
 from .. import session
-from ..catalog import hand as catalog_hand
+from ..catalog import queries as catalog_queries
 from ..catalog import keys, scope
 from ..db import call
 from . import llm, runtime
@@ -87,7 +87,7 @@ def workspace_key(conn, user, project_id: int | None) -> int:
     if user.role == "viewer":
         raise HTTPException(403, "Görüntüleyici rolü API anahtarı oluşturamaz; yöneticinizden rol isteyin.")
     _plain, key_hash, key_hint = keys.generate()   # çalışma alanı anahtarı kullanıcıya gösterilmez
-    return catalog_hand.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
+    return catalog_queries.insert_api_key(conn, project, int(user.id), "workspace", key_hash, key_hint)
 
 
 def reserve(pool, user, body: InferenceBody, idempotency_key: str) -> int:

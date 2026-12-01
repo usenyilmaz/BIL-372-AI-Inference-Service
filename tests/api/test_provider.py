@@ -1,5 +1,6 @@
 """U6: sağlayıcı paneli uçları (MySQL ile). Seed: sağlayıcı 1 Anthropic (Claude Sonnet, Claude Haiku), sağlayıcı 2
-OpenAI (GPT-4o). Elle yazılacak sorgulara (U-H3, U-H4, U-H7) bağlı davranış tests/api/test_catalog_hand.py içindedir.
+OpenAI (GPT-4o). İstatistik, fiyat dönemi ve yayın durumu
+sorguları tests/api/test_catalog_queries.py içindedir.
 """
 import uuid
 from decimal import Decimal

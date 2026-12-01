@@ -130,7 +130,7 @@ def events(response) -> list[tuple[str, dict]]:
 
 
 def sign_in(client, sql, kind: str, ident: int) -> None:
-    """Issue the session cookie for an account, as the as_user fixture does (login itself is Anıl's A-H1)."""
+    """Issue the session cookie for an account, as the as_user fixture does."""
     from starlette.responses import Response
     from backend.identity import auth
     with auth.connect() as conn:

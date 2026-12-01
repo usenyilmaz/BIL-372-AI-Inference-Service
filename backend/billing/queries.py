@@ -1,21 +1,19 @@
-"""Yavuz'un elle yazılacak sorguları (docs/sprint-2-veritabani.md > "Elle yazılacak sorgular").
+"""Faturalama sorguları: kurumsal raporlar, faturalar, bireysel bakiye hareketleri ve indirim kataloğu.
 
-Ortak kurallar:
-- conn: backend.db havuzundan gelen PyMySQL bağlantısı (autocommit açık, satırlar dict). `with conn.cursor() as cur:`
-- Değerler her zaman parametre (%s); f-string ya da string birleştirme yok.
-- Müşteri / organizasyon kimliği çağırandan gelir (oturumdan alınmıştır); WHERE koşulunda mutlaka bulunur.
+- conn: backend.db havuzundan gelen PyMySQL bağlantısı (autocommit açık, satırlar dict).
+- Değerler her zaman parametre (%s) olarak bağlanır.
+- Müşteri / organizasyon kimliği oturumdan gelir ve her sorgunun WHERE koşulundadır.
 - Tutarlar Decimal döner; routes.py bunları metne çevirir.
-- Veritabanı hataları yutulmaz; ortak eşleyici (backend/errors.py) HTTP koduna çevirir.
-- Test: `python -m pytest -m hand -k Y_H<n>` (UKUS_TEST_MYSQL=1 ile, tests/api/test_billing_hand.py).
+- Veritabanı hataları yutulmaz; backend/errors.py HTTP koduna çevirir.
 """
 from datetime import datetime
 from decimal import Decimal
 
 
 def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) -> list[dict]:
-    # [Y-H1] Kurumsal hesapta seçili dönemde min_spent USD'den fazla harcayan üyeler, büyükten küçüğe.
+    # Kurumsal hesapta seçili dönemde min_spent USD'den fazla harcayan üyeler, büyükten küçüğe.
     # Çıktı: [{"userId", "fullName", "email", "requests", "spent"}]
-    # api_key.owner_user_id (B11) Ural'ın U2 işiyle gelir.
+    # Üyeyi isteğe bağlayan sütun: api_key.owner_user_id.
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -38,7 +36,7 @@ def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) ->
 
 
 def invoices(conn, customer_id: int) -> list[dict]:
-    # [Y-H2] Kurumsal müşterinin kullanım faturaları (kind='usage'), en yeni dönem önce.
+    # Kurumsal müşterinin kullanım faturaları (kind='usage'), en yeni dönem önce.
     # Çıktı: [{"id", "period", "subtotal", "discountRate", "discountAmount", "total", "paid", "remaining", "status", "issuedAt"}]
     # paid = sadece başarılı ödemeler; ödemesi olmayan fatura da listelenir (LEFT JOIN + koşullu toplam).
     with conn.cursor() as cur:
@@ -62,7 +60,7 @@ def invoices(conn, customer_id: int) -> list[dict]:
 
 
 def invoice_detail(conn, customer_id: int, invoice_id: int) -> list[dict] | None:
-    # [Y-H3] Faturanın model başına dökümü, tutara göre büyükten küçüğe.
+    # Faturanın model başına dökümü, tutara göre büyükten küçüğe.
     # Çıktı: [{"modelId", "model", "requests", "inputTokens", "outputTokens", "cacheHitTokens", "amount"}];
     # fatura bu müşterinin değilse ya da yoksa None (route 404 döner).
     with conn.cursor() as cur:
@@ -91,7 +89,7 @@ def invoice_detail(conn, customer_id: int, invoice_id: int) -> list[dict] | None
 
 
 def balance_history(conn, customer_id: int) -> list[dict]:
-    # [Y-H4] Bireysel bakiye hareketleri tek listede, en yeni önce:
+    # Bireysel bakiye hareketleri tek listede, en yeni önce:
     #   topup: başarılı her yükleme ödemesi (amount > 0, requests = 0)
     #   usage: faturasız başarılı isteklerin gün (UTC) başına toplamı (amount < 0, requests = istek sayısı)
     # Çıktı: [{"at", "kind", "amount", "requests"}]
@@ -125,7 +123,7 @@ def balance_history(conn, customer_id: int) -> list[dict]:
 
 
 def project_spend(conn, customer_id: int, period: str) -> list[dict]:
-    # [Y-H5] Kurumsal müşteride proje başına dönem harcaması ve toplam içindeki yüzdesi (0–100, 2 ondalık).
+    # Kurumsal müşteride proje başına dönem harcaması ve toplam içindeki yüzdesi (0–100, 2 ondalık).
     # Çıktı: [{"projectId", "project", "requests", "spent", "share"}], spent'e göre büyükten küçüğe;
     # o dönemde isteği olmayan projeler listelenmez (INNER JOIN).
     with conn.cursor() as cur:
@@ -150,7 +148,7 @@ def project_spend(conn, customer_id: int, period: str) -> list[dict]:
 
 
 def create_discount(conn, name: str, rate: Decimal, valid_from: datetime, valid_to: datetime | None) -> int:
-    # [Y-H6] İndirim kataloğuna yeni indirim; yeni discount_id döner.
+    # İndirim kataloğuna yeni indirim; yeni discount_id döner.
     # CHECK ihlali 3819 -> 400, ad tekrarı 1062 -> 409: yakalanmaz, ortak eşleyici çevirir.
     with conn.cursor() as cur:
         cur.execute(
@@ -161,7 +159,7 @@ def create_discount(conn, name: str, rate: Decimal, valid_from: datetime, valid_
 
 
 def update_discount(conn, discount_id: int, name: str | None, valid_to: datetime | None) -> bool:
-    # [Y-H7] İndirimi yeniden adlandırmak ya da erken bitirmek (yalnızca verilen alanlar değişir).
+    # İndirimi yeniden adlandırmak ya da erken bitirmek (yalnızca verilen alanlar değişir).
     # İndirim varsa True, yoksa False (route 404 döner). trg_discount_guard kuralları uygular (45312 -> 409).
     with conn.cursor() as cur:
         # rowcount, değer aynıysa da 0 olur; "var mı?" sorusu ayrı sorulur.

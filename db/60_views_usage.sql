@@ -1,7 +1,7 @@
 -- 60_views_usage.sql — sahibi: Ural Şenyılmaz. Raporlama view'ları (Sprint 2, E4).
 -- Bağımlılık: 10_identity.sql (project), 20_models_access.sql, 40_inference.sql. Tablo eklemez (19 tablo korunur).
--- Not: sağlayıcı istatistikleri (U-H3) ve istek kayıtları (U-H2) Ural'ın elle yazdığı sorgulardır; bu view onların
--- yerine kullanılmaz (sprint kararı, 29 Kasım 2026).
+-- Not: sağlayıcı istatistikleri ve istek kayıtları doğrudan tablolardan sorgulanır (backend/catalog/queries.py);
+-- bu view onların yerine kullanılmaz (sprint kararı, 29 Kasım 2026).
 
 -- Günlük kullanım: müşteri, proje, model ve Europe/Istanbul takvim günü başına istek sayıları, tokenlar ve maliyet.
 -- Genel bakış ekranı (Yavuz) bu view'dan beslenir. Türkiye 2016'dan beri sabit UTC+03:00 kullandığından gün dönüşümü

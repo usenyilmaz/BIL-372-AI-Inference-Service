@@ -1,7 +1,4 @@
-"""Ural'ın elle yazacağı sorguların testleri (backend/catalog/hand.py). CI bunları çalıştırmaz (pytest -m "not hand").
-
-    pytest -m hand -k U_H1      # yalnızca U-H1
-    pytest -m hand -k U_H       # Ural'ın hepsi
+"""Katalog sorgularının (backend/catalog/queries.py) testleri: katalog, anahtarlar, istek kayıtları, sağlayıcı paneli, MCP.
 
 MySQL ister (UKUS_TEST_MYSQL=1). Seed: Anthropic (Claude Sonnet, Claude Haiku) ve OpenAI (GPT-4o); şema diğer
 testlerle paylaşılır, bu yüzden testler kendi eklediği satırları benzersiz adlarla ayırır.
@@ -15,23 +12,21 @@ import pytest
 
 from backend.catalog import keys
 
-pytestmark = pytest.mark.hand
 
-
-def test_U_H1_catalog_lists_active_models_with_current_and_next_price(as_user, sql):
+def test_catalog_lists_active_models_with_current_and_next_price(as_user, sql):
     tag = uuid.uuid4().hex[:6]
     # Yayında, şu an geçerli fiyatı ve planlanmış bir sonraki fiyatı olan bir model.
-    sql("INSERT INTO ai_model (provider_id, name) VALUES (2, %s)", (f"U-H1 Future {tag}",))
-    future = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"U-H1 Future {tag}",))[0]["model_id"]
+    sql("INSERT INTO ai_model (provider_id, name) VALUES (2, %s)", (f"Catalog Future {tag}",))
+    future = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"Catalog Future {tag}",))[0]["model_id"]
     sql("""INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from) VALUES
            (%s, 1, 2, 0.1, '2020-01-01'), (%s, 0.5, 1, 0.05, '2020-06-01'), (%s, 3, 4, 0.3, '2099-01-01'),
            (%s, 9, 9, 0.9, '2099-06-01')""", (future, future, future, future))
     # Yayından kaldırılmış bir model ve henüz fiyatı başlamamış bir model listede olmamalı.
-    sql("INSERT INTO ai_model (provider_id, name, is_active) VALUES (2, %s, FALSE)", (f"U-H1 Off {tag}",))
-    off = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"U-H1 Off {tag}",))[0]["model_id"]
+    sql("INSERT INTO ai_model (provider_id, name, is_active) VALUES (2, %s, FALSE)", (f"Catalog Off {tag}",))
+    off = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"Catalog Off {tag}",))[0]["model_id"]
     sql("INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from) VALUES (%s, 1, 1, 1, '2020-01-01')", (off,))
-    sql("INSERT INTO ai_model (provider_id, name) VALUES (2, %s)", (f"U-H1 Later {tag}",))
-    later = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"U-H1 Later {tag}",))[0]["model_id"]
+    sql("INSERT INTO ai_model (provider_id, name) VALUES (2, %s)", (f"Catalog Later {tag}",))
+    later = sql("SELECT model_id FROM ai_model WHERE name = %s", (f"Catalog Later {tag}",))[0]["model_id"]
     sql("INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from) VALUES (%s, 1, 1, 1, '2099-01-01')", (later,))
 
     response = as_user("individual", 2).get("/api/models")
@@ -57,29 +52,29 @@ def test_U_H1_catalog_lists_active_models_with_current_and_next_price(as_user, s
     assert [n for p, n in order if p == "Anthropic"][:2] == ["Claude Haiku", "Claude Sonnet"]
 
 
-def test_U_H5_insert_api_key_stores_only_the_digest(as_user, sql):
-    from backend.catalog import hand
+def test_insert_api_key_stores_only_the_digest(as_user, sql):
+    from backend.catalog import queries
     from backend.db import Pool
     plain, key_hash, hint = keys.generate()
     with Pool(1).connection() as conn:
-        key_id = hand.insert_api_key(conn, 1, 2, "u-h5", key_hash, hint)
+        key_id = queries.insert_api_key(conn, 1, 2, "key", key_hash, hint)
         assert isinstance(key_id, int)
         row = sql("SELECT project_id, owner_user_id, label, key_hash, key_hint, revoked_at FROM api_key WHERE key_id = %s", (key_id,))[0]
-        assert row == {"project_id": 1, "owner_user_id": 2, "label": "u-h5", "key_hash": key_hash, "key_hint": hint, "revoked_at": None}
+        assert row == {"project_id": 1, "owner_user_id": 2, "label": "key", "key_hash": key_hash, "key_hint": hint, "revoked_at": None}
         assert sql("SELECT COUNT(*) AS n FROM api_key WHERE key_hash = %s", (plain,))[0]["n"] == 0
-        individual = hand.insert_api_key(conn, 3, None, "u-h5-personal", keys.digest(plain + "x"), "abcd")
+        individual = queries.insert_api_key(conn, 3, None, "key-personal", keys.digest(plain + "x"), "abcd")
         assert sql("SELECT owner_user_id FROM api_key WHERE key_id = %s", (individual,))[0]["owner_user_id"] is None
 
         import pymysql
         with pytest.raises(pymysql.MySQLError) as same:
-            hand.insert_api_key(conn, 1, 2, "u-h5-again", key_hash, hint)
+            queries.insert_api_key(conn, 1, 2, "key-again", key_hash, hint)
         assert same.value.args[0] == 1062
         with pytest.raises(pymysql.MySQLError) as foreign:
-            hand.insert_api_key(conn, 3, 2, "u-h5-wrong-org", keys.digest(plain + "y"), "wxyz")
+            queries.insert_api_key(conn, 3, 2, "key-wrong-org", keys.digest(plain + "y"), "wxyz")
         assert foreign.value.args[0] % 65536 == 45114
 
 
-def test_U_H5_workspace_creates_the_members_own_key_on_first_use(as_user, sql, monkeypatch):
+def test_workspace_creates_the_members_own_key_on_first_use(as_user, sql, monkeypatch):
     from backend.inference import llm
     body = "".join(f"data: {json.dumps(c)}\n\n" for c in (
         {"choices": [{"delta": {"content": "Selam"}}]},
@@ -96,15 +91,15 @@ def test_U_H5_workspace_creates_the_members_own_key_on_first_use(as_user, sql, m
     assert len(sql("SELECT key_id FROM api_key WHERE owner_user_id = 1 AND revoked_at IS NULL")) == 1   # ikinci anahtar yok
 
 
-# ---- U-H2: istek kayıtları ------------------------------------------------------------------------------------------
+# ---- İstek kayıtları -------------------------------------------------------------------------------------------------
 
 def fresh_individual(db_client, sql):
     """A new individual customer with two projects and a key in each; signed in on db_client."""
     from starlette.responses import Response
     from backend.identity import auth
-    email = f"u-h2-{uuid.uuid4().hex[:10]}@example.test"
-    assert db_client.post("/api/auth/signup", json={"kind": "individual", "fullName": "U-H2", "email": email,
-                                                    "password": "u-h2-test-password"}).status_code == 201
+    email = f"log-{uuid.uuid4().hex[:10]}@example.test"
+    assert db_client.post("/api/auth/signup", json={"kind": "individual", "fullName": "Log test", "email": email,
+                                                    "password": "log-test-password"}).status_code == 201
     cid = sql("SELECT customer_id FROM customer WHERE email = %s", (email,))[0]["customer_id"]
     first = sql("SELECT project_id FROM project WHERE customer_id = %s", (cid,))[0]["project_id"]
     sql("INSERT INTO project (customer_id, name) VALUES (%s, 'second')", (cid,))
@@ -131,7 +126,7 @@ def add_request(sql, key, price, status, created, cost="0", tokens=(10, 5, 2), s
     return sql("SELECT MAX(request_id) AS id FROM inference_request")[0]["id"]
 
 
-def test_U_H2_request_log_filters_pages_and_counts(db_client, sql):
+def test_request_log_filters_pages_and_counts(db_client, sql):
     _cid, (p1, k1), (p2, k2) = fresh_individual(db_client, sql)
     ids = [add_request(sql, k1, 2, "success", f"2026-10-{d:02d} 10:00:00", cost="0.5") for d in range(1, 23)]   # 22 başarılı
     err = add_request(sql, k2, 4, "error", "2026-10-25 10:00:00")
@@ -164,7 +159,7 @@ def test_U_H2_request_log_filters_pages_and_counts(db_client, sql):
     assert get("?to=2026-10-01").json()["total"] == 1
 
 
-def test_U_H2_request_log_never_shows_other_customers_or_other_teams(db_client, as_user, sql):
+def test_request_log_never_shows_other_customers_or_other_teams(db_client, as_user, sql):
     _cid, (p1, k1), _ = fresh_individual(db_client, sql)
     mine = add_request(sql, k1, 2, "success", "2026-10-05 10:00:00", cost="0.1")
     admin = as_user("organization", 1)
@@ -173,7 +168,7 @@ def test_U_H2_request_log_never_shows_other_customers_or_other_teams(db_client, 
     assert mine not in {r["id"] for r in admin.get("/api/requests?from=2026-10-05&to=2026-10-05").json()["items"]}
 
     # Kurumsal: takımı olmayan projenin isteği yönetici görür, geliştirici görmez.
-    sql("INSERT INTO project (customer_id, name) VALUES (1, %s)", ("u-h2-secret-" + uuid.uuid4().hex[:6],))
+    sql("INSERT INTO project (customer_id, name) VALUES (1, %s)", ("log-secret-" + uuid.uuid4().hex[:6],))
     secret = sql("SELECT MAX(project_id) AS id FROM project WHERE customer_id = 1")[0]["id"]
     sql("INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (%s, 'k-secret', SHA2(%s, 256), 'kscr')", (secret, uuid.uuid4().hex))
     hidden = add_request(sql, sql("SELECT key_id FROM api_key WHERE project_id = %s", (secret,))[0]["key_id"], 2, "success",
@@ -186,25 +181,25 @@ def test_U_H2_request_log_never_shows_other_customers_or_other_teams(db_client, 
     assert visible in {r["id"] for r in seen["items"]} and hidden not in {r["id"] for r in seen["items"]}
 
 
-# ---- U-H5 uç noktası: POST /api/keys --------------------------------------------------------------------------------
+# ---- POST /api/keys -----------------------------------------------------------------------------------------------
 
-def test_U_H5_new_key_is_shown_once_and_stored_as_digest(as_user, sql):
+def test_new_key_is_shown_once_and_stored_as_digest(as_user, sql):
     client = as_user("organization", 2)                              # geliştirici: proje 1 erişimi var
-    created = client.post("/api/keys", json={"projectId": 1, "label": "  u-h5-api  "})
+    created = client.post("/api/keys", json={"projectId": 1, "label": "  key-api  "})
     assert created.status_code == 201, created.text
     body = created.json()
-    assert body["key"].startswith("uk_") and body["hint"] == body["key"][-4:] and body["label"] == "u-h5-api"
+    assert body["key"].startswith("uk_") and body["hint"] == body["key"][-4:] and body["label"] == "key-api"
     row = sql("SELECT key_hash, owner_user_id, project_id FROM api_key WHERE key_id = %s", (body["id"],))[0]
     assert row == {"key_hash": keys.digest(body["key"]), "owner_user_id": 2, "project_id": 1}
     listed = next(k for k in client.get("/api/keys").json() if k["id"] == body["id"])
     assert "key" not in listed and listed["hint"] == body["hint"] and listed["ownerUserId"] == 2
 
-    personal = as_user("individual", 2).post("/api/keys", json={"projectId": 3, "label": "u-h5-personal"})
+    personal = as_user("individual", 2).post("/api/keys", json={"projectId": 3, "label": "key-personal"})
     assert personal.status_code == 201
     assert sql("SELECT owner_user_id FROM api_key WHERE key_id = %s", (personal.json()["id"],))[0]["owner_user_id"] is None
 
 
-# ---- Sağlayıcı paneli: U-H3, U-H4, U-H7 ------------------------------------------------------------------------------
+# ---- Sağlayıcı paneli ------------------------------------------------------------------------------------------------
 
 def provider_client(db_client, sql, provider_id):
     from test_provider import as_provider          # pytest bu klasörü sys.path'e ekler (__init__.py yok)
@@ -212,15 +207,15 @@ def provider_client(db_client, sql, provider_id):
 
 
 def new_provider_model(client, tag):
-    created = client.post("/api/provider/models", json={"name": f"U-H {tag} {uuid.uuid4().hex[:6]}", "inputPrice": "2",
+    created = client.post("/api/provider/models", json={"name": f"Provider {tag} {uuid.uuid4().hex[:6]}", "inputPrice": "2",
                                                         "outputPrice": "8", "cacheHitPrice": "0.2"})
     assert created.status_code == 201, created.text
     return created.json()["id"], created.json()["priceId"]
 
 
-def test_U_H4_new_price_period_for_own_model_only(db_client, sql):
+def test_new_price_period_for_own_model_only(db_client, sql):
     client = provider_client(db_client, sql, 2)
-    model_id, first_price = new_provider_model(client, "U-H4")
+    model_id, first_price = new_provider_model(client, "Price")
     body = {"inputPrice": "1.25", "outputPrice": "5", "cacheHitPrice": "0.125", "validFrom": "2099-03-01T09:00:00"}
     created = client.post(f"/api/provider/models/{model_id}/prices", json=body)
     assert created.status_code == 201, created.text
@@ -238,9 +233,9 @@ def test_U_H4_new_price_period_for_own_model_only(db_client, sql):
     assert client.post("/api/provider/models/999999/prices", json=body).status_code == 404
 
 
-def test_U_H7_take_model_off_sale_and_back(db_client, sql):
+def test_take_model_off_sale_and_back(db_client, sql):
     client = provider_client(db_client, sql, 2)
-    model_id, _ = new_provider_model(client, "U-H7")
+    model_id, _ = new_provider_model(client, "Active")
     off = client.patch(f"/api/provider/models/{model_id}", json={"isActive": False})
     assert off.status_code == 200, off.text
     assert off.json()["isActive"] is False
@@ -252,10 +247,10 @@ def test_U_H7_take_model_off_sale_and_back(db_client, sql):
     assert client.patch("/api/provider/models/999999", json={"isActive": False}).status_code == 404
 
 
-def test_U_H3_stats_per_model_for_the_period_without_customer_data(db_client, sql):
+def test_stats_per_model_for_the_period_without_customer_data(db_client, sql):
     client = provider_client(db_client, sql, 2)
-    model_id, price_id = new_provider_model(client, "U-H3")
-    idle_id, _ = new_provider_model(client, "U-H3 idle")
+    model_id, price_id = new_provider_model(client, "Stats")
+    idle_id, _ = new_provider_model(client, "Stats idle")
     rows = [  # (durum, oluşturma UTC, giriş, çıkış, cache, maliyet)
         ("success", "2026-03-10 10:00:00", 100, 50, 20, "0.40"),
         ("success", "2026-03-31 20:59:59", 10, 5, 0, "0.10"),     # İstanbul 23:59:59 → Mart
@@ -292,11 +287,11 @@ def test_U_H3_stats_per_model_for_the_period_without_customer_data(db_client, sq
         sql("UPDATE inference_request SET status = 'cancelled', finished_at = created_at WHERE status = 'running' AND price_id = %s", (price_id,))
 
 
-# ---- U-H6: MCP bağlantısını güncelleme -----------------------------------------------------------------------------
+# ---- MCP bağlantısını güncelleme -----------------------------------------------------------------------------------
 
-def test_U_H6_update_name_url_and_switch_only_for_own_connection(as_user, sql):
+def test_update_name_url_and_switch_only_for_own_connection(as_user, sql):
     client = as_user("individual", 2)
-    created = client.post("/api/mcp", json={"projectId": 3, "name": "U-H6 " + uuid.uuid4().hex[:6], "serverUrl": "https://a.example.com/mcp"})
+    created = client.post("/api/mcp", json={"projectId": 3, "name": "MCP " + uuid.uuid4().hex[:6], "serverUrl": "https://a.example.com/mcp"})
     assert created.status_code == 201, created.text
     mcp = created.json()["id"]
 
@@ -305,19 +300,19 @@ def test_U_H6_update_name_url_and_switch_only_for_own_connection(as_user, sql):
     assert off.json()["isEnabled"] is False and off.json()["serverUrl"] == "https://a.example.com/mcp"   # diğer alanlar durur
     assert client.patch(f"/api/mcp/{mcp}", json={"isEnabled": False}).status_code == 200                 # aynı değer: 404 değil
 
-    new_name = "U-H6 yeni " + uuid.uuid4().hex[:6]
+    new_name = "MCP yeni " + uuid.uuid4().hex[:6]
     changed = client.patch(f"/api/mcp/{mcp}", json={"name": new_name, "serverUrl": "https://b.example.com/mcp/v2"}).json()
     assert (changed["name"], changed["serverUrl"], changed["isEnabled"]) == (new_name, "https://b.example.com/mcp/v2", False)
     row = sql("SELECT name, server_url, is_enabled FROM mcp_connection WHERE mcp_id = %s", (mcp,))[0]
     assert (row["name"], row["server_url"], row["is_enabled"]) == (new_name, "https://b.example.com/mcp/v2", 0)
 
-    other = client.post("/api/mcp", json={"projectId": 3, "name": "U-H6 other " + uuid.uuid4().hex[:6], "serverUrl": "https://c.example.com"}).json()
+    other = client.post("/api/mcp", json={"projectId": 3, "name": "MCP other " + uuid.uuid4().hex[:6], "serverUrl": "https://c.example.com"}).json()
     clash = client.patch(f"/api/mcp/{other['id']}", json={"name": new_name})
     assert clash.status_code == 409                                                        # aynı projede aynı ad (1062)
 
-    from backend.catalog import hand
+    from backend.catalog import queries
     from backend.db import Pool
     with Pool(1).connection() as conn:
-        assert hand.update_mcp_connection(conn, 1, mcp, None, None, True) is False         # başka müşteri: dokunmaz
-        assert hand.update_mcp_connection(conn, 2, 999999, "x", None, None) is False
+        assert queries.update_mcp_connection(conn, 1, mcp, None, None, True) is False         # başka müşteri: dokunmaz
+        assert queries.update_mcp_connection(conn, 2, 999999, "x", None, None) is False
     assert sql("SELECT is_enabled FROM mcp_connection WHERE mcp_id = %s", (mcp,))[0]["is_enabled"] == 0

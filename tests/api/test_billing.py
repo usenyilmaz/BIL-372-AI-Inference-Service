@@ -146,19 +146,3 @@ def test_cannot_pay_another_customers_invoice_or_a_top_up(as_user, sql):
     response = as_user("organization", 1).post(f"/api/invoices/{top_up}/payments", json={"amount": "1", "reference": ref()})
     assert response.status_code == 404
     assert as_user("organization", 1).post("/api/invoices/999999/payments", json={"amount": "1", "reference": ref()}).status_code == 404
-
-
-def test_hand_written_endpoints_answer_501_until_written(as_user):
-    """Bu test boş fonksiyonları denetler; biri yazılınca o satır 200 döner ve burada atlanır."""
-    from backend.billing import hand
-    checks = [(hand.invoices, ("organization", 1), "/api/invoices", "Y-H2"),
-              (hand.balance_history, ("individual", 2), "/api/balance/history", "Y-H4"),
-              (hand.project_spend, ("organization", 1), "/api/org/billing/projects?period=2026-10", "Y-H5")]
-    for function, account, path, code in checks:
-        try:
-            function(None, 0) if function is not hand.project_spend else function(None, 0, "2026-10")
-        except NotImplementedError:
-            response = as_user(*account).get(path)
-            assert response.status_code == 501 and response.json()["code"] == code
-        except Exception:
-            pass   # written: it touched the (None) connection

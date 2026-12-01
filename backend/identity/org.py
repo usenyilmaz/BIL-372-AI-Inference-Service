@@ -2,7 +2,7 @@ from typing import Literal
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from . import hand
+from . import queries
 from .auth import Body, Login, admin_email, current_user, db, hashes, one, org_admin, run
 
 router = APIRouter(prefix="/api")
@@ -64,7 +64,7 @@ def own_member(conn,user,uid):
 
 @router.get("/projects",response_model=list[ProjectSummary])
 def projects(user=Depends(customer),conn=Depends(db)):
-    return hand.projects(conn,user)
+    return queries.projects(conn,user)
 
 @router.post("/projects",status_code=201,response_model=NamedRef)
 def create_project(body:NewProject,user=Depends(customer),conn=Depends(db)):
@@ -80,7 +80,7 @@ def create_project(body:NewProject,user=Depends(customer),conn=Depends(db)):
         if user.role=="developer":
             require(one(conn,"SELECT user_id FROM org_user_team WHERE organization_id=%s AND user_id=%s AND team_id=%s",
                         (user.customerId,user.id,tid)))
-    return hand.create_project(conn,user,body.name,teams)
+    return queries.create_project(conn,user,body.name,teams)
 
 @router.get("/org")
 def org(user=Depends(organization),conn=Depends(db)):
@@ -113,7 +113,7 @@ def delete_team(tid:int,user=Depends(org_admin),conn=Depends(db)):
 def members(team:int|None=None,user=Depends(organization),conn=Depends(db)):
     if team is not None:
         own_team(conn,user,team)
-    return hand.members(conn,int(user.customerId),team)
+    return queries.members(conn,int(user.customerId),team)
 
 @router.post("/org/members",status_code=201,response_model=IdentityRef)
 def new_member(body:Member,user=Depends(org_admin),conn=Depends(db)):
@@ -126,12 +126,12 @@ def new_member(body:Member,user=Depends(org_admin),conn=Depends(db)):
 def add_membership(tid:int,body:Membership,user=Depends(org_admin),conn=Depends(db)):
     own_team(conn,user,tid)
     own_member(conn,user,body.userId)
-    hand.add_membership(conn,int(user.customerId),tid,body.userId)
+    queries.add_membership(conn,int(user.customerId),tid,body.userId)
 
 @router.patch("/org/members/{uid}",status_code=204)
 def change_role(uid:int,body:Role,user=Depends(org_admin),conn=Depends(db)):
     own_member(conn,user,uid)
-    hand.change_role(conn,int(user.customerId),uid,body.role)
+    queries.change_role(conn,int(user.customerId),uid,body.role)
 
 @router.delete("/org/members/{uid}",status_code=204)
 def remove_member(uid:int,user=Depends(org_admin),conn=Depends(db)):

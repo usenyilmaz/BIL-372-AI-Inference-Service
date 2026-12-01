@@ -41,34 +41,29 @@ def test_viewer_and_foreign_ids(client,as_user):
     as_user("organization",1)
     assert client.patch("/api/org/members/999",json={"role":"viewer"}).status_code==404
 
-@pytest.mark.hand
-def test_A_H2_members(client,as_user):
+def test_members(client,as_user):
     as_user("organization",1)
     members=client.get("/api/org/members?team=1").json()
     assert {m["email"] for m in members}=={"user@example.com","platform@example.com"}
 
-@pytest.mark.hand
-def test_A_H3_projects(client,as_user):
+def test_projects(client,as_user):
     as_user("individual",2)
     projects=client.get("/api/projects").json()
     assert [p["name"] for p in projects]==["personal-sandbox"]
 
-@pytest.mark.hand
-def test_A_H4_link(client,as_user):
+def test_link(client,as_user):
     as_user("organization",1)
     assert client.post("/api/org/teams/2/members",json={"userId":2}).status_code==204
     assert client.post("/api/org/teams/2/members",json={"userId":2}).status_code==409
 
-@pytest.mark.hand
-def test_A_H5_create_project(client,as_user):
+def test_create_project(client,as_user):
     as_user("organization",1)
-    result=client.post("/api/projects",json={"name":"hand-example","teamIds":[1,2]})
+    result=client.post("/api/projects",json={"name":"query-example","teamIds":[1,2]})
     assert result.status_code==201
     with auth.connect() as conn:
         assert auth.one(conn,"SELECT COUNT(*) n FROM team_project WHERE project_id=%s",(result.json()["id"],))["n"]==2
 
-@pytest.mark.hand
-def test_A_H6_last_admin(client,as_user):
+def test_last_admin(client,as_user):
     as_user("organization",1)
     assert client.patch("/api/org/members/1",json={"role":"viewer"}).status_code==409
     assert client.patch("/api/org/members/2",json={"role":"viewer"}).status_code==204

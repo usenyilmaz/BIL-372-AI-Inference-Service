@@ -1,11 +1,11 @@
 """Model kataloğu, fiyat dönemleri, API anahtarları ve istek kayıtları (U5).
 
-GET    /api/models                    (U-H1) yayındaki modeller ve geçerli/sonraki fiyat
+GET    /api/models                           yayındaki modeller ve geçerli/sonraki fiyat
 GET    /api/models/{id}/prices               modelin bütün fiyat dönemleri (eskiden yeniye)
 GET    /api/keys[?projectId=]                hesabın görebildiği anahtarlar (düz anahtar hiç dönmez)
-POST   /api/keys                      (U-H5) yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
+POST   /api/keys                             yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
 DELETE /api/keys/{id}                        anahtarı iptal eder (sp_api_key_revoke; geri alınamaz)
-GET    /api/requests                  (U-H2) istek kayıtları: proje, model, durum, tarih filtresi; 20'şerli sayfa
+GET    /api/requests                         istek kayıtları: proje, model, durum, tarih filtresi; 20'şerli sayfa
 
 Yetki: müşteri her zaman oturumdan. Kurumsal geliştirici/görüntüleyici yalnızca takımlarının projelerini görür;
 görüntüleyici anahtar oluşturamaz ve iptal edemez; geliştirici yalnızca kendi anahtarını iptal eder; yönetici ve
@@ -16,14 +16,17 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
 from .. import session
 from ..db import call, connection
-from . import hand, keys, scope
+from . import keys, queries, scope
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 PAGE_SIZE = 20
+
+# Decimal JSON'a str() ile yazılır ve sıfır "0E-8" olur; tutarlar sabit ondalıkla ("0.00000000") döner.
+Amount = Annotated[Decimal, PlainSerializer(lambda value: format(value, "f"), return_type=str)]
 
 
 class Body(BaseModel):
@@ -35,21 +38,21 @@ class CatalogModel(BaseModel):
     name: str
     providerId: int
     providerName: str
-    inputPrice: Decimal
-    outputPrice: Decimal
-    cacheHitPrice: Decimal
+    inputPrice: Amount
+    outputPrice: Amount
+    cacheHitPrice: Amount
     priceValidFrom: datetime
-    nextInputPrice: Decimal | None = None
-    nextOutputPrice: Decimal | None = None
-    nextCacheHitPrice: Decimal | None = None
+    nextInputPrice: Amount | None = None
+    nextOutputPrice: Amount | None = None
+    nextCacheHitPrice: Amount | None = None
     nextValidFrom: datetime | None = None
 
 
 class PricePeriod(BaseModel):
     id: int
-    inputPrice: Decimal
-    outputPrice: Decimal
-    cacheHitPrice: Decimal
+    inputPrice: Amount
+    outputPrice: Amount
+    cacheHitPrice: Amount
     validFrom: datetime
 
 
@@ -93,7 +96,7 @@ class RequestLog(BaseModel):
     inputTokens: int
     outputTokens: int
     cacheHitTokens: int
-    cost: Decimal
+    cost: Amount
     createdAt: datetime
     finishedAt: datetime | None
     durationMs: int | None
@@ -116,7 +119,7 @@ def rows(conn, sql: str, args: tuple) -> list[dict]:
 
 @router.get("/models", response_model=list[CatalogModel])
 def models(user=Depends(session.current_user), conn=Depends(connection)):
-    return hand.list_models(conn)
+    return queries.list_models(conn)
 
 
 @router.get("/models/{model_id}/prices", response_model=list[PricePeriod])
@@ -175,7 +178,7 @@ def create_key(body: NewKey, user=Depends(session.current_user), conn=Depends(co
         raise HTTPException(403, "Görüntüleyici rolü API anahtarı oluşturamaz.")
     project_id = scope.project(conn, user, body.projectId)
     plain, key_hash, hint = keys.generate()
-    key_id = hand.insert_api_key(conn, project_id, scope.member_id(user), body.label, key_hash, hint)
+    key_id = queries.insert_api_key(conn, project_id, scope.member_id(user), body.label, key_hash, hint)
     return CreatedKey(id=key_id, key=plain, hint=hint, projectId=project_id, label=body.label)
 
 
@@ -207,7 +210,7 @@ def requests(projectId: int | None = Query(default=None, gt=0), modelId: int | N
     # Tarihler UTC gün olarak alınır; bitiş günü dahildir: [from 00:00, to+1 00:00).
     from_at = datetime.combine(dateFrom, time.min) if dateFrom else None
     to_at = datetime.combine(dateTo + timedelta(days=1), time.min) if dateTo else None
-    result = hand.list_requests(conn, customer, scope.member_id(user) if scope.team_limited(user) else None,
+    result = queries.list_requests(conn, customer, scope.member_id(user) if scope.team_limited(user) else None,
                                 projectId, modelId, status, from_at, to_at, PAGE_SIZE, (page - 1) * PAGE_SIZE)
     return RequestPage(items=result["items"], total=result["total"], page=page, pageSize=PAGE_SIZE)
 

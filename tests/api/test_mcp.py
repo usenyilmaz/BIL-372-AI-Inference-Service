@@ -1,5 +1,5 @@
 """U8: MCP bağlantıları uçları (MySQL ile). Seed: bağlantı 1 proje 1'de (müşteri 1), bağlantı 2 proje 2'de.
-U-H6'ya (PATCH) bağlı davranış tests/api/test_catalog_hand.py içindedir."""
+PATCH davranışı tests/api/test_catalog_queries.py içindedir."""
 import uuid
 
 import pytest

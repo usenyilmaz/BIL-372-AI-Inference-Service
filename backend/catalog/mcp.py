@@ -2,7 +2,7 @@
 
 GET    /api/mcp[?projectId=]        görülebilen projelerin bağlantıları
 POST   /api/mcp                     yeni bağlantı (sp_mcp_connection_add: URL biçimi veritabanında da denetlenir)
-PATCH  /api/mcp/{id}       (U-H6)   ad, URL ya da açık/kapalı durumu
+PATCH  /api/mcp/{id}                ad, URL ya da açık/kapalı durumu
 DELETE /api/mcp/{id}                bağlantıyı siler (sp_mcp_connection_delete)
 
 Yetki: müşteri oturumdan; kurumsal geliştirici/görüntüleyici yalnızca takımlarının projeleri; görüntüleyici yalnızca
@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from .. import session
 from ..db import call, connection
-from . import hand, scope
+from . import queries, scope
 from .routes import rows
 
 router = APIRouter(prefix="/api/mcp", tags=["mcp"])
@@ -112,7 +112,7 @@ def add_connection(body: NewConnection, user=Depends(writer), conn=Depends(conne
 def change_connection(mcp_id: int, body: Change, user=Depends(writer), conn=Depends(connection)):
     one_visible(conn, user, mcp_id)                  # takım dışı / başka müşteri → 404
     url = check_url(body.serverUrl) if body.serverUrl is not None else None
-    if not hand.update_mcp_connection(conn, session.customer_id(user), mcp_id, body.name, url, body.isEnabled):
+    if not queries.update_mcp_connection(conn, session.customer_id(user), mcp_id, body.name, url, body.isEnabled):
         raise HTTPException(404, "MCP bağlantısı bulunamadı.")
     return one_visible(conn, user, mcp_id)
 
