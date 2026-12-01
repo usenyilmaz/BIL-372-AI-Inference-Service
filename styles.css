@@ -577,3 +577,97 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 .link-btn:hover{color:var(--text)}
 .local-error{color:#e0a96d}
 .local-error strong,.local-error .link-btn{color:inherit}
+
+/* ---- Canlı ekranlar (src/accounts.js) --------------------------------------------------------------------------
+   API'ye bağlı ekranlar demo kabuğunun içinde çizilir; buradaki kurallar canlı modüllerin ürettiği yalın HTML'i
+   (h2, form, label.field, table, ul) demo tasarım diline çevirir. Renkler yalnızca tema değişkenlerinden gelir,
+   böylece Studio (açık) ve Obsidian (koyu) temada aynı kurallar çalışır. */
+.live>.page-header{margin-bottom:22px}
+.live>.page-header p{max-width:620px}
+.live h2{font-size:13px;font-weight:600;letter-spacing:-.1px;color:var(--text);margin:32px 0 12px}
+.live p{font-size:12px;line-height:1.75;color:var(--muted)}
+.live strong{color:var(--text);font-weight:600}
+.live .muted{color:var(--muted)}
+.live-status{margin:0 0 20px;padding:11px 14px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;background:var(--accent-bg);color:var(--text);font-size:11px}
+.live-status:empty{display:none}
+/* Kenar çubuğu gezinmeyi taşır; modüllerin eklediği "geri" düğmesi masaüstünde gerekmez. */
+.live-back{display:none;align-items:center;gap:6px;margin:0 0 18px;padding:6px 10px;font-size:11px;color:var(--muted)}
+.live-back svg{width:13px;height:13px;transform:rotate(180deg)}
+
+/* Formlar: alanlar yan yana, dar ekranda alt alta; düğme alanların hizasında. */
+.live form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 14px;margin:0 0 18px;padding:16px 18px;background:var(--panel);border:1px solid var(--border);border-radius:7px}
+.live form>p{flex-basis:100%;margin:0}
+.live form>.btn{flex:none}
+.live label.field{display:grid;gap:7px;flex:1 1 200px;max-width:380px;min-width:0;font-size:11px;color:var(--muted)}
+.live [hidden],.live label.field[hidden]{display:none!important}
+.live input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.live select,.live textarea{width:100%;min-width:0;padding:9px 11px;border:1px solid var(--border);border-radius:5px;background:var(--soft-panel,var(--bg));color:var(--text);font-size:12px}
+.live input:focus,.live select:focus,.live textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.live input[type=checkbox],.live input[type=radio]{accent-color:var(--accent)}
+
+/* Tablolar: panel çerçevesi; hücredeki işlem formları çerçevesiz ve tek satır. */
+.live-table{margin:0 0 18px;background:var(--panel);border:1px solid var(--border);border-radius:7px}
+.live table{width:100%}
+.live td{font-size:11px;vertical-align:middle}
+.live td form{display:inline-flex;vertical-align:middle;flex-wrap:nowrap;margin:0 6px 0 0;padding:0;gap:8px;background:none;border:0}
+/* Satır içi formda etiket metni gizlenir (sütun başlığı anlatır); alan ve düğme tek satırda kalır. */
+.live td label.field{flex:0 1 150px;gap:0;font-size:0}
+.live td label.field input,.live td label.field select{font-size:11px;padding:6px 9px}
+.live td .btn{padding:6px 10px}
+.live td .btn.primary{background:transparent;color:var(--accent);border-color:var(--border)}
+.live td .btn.primary:hover{background:var(--accent-bg);border-color:var(--accent)}
+.live tbody tr:hover td{background:var(--elevated)}
+
+/* Listeler ve kod */
+.live ul{list-style:none;margin:0 0 18px;padding:0;background:var(--panel);border:1px solid var(--border);border-radius:7px}
+.live li{padding:12px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text)}
+.live li:last-child{border-bottom:0}
+.live code{padding:2px 6px;border:1px solid var(--border);border-radius:5px;background:var(--elevated);font-family:var(--mono);font-size:11px;color:var(--text)}
+.live-secret{display:block;margin:12px 0;padding:12px 14px;word-break:break-all;font-size:12px}
+
+/* Çalışma alanı: sohbet, mesaj kutusu, beta notu ve kod örneği */
+.live [data-beta]{display:block;margin:0 0 18px;padding:10px 14px;border:1px solid var(--border);border-radius:6px;background:var(--accent-bg);color:var(--muted);font-size:11px;line-height:1.6}
+.live [data-conversation]{display:grid;gap:12px;margin:0 0 18px}
+.live [data-conversation]:empty{display:none}
+.live .message{padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
+.live .message[data-role=user]{background:var(--accent-bg);margin-left:clamp(0px,12%,120px)}
+.live .message-author{margin-bottom:6px;font-size:11px;font-weight:600;color:var(--text)}
+.live .message-author small{font-weight:400;color:var(--muted)}
+.live .message-content{white-space:pre-wrap;font-size:13px;line-height:1.75;color:var(--text)}
+.live .message-footer{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font:10px var(--mono);color:var(--dim)}
+.live label.field:has(textarea){flex-basis:100%;max-width:none}
+.live textarea{min-height:110px;resize:vertical;line-height:1.7}
+.live p>.btn+.btn{margin-left:6px}
+.live details{margin:8px 0 18px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:7px}
+.live summary{cursor:pointer;font-size:12px;font-weight:550;color:var(--text)}
+.live details[open] summary{margin-bottom:12px}
+.live .code-block{background:var(--sidebar);color:var(--text)}
+
+/* Genel bakış: hesap bilgisi ve ekran kartları */
+.live-facts{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.live-facts .stat:last-child{border-right:0}
+.live-fact{font-family:var(--sans);font-size:15px;letter-spacing:-.2px;word-break:break-word}
+.live-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.live-card{display:flex;align-items:center;gap:14px;padding:16px;text-align:left;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
+.live-card:hover{border-color:var(--accent);background:var(--elevated)}
+.live-card-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:8px;background:var(--accent-bg);color:var(--accent)}
+.live-card-icon svg{width:18px;height:18px;stroke-width:1.8}
+.live-card-text{display:grid;gap:4px;flex:1;min-width:0}
+.live-card-text strong{font-size:13px;font-weight:550}
+.live-card-text small{font-size:11px;line-height:1.5;color:var(--muted)}
+.live-card>svg{width:14px;height:14px;color:var(--dim)}
+.live-home-actions{margin-top:26px}
+.live-indicator .dot{background:#7fc29b}
+.statusbar .version{color:var(--dim)}
+
+/* Giriş ve kayıt: ortalanmış kart */
+.auth-page{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 16px;background:radial-gradient(ellipse 80% 50% at 50% 0,var(--accent-bg),transparent 70%),var(--bg)}
+.auth-top{position:fixed;top:18px;right:20px}
+.auth-card{width:min(420px,100%);padding:32px 30px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 80px #0000002e}
+.auth-card .brand{display:flex;padding:0 0 26px}
+.auth-card h1{margin:0 0 4px;font-size:24px;font-weight:550;letter-spacing:-.6px;color:var(--text)}
+.auth-card form{display:grid;gap:14px;margin:20px 0 0;padding:0;background:none;border:0}
+.auth-card form .btn.primary{width:100%;justify-content:center;padding:11px}
+.auth-card .live-status{margin:16px 0 0}
+.auth-switch{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;font-size:11px}
+.auth-foot{margin-top:18px;font-size:10px;color:var(--dim)}
+@media(max-width:760px){.live-back{display:inline-flex}.live label.field{max-width:none}.live form{padding:14px}.live td form{flex-wrap:wrap}.auth-card{padding:26px 20px}.live-cards{grid-template-columns:1fr}}
