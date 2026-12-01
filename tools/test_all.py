@@ -22,6 +22,11 @@ def node() -> str:
 
 
 def main(argv=None) -> int:
+    # Windows'ta çıktı bir dosyaya ya da boruya yönlendirilince konsol kodlaması cp1252 olur ve özet satırındaki
+    # Türkçe harfler (ı, ş) UnicodeEncodeError verir.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     sys.path.insert(0, str(ROOT))
     from backend.config import load_dotenv
     load_dotenv()
@@ -42,7 +47,7 @@ def main(argv=None) -> int:
     steps = [
         ("Arayüz testleri (node --test)", [node(), "--test"], os.environ, False),
         ("Sözdizimi (tools/check.mjs)", [node(), "tools/check.mjs"], os.environ, False),
-        ("Backend (pytest)", [sys.executable, "-m", "pytest", "-q"] , {**db_env, "UKUS_TEST_MYSQL": "1" if db else "0"}, False),
+        ("Backend (pytest)", [sys.executable, "-m", "pytest", "-q"],{**db_env, "UKUS_TEST_MYSQL": "1" if db else "0"}, False),
     ]
     for runner in ("run_yavuz.mjs", "run_ural.mjs", "run_anil.mjs"):
         if (ROOT / "db" / "tests" / runner).is_file():
