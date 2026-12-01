@@ -53,7 +53,7 @@
   async function customer(user) {
     const org = user.kind === 'organization', admin = user.role === 'admin';
     const [projects, keys, connections, models, requests, config] = await Promise.all([
-      api('/api/projects'), api('/api/keys'), optional(api('/api/mcp')).then(list => (Array.isArray(list) ? list : [])), api('/api/models'), allRequests(),
+      api('/api/projects'), api('/api/keys'), api('/api/mcp/connections'), api('/api/models'), allRequests(),
       optional(api('/api/inference/config'))
     ]);
     const [orgInfo, teams, members, subscription, discounts, invoices, balance, history] = await Promise.all([

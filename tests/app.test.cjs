@@ -13,7 +13,7 @@ const request = { id: 9, projectId: 1, projectName: 'personal-sandbox', keyId: 3
 const ROUTES = {
   'GET /api/projects': [{ id: 1, name: 'personal-sandbox', teamIds: [], requests: 1, cost: '0.00105000' }],
   'GET /api/keys': [{ id: 3, label: 'dev-key', hint: 'a9f2', projectId: 1, projectName: 'personal-sandbox', ownerUserId: null, ownerName: null, createdAt: '2026-11-01T10:00:00Z', revokedAt: null }],
-  'GET /api/mcp': [],
+  'GET /api/mcp/connections': [],
   'GET /api/models': [model],
   'GET /api/models/1/prices': [period],
   'GET /api/requests': { items: [request], total: 1, page: 1, pageSize: 1000 },

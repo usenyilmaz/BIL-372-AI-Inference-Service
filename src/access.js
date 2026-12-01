@@ -1,6 +1,7 @@
 /* Proje erişimi: API anahtarları ve MCP bağlantıları — sahibi: Ural Şenyılmaz.
    Tablolar: APIKey, MCPConnection. Ekranlar: API anahtarları, MCP bağlantıları.
-   Uçlar: /api/keys (düz anahtar yalnızca oluşturulduğu cevapta bir kez döner), /api/mcp. */
+   Uçlar: /api/keys (düz anahtar yalnızca oluşturulduğu cevapta bir kez döner), /api/mcp/connections ve /api/mcp/{id}
+   (liste /api/mcp/connections'tan okunur: bazı antivirüsler yolu "/mcp" ile biten cevapları bozar). */
 (() => {
   'use strict';
   const U = window.UKUS;
@@ -129,7 +130,7 @@
         const editId = f.dataset.editId, error = mcpUrlError(v.url);
         if (error) { toast(error); return; }
         if (editId) await api(`/api/mcp/${editId}`, { method: 'PATCH', body: { name: v.name, serverUrl: v.url } });
-        else { await api('/api/mcp', { method: 'POST', body: { projectId: Number(v.project), name: v.name, serverUrl: v.url } }); U.selectProject(v.project); }
+        else { await api('/api/mcp/connections', { method: 'POST', body: { projectId: Number(v.project), name: v.name, serverUrl: v.url } }); U.selectProject(v.project); }
         closeModal(); await U.reload(); navigate('mcp'); toast(editId ? 'Bağlantı güncellendi.' : 'Bağlantı eklendi.');
       })
     },

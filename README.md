@@ -25,6 +25,9 @@ Sonra <http://127.0.0.1:3000> adresini aç ve örnek hesaplardan biriyle gir (pa
 | Bireysel | `user@example.com` |
 | Kurum yöneticisi | `elif@workspace.example` |
 | Sağlayıcı | `ops@openlab.example` |
+| Platform yöneticisi | `admin@ukus.local` |
+
+Bütün hesaplar (geliştirici, görüntüleyici, diğer sağlayıcılar): [docs/ornek-hesaplar.md](docs/ornek-hesaplar.md).
 
 Model sunucusu (WSL'de llama.cpp) yoksa `-NoLlm` ekle; sohbet dışındaki her ekran çalışır. Ayrıntılar: [Tek komutla çalıştırma](#tek-komutla-çalıştırma-windows), [Örnek veri](#örnek-veri).
 
@@ -225,7 +228,7 @@ python -m tools.db_setup --reset --sample     # ya da Windows'ta: .\run-local.cm
 | Kurum geliştiricisi | `mert@workspace.example` | yalnızca kendi takımının projeleri ve istekleri |
 | Kurum görüntüleyicisi | `can@workspace.example` | salt okunur ekranlar |
 | Sağlayıcı | `ops@openlab.example` | kapasite, modeller, fiyat dönemleri, dönem istatistikleri |
-| Platform yöneticisi | `.env`'deki `ADMIN_EMAIL` | indirim kataloğu, fatura kesme |
+| Platform yöneticisi | `admin@ukus.local` (`.env`'deki `ADMIN_EMAIL`; `-Sample` yoksa yazar) | sağlayıcı açma, parola sıfırlama, indirim kataloğu, fatura kesme |
 
 Örnek veri geliştirme veritabanı içindir; testler kendi atılabilir şemalarını kurar ve bundan etkilenmez.
 

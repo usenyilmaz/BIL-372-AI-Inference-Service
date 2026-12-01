@@ -21,6 +21,8 @@ def test_list_is_scoped_to_the_customer(as_user):
     assert {1, 2} <= set(org) and org[1]["serverUrl"] == "https://docs.example.com/mcp" and org[1]["projectName"]
     assert not {1, 2} & {c["id"] for c in as_user("individual", 2).get("/api/mcp").json()}
     assert as_user("individual", 2).get("/api/mcp?projectId=1").status_code == 404
+    # Aynı liste /mcp ile bitmeyen adresten de gelir (antivirüs web kalkanları "/mcp" ile biten cevapları bozabilir).
+    assert as_user("organization", 1).get("/api/mcp/connections").json() == list(org.values())
 
 
 def test_add_and_delete_a_connection(as_user, sql):

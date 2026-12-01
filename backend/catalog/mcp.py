@@ -1,6 +1,6 @@
 """MCP bağlantıları (U8).
 
-GET    /api/mcp[?projectId=]        görülebilen projelerin bağlantıları
+GET    /api/mcp[?projectId=]        görülebilen projelerin bağlantıları (aynısı: /api/mcp/connections)
 POST   /api/mcp                     yeni bağlantı (sp_mcp_connection_add: URL biçimi veritabanında da denetlenir)
 PATCH  /api/mcp/{id}                ad, URL ya da açık/kapalı durumu
 DELETE /api/mcp/{id}                bağlantıyı siler (sp_mcp_connection_delete)
@@ -97,6 +97,9 @@ def writer(user=Depends(session.current_user)):
     return user
 
 
+# Aynı liste /api/mcp/connections adresinden de verilir: bazı antivirüs web kalkanları (ör. Avast) yolu "/mcp" ile biten
+# HTTP cevaplarını MCP trafiği sanıp yeniden paketler ve gövdeyi bozar; arayüz bu yüzden listeyi bu adresten okur.
+@router.get("/connections", response_model=list[Connection])
 @router.get("", response_model=list[Connection])
 def list_connections(
     projectId: int | None = Query(default=None, gt=0), user=Depends(session.current_user), conn=Depends(connection)
@@ -107,6 +110,7 @@ def list_connections(
     return visible(conn, user, " AND c.project_id = %s", (projectId,))
 
 
+@router.post("/connections", status_code=201, response_model=Connection)
 @router.post("", status_code=201, response_model=Connection)
 def add_connection(body: NewConnection, user=Depends(writer), conn=Depends(connection)):
     project_id = scope.project(conn, user, body.projectId)

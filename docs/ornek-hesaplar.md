@@ -1,0 +1,30 @@
+# Örnek hesaplar
+
+Veritabanı örnek veriyle kurulduğunda giriş yapılabilen hesaplar. Kurulum:
+
+```powershell
+.\run-local.cmd -Sample          # ya da: python -m tools.db_setup --reset --sample
+```
+
+Sonra <http://127.0.0.1:3000> adresini aç.
+
+**Bütün hesapların parolası: `ukus-sample-2026`**
+
+| Hesap türü | E-posta | Ad | Ne görür? |
+| --- | --- | --- | --- |
+| Bireysel | `user@example.com` | Deniz Kaya | Çalışma alanı, genel bakış, modeller, kayıtlar, anahtarlar, MCP, projeler, bakiye |
+| Kurum yöneticisi | `elif@workspace.example` | Elif Kaya | Müşteri ekranları + organizasyon (üye/takım yönetimi), faturalandırma, harcama raporu |
+| Kurum yöneticisi | `user@example.com` (kurumsal) | Deniz Kaya | Aynı e-posta bireysel hesapta da var; giriş bireysel hesaba gider |
+| Kurum geliştiricisi | `mert@workspace.example` | Mert Demir | Yalnızca kendi takımının projeleri, anahtarları ve kayıtları |
+| Kurum geliştiricisi | `zeynep@workspace.example` | Zeynep Aydın | Yalnızca kendi takımının projeleri |
+| Kurum geliştiricisi | `platform@example.com` | Burak Yılmaz | Platform takımının projeleri |
+| Kurum geliştiricisi | `research@example.com` | Selin Arslan | Araştırma takımının projeleri |
+| Kurum görüntüleyicisi | `can@workspace.example` | Can Öztürk | Ekranları görür, değiştiremez |
+| Sağlayıcı | `ops@openlab.example` | Açık Model Lab | Sağlayıcı paneli: kapasite, modeller, fiyat dönemleri, istatistik |
+| Sağlayıcı | `partners@anthropic.example.com` | Anthropic | Sağlayıcı paneli |
+| Sağlayıcı | `partners@openai.example.com` | OpenAI | Sağlayıcı paneli |
+| Platform yöneticisi | `admin@ukus.local` | — | Platform yönetimi: sağlayıcı açma, parola sıfırlama, indirimler, dönem faturaları |
+
+Platform yöneticisi veritabanında değil `.env`'de tanımlıdır (`ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`). `.\run-local.cmd -Sample`, `.env`'de yönetici yoksa yukarıdaki hesabı yazar; kendi yöneticini tanımladıysan ona dokunmaz.
+
+Bu hesaplar yalnızca yerel geliştirme içindir. Gerçek bir sunucuda örnek veri yüklenmez ve parolalar değiştirilir.
