@@ -89,10 +89,11 @@ async function applicationPermissions() {
   await must(`CREATE ROLE '${role}'@'%';`, 'create isolated role');
   createdRole = true;
   await apply('security/anil_identity_role.sql', `SET @identity_role = '${role}';\n`);
-  await must(`CREATE USER '${appUser}'@'127.0.0.1' IDENTIFIED BY '${password}';`, 'create isolated app user');
+  // Rastgele adlı, test sonunda silinen hesap: her adresten bağlanabilir (CI'da MySQL Docker'da, istemci 172.x'ten gelir).
+  await must(`CREATE USER '${appUser}'@'%' IDENTIFIED BY '${password}';`, 'create isolated app user');
   createdUser = true;
-  await must(`GRANT '${role}'@'%' TO '${appUser}'@'127.0.0.1';
-    SET DEFAULT ROLE '${role}'@'%' TO '${appUser}'@'127.0.0.1';`, 'activate identity role');
+  await must(`GRANT '${role}'@'%' TO '${appUser}'@'%';
+    SET DEFAULT ROLE '${role}'@'%' TO '${appUser}'@'%';`, 'activate identity role');
   const options = { app: true };
   check('application can call customer procedure', errno(await run(createCustomer('app@example.com'), options)), 0);
   check('application can read complete customer', await must(`SELECT COUNT(*) FROM customer c
@@ -108,7 +109,7 @@ async function applicationPermissions() {
     ['delete organization', 'DELETE FROM organization WHERE customer_id = 1'],
   ]) check(`application cannot ${label}`, errno(await run(sql, options)), 1142);
   check('application has no broad schema grants', await scalar(`SELECT COUNT(*) FROM information_schema.schema_privileges
-    WHERE grantee IN ("'${appUser}'@'127.0.0.1'", "'${role}'@'%'")`), 0);
+    WHERE grantee IN ("'${appUser}'@'%'", "'${role}'@'%'")`), 0);
 }
 
 async function concurrencyAndDisconnect() {
@@ -219,7 +220,7 @@ async function main() {
   } finally {
     for (const child of children) child.kill();
     // Names are generated above, never taken from environment variables or SQL output.
-    if (createdUser) await must(`DROP USER '${appUser}'@'127.0.0.1';`, 'cleanup test user', { schema: '' });
+    if (createdUser) await must(`DROP USER '${appUser}'@'%';`, 'cleanup test user', { schema: '' });
     if (createdRole) await must(`DROP ROLE '${role}'@'%';`, 'cleanup test role', { schema: '' });
     if (createdDatabase) await must(`DROP DATABASE \`${database}\`;`, 'cleanup test schema', { schema: '' });
   }

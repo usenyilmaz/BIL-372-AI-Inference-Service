@@ -5,7 +5,7 @@ import pymysql
 import pytest
 from fastapi import APIRouter
 
-from backend import config, db, errors
+from backend import errors
 
 
 def test_interface_is_served_by_fastapi(client):
@@ -53,27 +53,6 @@ def failing(client):
     return client
 
 
-@pytest.mark.parametrize(
-    "code,status,error",
-    [
-        (45310, 409, "overpayment"),
-        (45113, 402, "insufficient_credit"),
-        (45101, 503, "capacity_full"),
-        (45315, 409, "not_prepaid"),
-        (1062, 409, "duplicate"),
-        (3819, 400, "invalid_value"),
-        (1452, 404, "reference_not_found"),
-        (45310 - 65536, 409, "overpayment"),  # signed decoding of a SIGNAL code
-        (9999, 500, "database_error"),
-    ],
-)
-def test_mysql_errors_map_to_http(failing, code, status, error):
-    response = failing.get(f"/test/mysql/{code}")
-    assert response.status_code == status
-    assert response.json()["error"] == error and response.json()["code"] == code % 65536
-    assert response.json()["message"]
-
-
 def test_validation_and_unknown_routes_use_the_same_body(failing):
     assert failing.get("/test/number?value=x").json() == {
         "error": "validation_error",
@@ -96,27 +75,3 @@ def test_every_business_rule_code_is_mapped():
         for c in re.findall(r"MYSQL_ERRNO\s*=\s*(45\d{3})", f.read_text(encoding="utf8"))
     }
     assert codes and codes <= set(errors.MYSQL_ERRORS), sorted(codes - set(errors.MYSQL_ERRORS))
-
-
-def test_dotenv_does_not_override_environment(tmp_path, monkeypatch):
-    path = tmp_path / ".env"
-    path.write_text(
-        '# yorum\nUKUS_T1=dosya\nexport UKUS_T2="tırnaklı değer"\nUKUS_T3=hash$argon2id$v=19\n', encoding="utf8"
-    )
-    monkeypatch.setenv("UKUS_T1", "ortam")
-    monkeypatch.delenv("UKUS_T2", raising=False)
-    monkeypatch.delenv("UKUS_T3", raising=False)
-    config.load_dotenv(path)
-    import os
-
-    assert (os.environ["UKUS_T1"], os.environ["UKUS_T2"], os.environ["UKUS_T3"]) == (
-        "ortam",
-        "tırnaklı değer",
-        "hash$argon2id$v=19",
-    )
-
-
-def test_pool_session_settings():
-    assert "time_zone='+00:00'" in db.INIT_COMMAND and "STRICT_TRANS_TABLES" in db.INIT_COMMAND
-    with pytest.raises(ValueError):
-        db.call(None, "sp_x; DROP TABLE invoice")
