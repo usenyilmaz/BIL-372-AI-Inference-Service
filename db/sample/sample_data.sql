@@ -46,6 +46,9 @@ INSERT INTO team_project (team_id, project_id, organization_id) VALUES (3, 4, 1)
 UPDATE provider SET password_hash = @sample_pw WHERE provider_id IN (1, 2);
 INSERT INTO provider (provider_id, name, email, max_instances, password_hash) VALUES
   (3, 'Açık Model Lab', 'ops@openlab.example', 8, @sample_pw);
+-- Açık Model Lab kendi sunucusunu bağlamış gibi: adres yerel llama-server'ı gösterir (OpenAI uyumlu). Böylece yerel
+-- kurulumda da sağlayıcı sunucusuna yönlendirme görülür; llama-server kapalıysa istekler yine yerel yedeğe düşer.
+UPDATE provider SET endpoint_url = 'http://127.0.0.1:8080/v1' WHERE provider_id = 3;
 INSERT INTO ai_model (model_id, provider_id, name, is_active) VALUES
   (4, 3, 'Qwen3 0.6B', TRUE),
   (5, 3, 'Llama 3.1 8B', TRUE),

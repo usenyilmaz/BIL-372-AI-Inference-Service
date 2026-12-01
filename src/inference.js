@@ -24,6 +24,15 @@
   const session = () => state.sessions.find(x => x.id === state.currentSession);
   const sessionPending = () => state.pending.get(state.currentSession);
   const served = () => state.inference?.servedModel;
+  // Seçili modelin isteğini kim yanıtlar (gönderilmeden önce): sağlayıcının kendi sunucusu ya da yerel model.
+  const routeCaption = m => m?.servedBy === 'provider'
+    ? `İstek <strong>${escape(providerFor(m).name)}</strong> sunucusuna gider; sunucu cevap vermezse yerel model${served() ? ` (${escape(served())})` : ''} yedek olarak yanıtlar.`
+    : `${escape(providerFor(m).name)} henüz kendi sunucusunu bağlamadı; yanıtı yerel model${served() ? ` <strong>${escape(served())}</strong>` : ''} üretir. Ücret seçtiğin modelin fiyatıyla hesaplanır.`;
+  // Gönderilen bir yanıtı kimin verdiği (start olayından).
+  const answeredBy = m => m.by === 'provider'
+    ? `SAĞLAYICI SUNUCUSU · ${escape(m.provider || '')}`
+    : m.fallback ? `YEREL YEDEK · ${escape(m.served || '')} · sağlayıcı sunucusu cevap vermedi`
+      : m.served ? `YEREL MODEL · ${escape(m.served)}` : ' ';
   const newKey = () => (crypto.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9_-]/g, '');
 
   // ---- Çalışma alanı -------------------------------------------------------------------------------------------
@@ -57,12 +66,12 @@
       <div class="composer-wrap"><form class="composer" id="chat-form" data-form="chat">
         <label class="skip-link" for="prompt">Mesajınız</label>
         <textarea id="prompt" name="prompt" placeholder="Bir soru sor veya fikrini anlat…" ${sessionPending() ? 'disabled' : ''} required maxlength="20000" aria-label="Modele mesaj gönder">${escape(state.draft)}</textarea>
-        <div class="composer-toolbar"><div class="row gap-sm"><button class="composer-model" type="button" data-action="select-model">${providerMark(m)}${escape(m.name)}${icon('down')}</button>${served() ? '<span class="tag mono" style="font-size:8px" data-beta>BETA</span>' : ''}</div>
+        <div class="composer-toolbar"><div class="row gap-sm"><button class="composer-model" type="button" data-action="select-model">${providerMark(m)}${escape(m.name)}${icon('down')}</button>${U.servedTag(m)}</div>
           <div class="row gap-sm"><button class="icon-btn" type="button" data-page="mcp" title="MCP bağlantıları" aria-label="MCP bağlantılarını yönet">${icon('plug')}</button>${sessionPending()
             ? `<button type="button" class="send-btn" data-action="stop" aria-label="Yanıtı durdur">${icon('stop')}</button>`
             : `<button type="submit" class="send-btn" aria-label="Mesajı gönder">${icon('arrow')}</button>`}</div>
         </div>
-      </form><div class="composer-caption"><span>${served() ? `Beta: yanıtları şimdilik <strong>${escape(served())}</strong> üretir; ücret seçtiğin modelin fiyatıyla hesaplanır.` : 'Ücret seçtiğin modelin fiyatıyla hesaplanır.'}</span><span><kbd>Enter</kbd> gönder <span style="margin:0 5px">·</span> <kbd>Shift + Enter</kbd> yeni satır</span></div></div>
+      </form><div class="composer-caption"><span data-route>${routeCaption(m)}</span><span><kbd>Enter</kbd> gönder <span style="margin:0 5px">·</span> <kbd>Shift + Enter</kbd> yeni satır</span></div></div>
       ${hasMessages ? '' : suggestionsView()}
     </div>`;
   }
@@ -70,7 +79,7 @@
     const assistant = m.role === 'assistant';
     return [
       `<article class="message"><div class="message-avatar ${assistant ? 'assistant' : ''}">${assistant ? icon('terminal') : escape(U.initials(U.user.name))}</div>`,
-      `<div><div class="message-author">${assistant ? escape(model(m.model)?.name || 'Model') : 'Sen'}<small>${assistant && m.served ? `YANITLAYAN · ${escape(m.served)}` : ' '}</small></div>`,
+      `<div><div class="message-author">${assistant ? escape(model(m.model)?.name || 'Model') : 'Sen'}<small data-answered-by>${assistant ? answeredBy(m) : ' '}</small></div>`,
       `<div class="message-content">${escape(m.content)}${m.streaming ? '<span class="stream-cursor"></span>' : ''}</div>`,
       m.stats ? `<div class="message-footer"><span>${num(m.stats.input)} giriş</span><span>${num(m.stats.output)} çıkış</span><span>${m.stats.duration} ms</span><span>${money(cost(m.stats), 5)}</span><button class="icon-btn" style="width:18px;height:18px" data-copy-message="${m.id}" aria-label="Yanıtı kopyala">${icon('copy')}</button></div>` : '',
       '</div></article>'
@@ -83,7 +92,7 @@
       `<aside class="context" aria-label="Model ve oturum bilgileri"><div class="row between"><h2 class="context-title" style="margin:0">Model ve bağlam</h2>${icon('panel', 'muted')}</div>`,
       m ? `<div class="context-model">${providerMark(m)}<div><strong>${escape(m.name)}</strong><small>${escape(providerFor(m).name)}</small></div><span class="dot" style="margin-left:auto"></span></div>` : '',
       `<button class="model-switch" data-action="select-model">Modeli değiştir ${icon('down')}</button>`,
-      served() ? `<dl class="detail-list"><div class="detail-row"><dt>Yanıtlayan model (beta)</dt><dd>${escape(served())}</dd></div></dl>` : '',
+      m ? `<dl class="detail-list"><div class="detail-row"><dt>Yanıtlayan</dt><dd>${m.servedBy === 'provider' ? `${escape(providerFor(m).name)} sunucusu` : `Yerel model${served() ? ` · ${escape(served())}` : ''}`}</dd></div>${m.servedBy === 'provider' ? `<div class="detail-row"><dt>Yedek</dt><dd>Yerel model${served() ? ` · ${escape(served())}` : ''}</dd></div>` : ''}</dl>` : '',
       price ? `<div class="context-prices"><div class="eyebrow">Fiyatlar / 1M token</div>${[['Giriş', price.input], ['Çıkış', price.output], ['Cache hit', price.cache]].map(([l, v]) => `<div class="detail-row"><dt>${l}</dt><dd>${money(v, 3)}</dd></div>`).join('')}</div>` : '',
       `<button class="context-link" data-page="models">Tüm modelleri karşılaştır ${icon('external')}</button>`,
       `<section class="context-section"><div class="row between"><h2 class="context-title" style="margin:0">Bağlı araçlar</h2><button class="icon-btn" data-page="mcp" aria-label="MCP bağlantılarını aç" style="width:20px;height:20px">${icon('plus')}</button></div>`,
@@ -200,7 +209,10 @@ print(response.choices[0].message.content)`;
       }
       s.requests.push(log); state.logs.unshift(log);
       await readEvents(response, (name, data) => {
-        if (name === 'start') { log.id = String(data.requestId); assistant.served = data.servedModel; log.served = data.servedModel; }
+        if (name === 'start') {
+          log.id = String(data.requestId); log.served = data.servedModel;
+          Object.assign(assistant, { served: data.servedModel, by: data.servedBy, provider: data.provider, fallback: data.fallback });
+        }
         else if (name === 'delta') assistant.content += data.text;
         else if (name === 'done') Object.assign(log, { input: data.inputTokens, output: data.outputTokens, cache: data.cacheHitTokens, realCost: Number(data.cost), status: 'success' });
         else if (name === 'error') { failure = data.message; log.status = 'error'; }

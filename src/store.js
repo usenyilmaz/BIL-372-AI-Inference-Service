@@ -30,7 +30,7 @@
 
   // Katalog modeli → ekran modeli. Sağlayıcı rengi ve harfi kimlikten türetilir (aynı sağlayıcı hep aynı renk).
   const toModel = (m, active = true) => ({
-    id: id(m.id), name: m.name, providerId: id(m.providerId), active,
+    id: id(m.id), name: m.name, providerId: id(m.providerId), active, servedBy: m.servedBy || 'local',
     letter: (m.providerName || m.name || '?').trim()[0].toLocaleUpperCase('tr'), color: COLORS[Number(m.providerId) % COLORS.length]
   });
   const toPeriod = (modelId, p) => ({ id: id(p.id), model: id(modelId), input: amount(p.inputPrice), output: amount(p.outputPrice), cache: amount(p.cacheHitPrice), validFrom: p.validFrom });
@@ -116,7 +116,8 @@
   async function provider() {
     const [profile, models] = await Promise.all([api('/api/provider'), api('/api/provider/models')]);
     const pid = id(profile.id);
-    state.providers = [{ id: pid, name: profile.name, email: profile.email, maxInstances: profile.maxInstances, running: profile.running }];
+    state.providers = [{ id: pid, name: profile.name, email: profile.email, maxInstances: profile.maxInstances, running: profile.running,
+      endpointUrl: profile.endpointUrl, hasEndpointKey: profile.hasEndpointKey }];
     state.managedProvider = pid;
     await catalog(models.map(m => ({ ...toModel({ ...m, providerId: profile.id, providerName: profile.name }, m.isActive), running: m.running })),
       modelId => api(`/api/provider/models/${modelId}/prices`));

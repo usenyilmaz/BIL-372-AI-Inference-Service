@@ -18,6 +18,10 @@
   const priceAt = (modelId, at) => { const t = at ? Date.parse(at) : Date.now(); return pricePeriods(modelId).filter(p => Date.parse(p.validFrom) <= t).at(-1); };
   const priceById = id => D.prices.find(p => p.id === id);
   const nextPrice = modelId => pricePeriods(modelId).find(p => Date.parse(p.validFrom) > Date.now());
+  // Kim yanıt verir: sağlayıcının kendi sunucusu (cevap vermezse yerel yedek) ya da doğrudan yerel llama.cpp.
+  const servedTag = m => m.servedBy === 'provider'
+    ? `<span class="tag" title="İstekler sağlayıcının kendi sunucusuna gider; sunucu cevap vermezse yerel model yedek olarak yanıtlar.">${icon('server')} Sağlayıcı sunucusu</span>`
+    : `<span class="tag muted" title="Sağlayıcının kendi sunucusu yok; istekleri platformun yerel modeli (llama.cpp) yanıtlar.">${icon('bolt')} Yerel model</span>`;
   const priced = (modelId, key, digits = 3) => { const p = priceAt(modelId); return p ? money(p[key], digits) : '—'; };
 
   // ---- Model kataloğu ---------------------------------------------------------------------------------------------
@@ -31,6 +35,7 @@
     const pr = priceAt(m.id), next = nextPrice(m.id), customer = Boolean(U.user.customerId);
     return [
       `<article class="model-card"><div class="row">${providerMark(m)}<div><h2>${escape(m.name)}</h2><span class="muted small">${escape(providerFor(m).name)}</span></div></div>`,
+      `<div class="tags" data-served-by="${m.servedBy}">${servedTag(m)}</div>`,
       '<dl class="detail-list">',
       [['Giriş / 1M token', 'input'], ['Çıkış / 1M token', 'output'], ['Cache hit / 1M token', 'cache']].map(([l, k]) => `<div class="detail-row"><dt>${l}</dt><dd>${priced(m.id, k)}</dd></div>`).join(''),
       pr ? `<div class="detail-row"><dt>Fiyat dönemi</dt><dd><button class="table-action" data-price-history="${m.id}">${fmtDate(pr.validFrom)}’den beri</button></dd></div>` : '',
@@ -51,7 +56,7 @@
   function models() {
     return [
       pageHeader('KEŞFET / MODELLER', 'Model kataloğu', 'Sağlayıcıları keşfet, fiyatları karşılaştır ve denemeye başla.'),
-      notice(`Fiyatlar USD / 1M token. ${state.inference?.servedModel ? `Beta: bütün modellerin yanıtını şimdilik <strong>${escape(state.inference.servedModel)}</strong> üretir; ücret seçilen modelin fiyatıyla hesaplanır.` : 'Her istek, başladığı anda geçerli olan fiyat dönemiyle ücretlenir.'}`),
+      notice(`Fiyatlar USD / 1M token. <strong>Sağlayıcı sunucusu</strong> etiketli modellerin istekleri sağlayıcının kendi sunucusuna gider; o sunucu cevap vermezse ya da sağlayıcının sunucusu yoksa platformun yerel modeli${state.inference?.servedModel ? ` (<strong>${escape(state.inference.servedModel)}</strong>)` : ''} yedek olarak yanıtlar. Ücret her zaman seçilen modelin fiyatıyladır.`),
       `<div class="filter-bar"><div class="search">${icon('search')}<input type="text" id="model-search" placeholder="Model veya sağlayıcı ara…" aria-label="Model ara" value="${escape(state.filters.modelSearch)}"></div>`,
       `<select id="provider-filter" aria-label="Sağlayıcı filtresi"><option value="all">Tüm sağlayıcılar</option>${[...new Set(D.models.filter(isActiveModel).map(m => providerFor(m).name))].map(p => `<option ${p === state.filters.provider ? 'selected' : ''}>${escape(p)}</option>`).join('')}</select>`,
       '<span class="result-count" id="model-count"></span></div>',
@@ -62,6 +67,7 @@
     const ms = [...state.compare].map(id => model(id)).filter(Boolean);
     const rows = [
       ['Sağlayıcı', m => escape(providerFor(m).name)],
+      ['Yanıtlayan', m => (m.servedBy === 'provider' ? 'Sağlayıcı sunucusu (yedek: yerel)' : `Yerel model${state.inference?.servedModel ? ` · ${escape(state.inference.servedModel)}` : ''}`)],
       ['Giriş / 1M', m => priced(m.id, 'input')], ['Çıkış / 1M', m => priced(m.id, 'output')], ['Cache hit / 1M', m => priced(m.id, 'cache')],
       ['Fiyat dönemi', m => priceAt(m.id) ? `${fmtDate(priceAt(m.id).validFrom)}’den beri` : '—'],
       ['Kullanımın', m => `${num(state.logs?.filter(l => l.model === m.id).length || 0)} istek`]
@@ -122,6 +128,7 @@
         `<div class="provider-controls"><button class="btn primary" data-action="provider-add">${icon('plus')} Model ekle</button></div>`),
       notice('Kullanım bütün müşterilerin toplamıdır; müşteri veya proje bilgisi gösterilmez. Fiyat değişikliği yeni bir dönem açar, geçmiş istekler eski fiyatlarıyla kalır.'),
       `<section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2 data-provider-name>${escape(p.name)}</h2><div class="row gap-sm"><span class="muted small mono" data-provider-email>${escape(p.email)}</span><button class="table-action" data-action="account">Bilgileri düzenle</button></div></div></section>`,
+      endpointPanel(p),
       '<div class="stats">',
       stat('data-provider-stat', 'models', 'Model sayısı', num(supplied.length), `${supplied.filter(isActiveModel).length} yayında`),
       stat('data-provider-stat', 'max', 'Maks. eşzamanlı instance', num(p.maxInstances), 'Tüm modellerin ortak üst sınırı'),
@@ -145,6 +152,35 @@
       `<tbody>${supplied.map(priceRow).join('') || emptyRow(6, 'Henüz model eklenmedi.')}</tbody></table></div></section>`
     ].join('');
   }
+  // Sağlayıcının kendi model sunucusu: OpenAI uyumlu taban adres (…/v1) ve isteğe bağlı anahtar.
+  function endpointPanel(p) {
+    const check = state.endpointCheck;
+    const status = !p.endpointUrl
+      ? '<span class="status muted"><span class="dot"></span>Bağlı değil · istekleri yerel model yanıtlıyor</span>'
+      : check === undefined ? '<span class="status"><span class="dot"></span>Bağlı</span>'
+        : check ? '<span class="status"><span class="dot"></span>Bağlı · sunucu cevap veriyor</span>'
+          : '<span class="status error"><span class="dot"></span>Sunucu cevap vermiyor · istekler yerel yedeğe gidiyor</span>';
+    return [
+      `<section class="panel" style="margin-bottom:24px" data-endpoint><div class="panel-head"><h2>Model sunucun</h2><div class="row gap-sm">`,
+      p.endpointUrl ? `<button class="btn" data-action="test-endpoint">${icon('activity')} Bağlantıyı dene</button><button class="table-action" data-action="remove-endpoint">Kaldır</button>` : '',
+      `<button class="btn primary" data-action="edit-endpoint">${p.endpointUrl ? 'Düzenle' : `${icon('plus')} Sunucu bağla`}</button></div></div>`,
+      `<div class="panel-body"><dl class="detail-list" style="margin-top:0"><div class="detail-row"><dt>Durum</dt><dd data-endpoint-status>${status}</dd></div>`,
+      `<div class="detail-row"><dt>Adres</dt><dd class="mono">${p.endpointUrl ? escape(p.endpointUrl) : '—'}</dd></div>`,
+      `<div class="detail-row"><dt>Anahtar</dt><dd>${p.hasEndpointKey ? 'Tanımlı (gösterilmez)' : 'Yok'}</dd></div></dl>`,
+      '<p class="muted small" style="margin:0">Sunucun OpenAI uyumlu olmalı (<span class="mono">POST …/chat/completions</span>, akışlı yanıt). İstek, modelin katalogdaki adıyla gönderilir. Sunucu kısa bir yoklamaya cevap vermezse istek kaybolmaz: platformun yerel modeli yedek olarak yanıtlar ve bu, istek kaydında görünür.</p></div></section>'
+    ].join('');
+  }
+  function endpointModal() {
+    const p = getProvider(state.managedProvider);
+    openModal('Model sunucun', [
+      '<p>OpenAI uyumlu sunucunun taban adresi. Anahtar yalnızca sunucuna gönderilir; bu ekranda bir daha gösterilmez.</p><form data-form="endpoint">',
+      field('Sunucu adresi', 'endpointUrl', 'https://api.ornek.com/v1', 'url', `maxlength="2048" ${p.endpointUrl ? `value="${escape(p.endpointUrl)}"` : ''}`),
+      `<div class="form-field"><label for="field-apiKey">API anahtarı ${p.hasEndpointKey ? '(boş bırakırsan mevcut anahtar kalır)' : '(isteğe bağlı)'}</label><input id="field-apiKey" name="apiKey" type="password" maxlength="512" autocomplete="off"></div>`,
+      p.hasEndpointKey ? '<label class="compare-check"><input type="checkbox" name="clearKey" value="1"> Mevcut anahtarı sil</label>' : '',
+      actions('Kaydet'), '</form>'
+    ].join(''));
+  }
+
   function addProviderModel() {
     const p = getProvider(state.managedProvider);
     openModal('Model ekle', `<p>${escape(p.name)} için yeni model. İlk fiyat dönemi hemen başlar; model ortak ${p.maxInstances} instance kapasitesini paylaşır.</p><form data-form="provider-model">
@@ -177,10 +213,10 @@
   const prices = v => ['input', 'output', 'cache'].map(k => Number(v[k]));
   const validPrices = list => list.every(n => Number.isFinite(n) && n >= 0) && list[2] <= list[0];
 
-  U.provide({ model, getProvider, providerFor, isActiveModel, providerMark, pricePeriods, priceAt, priceById, providerStats });
+  U.provide({ model, getProvider, providerFor, isActiveModel, providerMark, pricePeriods, priceAt, priceById, providerStats, servedTag });
 
   U.register({
-    state: { model: null, providers: [], compare: new Set(), managedProvider: null, providerStats: {} },
+    state: { model: null, providers: [], compare: new Set(), managedProvider: null, providerStats: {}, endpointCheck: undefined },
     filters: { modelSearch: '', provider: 'all', providerMonth: currentPeriod() },
     pages: [
       { id: 'models', section: 'inference', order: 30, icon: 'cube', label: 'Modeller', render: models, badge: () => D.models.filter(isActiveModel).length },
@@ -189,7 +225,17 @@
     actions: {
       'clear-compare': () => { state.compare.clear(); render(); },
       'compare': compareModal,
-      'provider-add': addProviderModel
+      'provider-add': addProviderModel,
+      'edit-endpoint': endpointModal,
+      'test-endpoint': act(async () => {
+        const result = await api('/api/provider/endpoint/test', { method: 'POST' });
+        state.endpointCheck = result.reachable; render();
+        toast(result.reachable ? 'Sunucun cevap veriyor; istekler oraya gidecek.' : 'Sunucuna ulaşılamadı; istekler yerel yedeğe gidecek.');
+      }),
+      'remove-endpoint': act(async () => {
+        await api('/api/provider/endpoint', { method: 'PUT', body: { endpointUrl: null } });
+        state.endpointCheck = undefined; await U.reload(); toast('Sunucu bağlantısı kaldırıldı; istekleri yerel model yanıtlayacak.');
+      })
     },
     click: {
       priceHistory: priceHistoryModal,
@@ -203,6 +249,16 @@
       })
     },
     forms: {
+      endpoint: act(async (f, v) => {
+        const key = f.elements.apiKey.value.trim(), clear = f.elements.clearKey?.checked;
+        const body = { endpointUrl: v.endpointUrl };
+        if (key) body.apiKey = key; else if (clear) body.apiKey = '';
+        await api('/api/provider/endpoint', { method: 'PUT', body });
+        const result = await api('/api/provider/endpoint/test', { method: 'POST' });
+        state.endpointCheck = result.reachable;
+        closeModal(); await U.reload();
+        toast(result.reachable ? 'Sunucun bağlandı ve cevap veriyor.' : 'Kaydedildi, ama sunucun şu an cevap vermiyor; istekler yerel yedeğe gidecek.');
+      }),
       capacity: act(async (f, v) => {
         const limit = Number(v.maxInstances);
         if (!Number.isSafeInteger(limit) || limit < 1) { toast('Instance limiti pozitif bir tam sayı olmalı.'); return; }

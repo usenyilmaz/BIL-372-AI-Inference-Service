@@ -18,6 +18,7 @@ import uuid
 from contextlib import aclosing
 from typing import Annotated, Literal
 
+import anyio.from_thread
 import pymysql
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -28,7 +29,7 @@ from .. import errors
 from ..catalog import keys
 from ..db import call, errno
 from . import llm
-from .routes import stream_events
+from .routes import model_endpoint, stream_events
 
 router = APIRouter(prefix="/v1", tags=["openai"])
 
@@ -99,8 +100,9 @@ def from_mysql(exc: pymysql.MySQLError) -> Refusal:
     raise exc
 
 
-def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int, str]:
-    """Key and catalog model → reserved request id and the model's catalog name."""
+def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int, str, llm.Target]:
+    """Key and catalog model → reserved request id, the model's catalog name and the server that answers it.
+    Runs in a worker thread; the provider-server probe (async) is awaited through anyio.from_thread."""
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT key_id, revoked_at FROM api_key WHERE key_hash = %s", (keys.digest(plain_key),))
         key = cur.fetchone()
@@ -120,18 +122,19 @@ def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int
                 "invalid_request_error",
                 "model_ambiguous",
             )
+        target = anyio.from_thread.run(llm.choose, model_endpoint(conn, found[0]["model_id"]))
         try:
             request_id, _status, replayed = call(
                 conn,
                 "sp_inference_reserve",
-                (key["key_id"], found[0]["model_id"], idempotency_key, llm.served_model()),
+                (key["key_id"], found[0]["model_id"], idempotency_key, target.served),
                 out=3,
             )
         except pymysql.MySQLError as exc:
             raise from_mysql(exc) from exc
     if replayed:
         raise Refusal(409, "Bu Idempotency-Key ile istek zaten gönderildi.", "conflict_error", "duplicate_request")
-    return int(request_id), found[0]["name"]
+    return int(request_id), found[0]["name"], target
 
 
 def usage(done: dict) -> dict:
@@ -143,10 +146,12 @@ def usage(done: dict) -> dict:
     }
 
 
-def extra(done: dict | None, request_id: int) -> dict:
+def extra(done: dict | None, request_id: int, target: llm.Target) -> dict:
     return {
         "request_id": str(request_id),
-        "served_model": llm.served_model(),
+        "served_model": target.served,
+        "served_by": target.by,
+        "fallback": target.fallback,
         "cost": done["cost"] if done else "0.00000000",
     }
 
@@ -187,7 +192,7 @@ async def chat_completions(
             "llm_busy",
         )
     try:
-        request_id, model_name = await run_in_threadpool(
+        request_id, model_name, target = await run_in_threadpool(
             resolve, pool, token, body.model, idempotency_key or uuid.uuid4().hex
         )
     except Refusal as r:
@@ -200,7 +205,7 @@ async def chat_completions(
     messages = [{"role": m.role, "content": m.text()} for m in body.messages]
     max_tokens = body.max_completion_tokens or body.max_tokens or 512
     completion_id, created = f"chatcmpl-{request_id}", int(time.time())
-    events = stream_events(pool, request_id, messages, max_tokens, body.temperature, slots)
+    events = stream_events(pool, request_id, messages, max_tokens, body.temperature, slots, target)
 
     if not body.stream:
         text, done, error = [], None, None
@@ -224,7 +229,7 @@ async def chat_completions(
                 {"index": 0, "message": {"role": "assistant", "content": "".join(text)}, "finish_reason": "stop"}
             ],
             "usage": usage(done),
-            "ukus": extra(done, request_id),
+            "ukus": extra(done, request_id, target),
         }
 
     include_usage = bool(body.stream_options and body.stream_options.include_usage)
@@ -248,7 +253,7 @@ async def chat_completions(
                 elif name == "delta":
                     yield chunk({"content": data["text"]})
                 elif name == "done":
-                    yield chunk({}, "stop", ukus=extra(data, request_id))
+                    yield chunk({}, "stop", ukus=extra(data, request_id, target))
                     if include_usage:
                         yield f"data: {json.dumps({'id': completion_id, 'object': 'chat.completion.chunk', 'created': created, 'model': model_name, 'choices': [], 'usage': usage(data)})}\n\n"
                 elif name == "error":

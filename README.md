@@ -334,10 +334,18 @@ MySQL testleri her seferinde kendi atılabilir şemasını kurup siler, `ukus`'a
 | Organizasyon | (Kurumsal) ad, takımlar, üyeler; yönetici geçici parolayla üye ekler, rol değiştirir, üyeyi takıma ekler veya çıkarır (son yönetici korunur) |
 | Faturalandırma | (Kurumsal) etkin abonelik ve geçmişi, plan değiştirme, katalogdaki indirimleri atama/kaldırma, dönem tahmini, harcama raporu (proje bazında; yöneticiye en çok harcayan üyeler), kesilmiş faturalar, fatura detayı, ödeme (kısmi ödeme, başarısız ödeme simülasyonu, aynı referansla tekrar ödeme tek kayıt) ve ödeme geçmişi |
 | Bakiye | (Bireysel) kullanılabilir bakiye, bakiye yükleme (simülasyon), yüklemeler ve günlük kullanım hareketleri |
-| Sağlayıcı paneli | (Sağlayıcı hesabı) kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
+| Sağlayıcı paneli | (Sağlayıcı hesabı) kendi model sunucusunu bağlama (OpenAI uyumlu adres + anahtar, bağlantı denemesi), kendi modelleri, ortak instance kapasitesi, dönem bazında model kullanım istatistikleri (müşteri bilgisi olmadan), model ekleme, yayından kaldırma/yayına alma, ileri tarihli fiyat dönemi |
 | Platform yönetimi | (Platform yöneticisi) sağlayıcı hesabı açma, parola sıfırlama, indirim kataloğu, kapanmış dönem için faturaları kesme |
 
 Hesap türü menüyü belirler: bireysel ve kurumsal hesaplar müşteri ekranlarını, sağlayıcı yalnızca kendi panelini, platform yöneticisi platform ekranını görür. Kurumsal görüntüleyici ekranları görür ama değiştiremez. Hesap penceresinden (sol alttaki kullanıcı) ad ve parola değiştirilir, çıkış yapılır. `Ctrl/⌘ + K` komut menüsünü, `Ctrl/⌘ + Shift + O` yeni sohbeti açar. `Enter` mesaj gönderir, `Shift + Enter` yeni satır ekler.
+
+## Model sunucuları: sağlayıcı sunucusu ve yerel yedek
+
+- Sağlayıcı, panelindeki **Model sunucun** bölümünden kendi OpenAI uyumlu sunucusunu bağlar (`…/v1` adresi ve isteğe bağlı anahtar). Anahtar API'de hiç geri döndürülmez.
+- Bir modele istek gelince sağlayıcının sunucusu kısa bir yoklamaya (`GET …/models`, 3 sn, 30 sn önbellek) cevap veriyorsa istek oraya gider. Sunucu tanımlı değilse ya da cevap vermiyorsa platformun yerel llama.cpp sunucusu (`LLM_BASE_URL`, `LLM_MODEL`) **yedek** olarak yanıtlar.
+- Karar istek ayrılmadan önce verilir; yanıtlayan sunucu `inference_request.served_model`'e yazılır (ör. `Açık Model Lab · Llama 3.1 8B` ya da `qwen3-0.6b`).
+- Arayüz bunu her yerde gösterir: model kartında *Sağlayıcı sunucusu* / *Yerel model* etiketi, mesaj kutusunun altında isteğin nereye gideceği, her yanıtın üstünde *SAĞLAYICI SUNUCUSU*, *YEREL MODEL* ya da *YEREL YEDEK · sağlayıcı sunucusu cevap vermedi*.
+- Örnek veride Açık Model Lab'ın sunucusu yerel llama-server'ı gösterir (`http://127.0.0.1:8080/v1`), böylece yönlendirme lokalde de görülür.
 
 ## Veri ve maliyet davranışı
 

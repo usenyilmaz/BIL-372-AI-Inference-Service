@@ -6,6 +6,7 @@ POST   /api/account/password                        kendi parolasını değişti
 PATCH  /api/account                                 kendi adını değiştirir
 DELETE /api/account                                 kendi hesabını kapatır (parola onayıyla)
 """
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
