@@ -81,6 +81,17 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.state.domains = install_domains(app)
     errors.install(app)
+
+    # The interface files must be revalidated on every load: a browser that mixes a cached old module with a new one
+    # breaks (e.g. "U.servedTag is not a function" after an update). no-cache still lets it reuse unchanged files (304).
+    @app.middleware("http")
+    async def revalidate_interface(request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path in ("/", "/styles.css") or path.startswith("/src/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     cors.install(app)  # last: wraps everything; see backend/cors.py
 
     for directory in ("src", "assets"):

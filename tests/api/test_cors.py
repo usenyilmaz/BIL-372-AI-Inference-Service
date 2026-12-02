@@ -72,3 +72,9 @@ def test_another_origin_signs_in_with_the_session_header(db_client, as_user, mon
     me = db_client.get("/api/auth/me", headers={"Origin": SITE, "X-UKUS-Session": token})
     assert me.status_code == 200 and me.json()["email"] == "user@example.com"
     assert db_client.get("/api/auth/me", headers={"X-UKUS-Session": token + "x"}).status_code == 401
+
+
+def test_interface_files_are_revalidated(client):
+    """Güncellemeden sonra tarayıcı eski ve yeni modülleri karıştırmasın (#49)."""
+    for path in ["/", "/styles.css", "/src/core.js"]:
+        assert client.get(path).headers["cache-control"] == "no-cache", path
