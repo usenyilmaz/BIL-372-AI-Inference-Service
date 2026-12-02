@@ -41,6 +41,13 @@ jobs:
           cp index.html styles.css _site/
           cp -r src assets _site/
           touch _site/.nojekyll
+      - name: Sürüm etiketi (önbellek)
+        # Pages dosyaları 10 dk önbellekte tutar; bir güncellemeden sonra tarayıcı yeni ve eski modülleri karıştırırsa
+        # site bozulur. Her yayında betik ve stil adreslerine commit kısaltması eklenir, bir sürüm hep birlikte yüklenir.
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i -E "s#(src=\"src/[A-Za-z0-9_-]+\.js)\"#\1?v=$v\"#g; s#href=\"styles\.css\"#href=\"styles.css?v=$v\"#" _site/index.html
+          grep -c "?v=$v" _site/index.html
       - name: Sunucu adresi (repo değişkeni UKUS_API_URL)
         env:
           UKUS_API_URL: ${{ vars.UKUS_API_URL }}
