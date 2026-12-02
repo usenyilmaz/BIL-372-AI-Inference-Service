@@ -1,4 +1,4 @@
-# UKUŞ AI - bu bilgisayarda tek komutla kurulum ve çalıştırma (Windows).
+﻿# UKUŞ AI - bu bilgisayarda tek komutla kurulum ve çalıştırma (Windows).
 #
 #   .\run-local.cmd            eksikleri kurar, llama-server'ı ayrı pencerede, backend'i bu pencerede başlatır
 #   .\run-local.cmd -Reset     'ukus' veritabanını silip örnek verilerle yeniden kurar
