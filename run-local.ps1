@@ -1,4 +1,4 @@
-﻿# UKUŞ AI - bu bilgisayarda tek komutla kurulum ve çalıştırma (Windows).
+# UKUŞ AI - bu bilgisayarda tek komutla kurulum ve çalıştırma (Windows).
 #
 #   .\run-local.cmd            eksikleri kurar, llama-server'ı ayrı pencerede, backend'i bu pencerede başlatır
 #   .\run-local.cmd -Reset     'ukus' veritabanını silip örnek verilerle yeniden kurar
@@ -92,7 +92,7 @@ if (Test-Http 'http://127.0.0.1:3000/api/health') {
 }
 Write-Host ''
 Write-Host '  Uygulama:  http://127.0.0.1:3000' -ForegroundColor Green
-Write-Host '  Site:      https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/  (Çalışma alanı > Yerel sunucuya bağlan)' -ForegroundColor Green
+Write-Host '  Site:      https://usenyilmaz.github.io/BIL-372-AI-Inference-Service/  (giriş kartında Sunucu > Bu bilgisayar; GEÇİCİ)' -ForegroundColor Green
 Write-Host '  Durdurmak: Ctrl+C (llama-server penceresi ayrıca kapatılır)' -ForegroundColor DarkGray
 Write-Host ''
 & $python -m backend
