@@ -103,8 +103,13 @@ def setup(database: str, reset: bool, seed: bool, user: str, password: str, samp
         "SELECT COUNT(*) FROM information_schema.tables "
         f"WHERE table_schema = '{database}' AND table_type = 'BASE TABLE';"
     )
+    if tables != "19":  # sunucu henüz hazır değilken boş dönebilir: "tamam" deme
+        print(
+            f"HATA: '{database}' içinde 19 tablo bekleniyordu, bulunan: {tables or 'yok'}. Sunucu hazır mı? Tekrar dene."
+        )
+        return 1
     print(f"Kurulum tamam: '{database}', {tables} tablo.")
-    return 0 if tables == "19" else 1
+    return 0
 
 
 def main(argv=None) -> int:
