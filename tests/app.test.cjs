@@ -76,7 +76,7 @@ test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle
   assert.deepEqual(api.calls.find(c => c.path === '/api/auth/login').body, { email: 'deniz@example.com', password: 'parola-1234' });
   assert.match(q('.composer-model').textContent, /Claude Sonnet/);
   assert.match(q('[data-sidebar-usage]').textContent, /\$4\.50/);
-  assert.match(q('.user-button').textContent, /Deniz Kaya/);
+  assert.match(q('.workspace-switch').textContent, /Deniz Kaya/);
   assert.doesNotMatch(w.document.body.textContent, /demo/i);
 });
 
@@ -161,7 +161,7 @@ test('geçici sunucu seçimi: açık sunucuya sayfa yenilenmeden bağlanır, otu
   fill('#field-password', 'parola-1234');
   submit('[data-form="login"]');
   await settle(w);
-  assert.match(q('.user-button').textContent, /Deniz Kaya/);
+  assert.match(q('.workspace-switch').textContent, /Deniz Kaya/);
   const after = api.calls.filter(c => c.path === '/api/projects');
   assert.ok(after.length && after.every(c => c.host === '127.0.0.1:3000' && c.session === 'tok-1' && c.credentials === 'omit'));
   assert.equal(w.localStorage.length + w.sessionStorage.length, 0);  // seçim ve jeton tarayıcıda saklanmaz
