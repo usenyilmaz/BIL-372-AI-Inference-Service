@@ -13,15 +13,19 @@ import pytest
 def add_key(sql, project_id, owner=None, label=None):
     label = label or "t-" + uuid.uuid4().hex[:8]
     sql(
-        "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, SHA2(%s, 256), 'tkey')",
-        (project_id, owner, label, uuid.uuid4().hex),
+        "INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (%s, %s, SHA2(%s, 256), 'tkey')",
+        (project_id, label, uuid.uuid4().hex),
     )
-    return sql("SELECT key_id FROM api_key WHERE label = %s", (label,))[0]["key_id"]
+    key_id = sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+    if owner is not None:
+        sql("INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (%s, %s)", (key_id, owner))
+    return key_id
 
 
 def add_member_account(sql, email, password_hash, role, name):
     """Kurum 1'e üye ekler (giriş hesabı account'ta) ve user_id döner."""
-    sql("INSERT INTO account (account_type, email, password_hash) VALUES ('org_user', %s, %s)", (email, password_hash))
+    sql("INSERT INTO account (account_type, email) VALUES ('org_user', %s)", (email,))
+    sql("INSERT INTO account_credential (account_id, password_hash) VALUES (LAST_INSERT_ID(), %s)", (password_hash,))
     sql(
         "INSERT INTO org_user (organization_id, account_id, full_name, role)"
         " SELECT 1, account_id, %s, %s FROM account WHERE email = %s",
@@ -47,8 +51,8 @@ def as_member(db_client, sql, user_id):
 
     # Oturum parola özeti olan hesap ister; seed üyelerinde yoksa verilir (test sırasından bağımsız olsun diye).
     sql(
-        "UPDATE account a JOIN org_user u ON u.account_id = a.account_id SET a.password_hash = %s"
-        " WHERE u.user_id = %s AND (a.password_hash IS NULL OR a.password_hash = 'x')",
+        "REPLACE INTO account_credential (account_id, password_hash)"
+        " SELECT account_id, %s FROM org_user WHERE user_id = %s",
         (PasswordHasher().hash("member-test-password"), user_id),
     )
     with auth.connect() as conn:

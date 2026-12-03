@@ -1,5 +1,5 @@
 // run_yavuz.mjs — sahibi: Yavuz Selim Oktar.
-// Atılabilir bir veritabanında 24 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
+// Atılabilir bir veritabanında 26 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
 // üç seed'i uygular, ural_tests.sql ve yavuz_tests.sql'i çalıştırır, ardından faturalama/ödeme eşzamanlılık senaryolarını dener.
 // Bağımlılık yok; mysql istemcisini kullanır. npm test'e dahil değildir, çalışan bir MySQL ister.
 // Hedef MySQL 8.4'tür; 8.0.16+ sürümlerde de çalışır ve yalnızca uyarı verir.
@@ -136,9 +136,9 @@ async function main() {
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'zamanlanmış temizliği durdur');
   await applyFile('seed/ural_seed.sql');
   await applyFile('seed/yavuz_seed.sql');
-  console.log('kurulum tamam: 24 tablo, stub yok');
-  check('kurulum: 24 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
-    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 24);
+  console.log('kurulum tamam: 26 tablo, stub yok');
+  check('kurulum: 26 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 26);
 
   console.log('\n-- ural_tests.sql (gerçek invoice tablosuyla)');
   sqlResults(await applyFile('tests/ural_tests.sql'));

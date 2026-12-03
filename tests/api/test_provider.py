@@ -15,8 +15,8 @@ def as_provider(db_client, sql, provider_id):
     from backend.identity import auth
 
     sql(
-        "UPDATE account a JOIN provider p ON p.account_id = a.account_id"
-        " SET a.password_hash = COALESCE(a.password_hash, %s) WHERE p.provider_id = %s",
+        "REPLACE INTO account_credential (account_id, password_hash)"
+        " SELECT account_id, %s FROM provider WHERE provider_id = %s",
         (PasswordHasher().hash("provider-test-password"), provider_id),
     )
     with auth.connect() as conn:

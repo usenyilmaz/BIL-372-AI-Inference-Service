@@ -1,5 +1,5 @@
 -- 10_identity.sql — sahibi: Anıl Serdar Ünal
--- Tablolar (9): account, customer, individual_user, organization, org_user, team, org_user_team, project, team_project.
+-- Tablolar (10): account, account_credential, customer, individual_user, organization, org_user, team, org_user_team, project, team_project.
 -- Sıra: account, customer → individual_user / organization → org_user, team, project → org_user_team, team_project.
 -- Müşteri oluşturma yordamı bu dosyadadır; 50_business_rules.sql içine tekrar kopyalanmaz.
 -- Arayüz karşılığı: src/identity.js, src/accounts.js.
@@ -8,7 +8,7 @@
 -- Giriş hesabı. Giriş yapan üç tür vardır: bireysel kullanıcı, kurum üyesi ve sağlayıcı. Anahtarları farklıdır
 -- (customer_id, user_id, provider_id); bu yüzden ortak giriş bilgileri EER "kategori" (union type) olarak eşlenir
 -- (Elmasri-Navathe, Bölüm 9, Adım 9): yapay anahtarlı (account_id) tek tablo, her alt tablo account_id ile ona bağlanır.
--- Böylece e-posta, parola özeti, kapalı/son giriş zamanı tek yerde durur ve e-postanın bütün hesaplarda tek olması
+-- Böylece e-posta, kapalı/son giriş zamanı ortak hesap kaydında durur ve e-postanın bütün hesaplarda tek olması
 -- bir UNIQUE kısıtıdır (önceden üç tabloya dağılmıştı ve bir kilit yordamıyla korunuyordu).
 -- account_type sabit tür + bileşik FK deseniyle (customer_type ile aynı) bir hesabın yalnızca bir alt türe
 -- bağlanmasını sağlar. E-posta karşılaştırması utf8mb4_0900_ai_ci ile büyük/küçük harf ve aksan duyarsızdır.
@@ -16,7 +16,6 @@ CREATE TABLE account (
   account_id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   account_type         VARCHAR(16) NOT NULL,
   email                VARCHAR(254) NOT NULL,
-  password_hash        VARCHAR(255) NULL,
   must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
   created_at           DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
   last_login_at        DATETIME(6) NULL,
@@ -26,6 +25,16 @@ CREATE TABLE account (
   CONSTRAINT uq_account_id_type UNIQUE (account_id, account_type),
   CONSTRAINT chk_account_type CHECK (CAST(account_type AS BINARY) IN (_binary'individual', _binary'org_user', _binary'provider')),
   CONSTRAINT chk_account_email CHECK (CHAR_LENGTH(TRIM(email)) > 0 AND email = TRIM(email))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Parola tanımlanmamış hesap için burada satır yoktur.
+CREATE TABLE account_credential (
+  account_id BIGINT UNSIGNED NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  CONSTRAINT pk_account_credential PRIMARY KEY (account_id),
+  CONSTRAINT fk_account_credential_account FOREIGN KEY (account_id)
+    REFERENCES account (account_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT chk_account_credential_password CHECK (CHAR_LENGTH(TRIM(password_hash)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Müşteri: faturalanan taraf. E-postası yoktur; bireysel müşterinin adresi kişisinin hesabındadır, kurumun
@@ -174,9 +183,13 @@ BEGIN
   IF p_email IS NULL OR CHAR_LENGTH(TRIM(p_email)) = 0 THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45201, MESSAGE_TEXT = 'INVALID_EMAIL';
   END IF;
-  INSERT INTO account (account_type, email, password_hash, must_change_password)
-    VALUES (p_type, TRIM(p_email), NULLIF(TRIM(p_password_hash), ''), COALESCE(p_must_change, FALSE));
+  INSERT INTO account (account_type, email, must_change_password)
+    VALUES (p_type, TRIM(p_email), COALESCE(p_must_change, FALSE));
   SET p_account_id = LAST_INSERT_ID();
+  IF NULLIF(TRIM(p_password_hash), '') IS NOT NULL THEN
+    INSERT INTO account_credential (account_id, password_hash)
+      VALUES (p_account_id, TRIM(p_password_hash));
+  END IF;
 END$$
 
 -- Toplamlık: ana kayıt ve tam bir alt kayıt tek kısa transaction içinde yazılır.

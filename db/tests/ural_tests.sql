@@ -35,23 +35,23 @@ END$$
 DELIMITER ;
 
 -- ---- Yapı ----
-CALL t_eq('yapi: alti tablo InnoDB ve utf8mb4_0900_ai_ci',
+CALL t_eq('yapi: yedi tablo InnoDB ve utf8mb4_0900_ai_ci',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.tables
    WHERE table_schema = DATABASE() AND engine = 'InnoDB' AND table_collation = 'utf8mb4_0900_ai_ci'
-     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '6');
+     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'api_key_owner', 'mcp_connection', 'inference_request')), '7');
 CALL t_eq('yapi: adlandirilmis CHECK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'CHECK'
-     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '20');
+     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'api_key_owner', 'mcp_connection', 'inference_request')), '20');
 CALL t_err('model baglam penceresi en az 512 token', 'UPDATE ai_model SET context_length=511 WHERE model_id=1', 3819);
 CALL t_eq('yapi: adlandirilmis FK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'
-     AND table_name IN ('ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '8');
+     AND table_name IN ('ai_model', 'model_price', 'api_key', 'api_key_owner', 'mcp_connection', 'inference_request')), '9');
 CALL t_eq('yapi: otomatik ad uretilmis kisit yok',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_name REGEXP '_(chk|ibfk)_[0-9]+$'
-     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '0');
+     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'api_key_owner', 'mcp_connection', 'inference_request')), '0');
 CALL t_eq('yapi: fiyat DECIMAL(18,8)',
   (SELECT column_type FROM information_schema.columns WHERE table_schema = DATABASE()
    AND table_name = 'model_price' AND column_name = 'input_price'), 'decimal(18,8)');
@@ -336,17 +336,18 @@ CALL t_eq('kurumsal: ucret sinirlanmaz', CAST(@fo1c > 1 AS CHAR), '1');
 SET @org_cust = (SELECT customer_id FROM project WHERE project_id = 1);
 SET @org_member = (SELECT user_id FROM org_user WHERE organization_id = @org_cust ORDER BY user_id LIMIT 1);
 SET @org_member2 = (SELECT user_id FROM org_user WHERE organization_id = @org_cust ORDER BY user_id LIMIT 1 OFFSET 1);
-INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (1, @org_member, 'u2-owned', SHA2('u2-owned-key', 256), 'u2ow');
+INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (1, 'u2-owned', SHA2('u2-owned-key', 256), 'u2ow');
 SET @k_owned = LAST_INSERT_ID();
-CALL t_eq('sahip: uye anahtari eklenir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key WHERE key_id = @k_owned), CAST(@org_member AS CHAR));
-CALL t_err('sahip: bireysel projede sahip olamaz', "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (@ind_proj, @org_member, 'x', SHA2('u2-x1', 256), 'x')", 45114);
-CALL t_err('sahip: olmayan uye', "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (1, 999999, 'x', SHA2('u2-x2', 256), 'x')", 45114);
-CALL t_err('sahip: sahip degistirilemez', 'UPDATE api_key SET owner_user_id = @org_member2 WHERE key_id = @k_owned', 45112);
+INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (@k_owned, @org_member);
+CALL t_eq('sahip: uye anahtari eklenir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key_owner WHERE key_id = @k_owned), CAST(@org_member AS CHAR));
+CALL t_err('sahip: bireysel projede sahip olamaz', "INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (@k_ind, @org_member)", 45114);
+CALL t_err('sahip: olmayan uye', "INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (@k_owned, 999999)", 45114);
+CALL t_err('sahip: sahip degistirilemez', 'UPDATE api_key_owner SET owner_user_id = @org_member2 WHERE key_id = @k_owned', 45112);
 INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (1, 'u2-later', SHA2('u2-later-key', 256), 'u2lt');
 SET @k_later = LAST_INSERT_ID();
-UPDATE api_key SET owner_user_id = @org_member WHERE key_id = @k_later;
-CALL t_eq('sahip: sahipsiz anahtar sonradan baglanir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key WHERE key_id = @k_later), CAST(@org_member AS CHAR));
-CALL t_err('sahip: baska organizasyonun projesine baglanamaz', 'UPDATE api_key SET owner_user_id = @org_member WHERE key_id = @k_ind', 45114);
+INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (@k_later, @org_member);
+CALL t_eq('sahip: sahipsiz anahtar sonradan baglanir', (SELECT CAST(owner_user_id AS CHAR) FROM api_key_owner WHERE key_id = @k_later), CAST(@org_member AS CHAR));
+CALL t_err('sahip: baska organizasyonun projesine baglanamaz', 'INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (@k_ind, @org_member)', 45114);
 CALL t_eq('temizlik: U2 sonrasi running kalmadi', (SELECT CAST(COUNT(*) AS CHAR) FROM inference_request WHERE status = 'running'), '0');
 
 -- ---- Sağlayıcı paneli: model ekleme (U6) ----

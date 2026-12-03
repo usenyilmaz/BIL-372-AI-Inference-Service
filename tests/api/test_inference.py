@@ -272,9 +272,10 @@ def test_viewer_cannot_create_a_workspace_key(db_client, sql, monkeypatch):
 
     fake_llm(monkeypatch, answer_chunks(["x"]))
     email = f"u3-viewer-{uuid.uuid4().hex[:8]}@example.test"
+    sql("INSERT INTO account (account_type, email) VALUES ('org_user', %s)", (email,))
     sql(
-        "INSERT INTO account (account_type, email, password_hash) VALUES ('org_user', %s, %s)",
-        (email, PasswordHasher().hash("u3-viewer-password")),
+        "INSERT INTO account_credential (account_id, password_hash) VALUES (LAST_INSERT_ID(), %s)",
+        (PasswordHasher().hash("u3-viewer-password"),),
     )
     sql(
         "INSERT INTO org_user (organization_id, account_id, full_name, role)"
@@ -303,9 +304,10 @@ def test_member_with_own_key_streams(as_user, sql, monkeypatch):
     fake_llm(monkeypatch, answer_chunks(["Tamam"]))
     client = as_user("organization", 2)
     sql(
-        "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (1, 2, 'u3-member', SHA2(%s, 256), 'u3mb')",
+        "INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (1, 'u3-member', SHA2(%s, 256), 'u3mb')",
         (uuid.uuid4().hex,),
     )
+    sql("INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (LAST_INSERT_ID(), 2)")
     got = events(
         client.post(
             "/api/inference", json={"modelId": 3, "projectId": 1, "messages": [{"role": "user", "content": "selam"}]}
@@ -313,7 +315,7 @@ def test_member_with_own_key_streams(as_user, sql, monkeypatch):
     )
     assert got[-1][0] == "done"
     row = sql(
-        """SELECT k.owner_user_id, r.reserved_amount FROM inference_request r JOIN api_key k ON k.key_id = r.key_id
+        """SELECT o.owner_user_id, r.reserved_amount FROM inference_request r JOIN api_key_owner o ON o.key_id = r.key_id
                  WHERE r.request_id = %s""",
         (int(got[-1][1]["requestId"]),),
     )[0]

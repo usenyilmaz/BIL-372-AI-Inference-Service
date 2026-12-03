@@ -104,15 +104,18 @@ def row_by_id(conn, kind, ident):
             password_hash=os.environ["ADMIN_PASSWORD_HASH"],
             disabled_at=None,
         )
-    # Giriş bilgileri hesabın kendisindedir (account); ad, kurum ve rol alt tablodan gelir.
-    login = "a.email, a.password_hash, a.disabled_at, a.must_change_password mustChangePassword"
+    # E-posta hesapta, parola özeti account_credential tablosundadır.
+    login = "a.email, c.password_hash, a.disabled_at, a.must_change_password mustChangePassword"
     queries = {
         "individual": f"""SELECT i.customer_id id, i.customer_id customerId, i.full_name name, {login}
-            FROM individual_user i JOIN account a ON a.account_id = i.account_id WHERE i.customer_id=%s""",
+            FROM individual_user i JOIN account a ON a.account_id = i.account_id
+            LEFT JOIN account_credential c ON c.account_id = a.account_id WHERE i.customer_id=%s""",
         "organization": f"""SELECT u.user_id id, u.organization_id customerId, u.full_name name, u.role, {login}
-            FROM org_user u JOIN account a ON a.account_id = u.account_id WHERE u.user_id=%s""",
+            FROM org_user u JOIN account a ON a.account_id = u.account_id
+            LEFT JOIN account_credential c ON c.account_id = a.account_id WHERE u.user_id=%s""",
         "provider": f"""SELECT p.provider_id id, p.name, {login}
-            FROM provider p JOIN account a ON a.account_id = p.account_id WHERE p.provider_id=%s""",
+            FROM provider p JOIN account a ON a.account_id = p.account_id
+            LEFT JOIN account_credential c ON c.account_id = a.account_id WHERE p.provider_id=%s""",
     }
     return one(conn, queries[kind], (ident,)) if kind in queries else None
 

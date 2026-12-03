@@ -4,10 +4,10 @@ import logging
 from dataclasses import dataclass
 from uuid import uuid4
 
+import pymysql
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-import pymysql
 
 from . import db, secretbox, session
 from .catalog import scope
@@ -68,7 +68,8 @@ def intent(pool, request_id, session_id=None):
             SELECT a.account_id, a.chat_revision, k.project_id FROM inference_request r
             JOIN api_key k USING(key_id) JOIN project p ON p.project_id=k.project_id
             LEFT JOIN individual_user i ON i.customer_id=p.customer_id
-            LEFT JOIN org_user u ON u.user_id=k.owner_user_id AND u.organization_id=p.customer_id
+            LEFT JOIN api_key_owner o ON o.key_id=k.key_id
+            LEFT JOIN org_user u ON u.user_id=o.owner_user_id AND u.organization_id=p.customer_id
             JOIN account a ON a.account_id=COALESCE(i.account_id,u.account_id)
             WHERE r.request_id=%s AND a.chat_enabled AND a.disabled_at IS NULL
         """, (request_id,))

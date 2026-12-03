@@ -83,12 +83,13 @@ def reset(
     conn=Depends(db),
 ):
     table, key, _ = TABLES[kind]
-    # Geçici parola: hesap ilk girişte parolasını değiştirmeye yönlendirilir (giriş bilgileri account'ta).
+    # Geçici parola: hesap ilk girişte parolasını değiştirmeye yönlendirilir (parola özeti account_credential tablosunda).
     with conn.cursor() as cur:
         cur.execute(
             f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
-            f" SET a.password_hash=%s, a.must_change_password=TRUE"
-            f" WHERE s.{key}=%s AND a.disabled_at IS NULL AND a.password_hash IS NOT NULL",
+            f" JOIN account_credential c ON c.account_id = a.account_id"
+            f" SET c.password_hash=%s, a.must_change_password=TRUE"
+            f" WHERE s.{key}=%s AND a.disabled_at IS NULL",
             (hashes.hash(body.newPassword), uid),
         )
         if not cur.rowcount:
@@ -105,11 +106,12 @@ def change_password(body: Change, response: Response, user=Depends(editable), co
     with conn.cursor() as cur:
         cur.execute(
             f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
-            f" SET a.password_hash=%s, a.must_change_password=FALSE"
-            f" WHERE s.{key}=%s AND a.password_hash=%s AND a.disabled_at IS NULL",
+            f" JOIN account_credential c ON c.account_id = a.account_id"
+            f" SET c.password_hash=%s, a.must_change_password=FALSE"
+            f" WHERE s.{key}=%s AND c.password_hash=%s AND a.disabled_at IS NULL",
             (digest, user.id, row["password_hash"]),
         )
-        if cur.rowcount != 1:
+        if not cur.rowcount:
             raise HTTPException(409, "Hesap değişti. Tekrar giriş yapın.")
     row.update(password_hash=digest, mustChangePassword=False)
     issue_cookie(response, user.kind, row)
@@ -145,7 +147,8 @@ def close_account(body: Confirm, response: Response, user=Depends(editable), con
         table, key, _ = TABLES[user.kind]
         account = one(
             conn,
-            f"SELECT a.password_hash FROM account a JOIN {table} s ON s.account_id = a.account_id"
+            f"SELECT c.password_hash FROM account a JOIN {table} s ON s.account_id = a.account_id"
+            f" JOIN account_credential c ON c.account_id = a.account_id"
             f" WHERE s.{key}=%s AND a.disabled_at IS NULL FOR UPDATE",
             (user.id,),
         )

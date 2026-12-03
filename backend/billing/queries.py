@@ -14,7 +14,7 @@ from decimal import Decimal
 def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) -> list[dict]:
     # Kurumsal hesapta seçili dönemde min_spent USD'den fazla harcayan üyeler, büyükten küçüğe.
     # Çıktı: [{"userId", "fullName", "email", "requests", "spent"}]
-    # Üyeyi isteğe bağlayan sütun: api_key.owner_user_id.
+    # Üyeyi isteğe bağlayan sütun: api_key_owner.owner_user_id.
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -22,7 +22,7 @@ def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) ->
                    COUNT(*) AS requests, SUM(r.cost) AS spent
             FROM org_user ou
             JOIN account a           ON a.account_id = ou.account_id
-            JOIN api_key k           ON k.owner_user_id = ou.user_id
+            JOIN api_key_owner k     ON k.owner_user_id = ou.user_id
             JOIN inference_request r ON r.key_id = k.key_id
             WHERE ou.organization_id = %s
               AND r.status = 'success'

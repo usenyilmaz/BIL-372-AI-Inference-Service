@@ -191,7 +191,7 @@ async function uralIntegration() {
   const signup = (kind, mail, key) => `CALL sp_signup_${kind}('${mail}','User',${kind === 'organization' ? "'Org'," : ''}'test-digest',SHA2('${key}',256),'hint')`;
   await must(signup('individual','beta1@example.test','one'), 'individual signup');
   await must(signup('organization','beta2@example.test','two'), 'organization signup');
-  check('signup: first administrator', await scalar("SELECT COUNT(*) FROM org_user u JOIN account a USING (account_id) WHERE a.email='beta2@example.test' AND u.role='admin' AND a.password_hash IS NOT NULL"), 1);
+  check('signup: first administrator', await scalar("SELECT COUNT(*) FROM org_user u JOIN account a USING (account_id) JOIN account_credential ac USING (account_id) WHERE a.email='beta2@example.test' AND u.role='admin'"), 1);
   check('signup: both default projects have keys', await scalar(`SELECT COUNT(*) FROM account a
     LEFT JOIN individual_user i ON i.account_id = a.account_id LEFT JOIN org_user u ON u.account_id = a.account_id
     JOIN project p ON p.customer_id = COALESCE(i.customer_id, u.organization_id) JOIN api_key k ON k.project_id = p.project_id

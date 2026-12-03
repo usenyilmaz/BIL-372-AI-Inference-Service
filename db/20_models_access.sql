@@ -54,12 +54,11 @@ CREATE TABLE model_price (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Anahtarın kendisi tutulmaz: key_hash onaltılık SHA-256 özeti, key_hint arayüzdeki son karakterlerdir.
--- owner_user_id (B11): kurumsal hesapta anahtarı kullanan üye; bireysel hesapta ve eski anahtarlarda NULL.
--- Üyenin projenin organizasyonuna ait olduğu 50_business_rules.sql'deki tetikleyicilerle denetlenir.
+-- Bireysel ve üye atanmamış eski anahtarlar yalnızca proje ile ilişkilidir.
+-- Kurum üyesi atandığında api_key_owner tablosunda bir satır oluşturulur.
 CREATE TABLE api_key (
   key_id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   project_id    BIGINT UNSIGNED NOT NULL,
-  owner_user_id BIGINT UNSIGNED NULL,
   label         VARCHAR(120) NOT NULL,
   key_hash      CHAR(64) NOT NULL,
   key_hint      VARCHAR(16) NOT NULL,
@@ -69,13 +68,21 @@ CREATE TABLE api_key (
   CONSTRAINT uq_api_key_hash UNIQUE (key_hash),
   CONSTRAINT fk_api_key_project FOREIGN KEY (project_id)
     REFERENCES project (project_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT fk_api_key_owner FOREIGN KEY (owner_user_id)
-    REFERENCES org_user (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_api_key_hash_length CHECK (CHAR_LENGTH(key_hash) = 64),
   CONSTRAINT chk_api_key_revoked_after_created CHECK (revoked_at IS NULL OR revoked_at >= created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- URL biçimi sp_mcp_connection_add içinde doğrulanır; URL'ye kimlik bilgisi gömülmez.
+CREATE TABLE api_key_owner (
+  key_id BIGINT UNSIGNED NOT NULL,
+  owner_user_id BIGINT UNSIGNED NOT NULL,
+  CONSTRAINT pk_api_key_owner PRIMARY KEY (key_id),
+  CONSTRAINT fk_api_key_owner_key FOREIGN KEY (key_id)
+    REFERENCES api_key (key_id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT fk_api_key_owner_user FOREIGN KEY (owner_user_id)
+    REFERENCES org_user (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE mcp_connection (
   mcp_id     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   project_id BIGINT UNSIGNED NOT NULL,

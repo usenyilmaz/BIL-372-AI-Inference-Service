@@ -8,7 +8,7 @@ Veritabanı örnek veriyle kurulduğunda giriş yapılabilen hesaplar. Kurulum:
 
 Sonra <http://127.0.0.1:3000> adresini aç.
 
-**Bütün hesapların parolası: `ukus-sample-2026`**
+**Bu sayfada listelenen örnek giriş hesaplarının demo parolası: `ukus-sample-2026`**
 
 | Hesap türü | E-posta | Ad | Ne görür? |
 | --- | --- | --- | --- |
@@ -28,5 +28,9 @@ Sonra <http://127.0.0.1:3000> adresini aç.
 **Yeni sağlayıcı:** Giriş ekranındaki *Sağlayıcı olarak başvur* ile başvurulur. Platform yöneticisi (`admin@ukus.local`) *Platform yönetimi > Sağlayıcı başvuruları*'ndan onaylayınca sağlayıcı, başvuruda seçtiği parolayla girer.
 
 Platform yöneticisi veritabanında değil `.env`'de tanımlıdır (`ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`). `.\run-local.cmd -Sample`, `.env`'de yönetici yoksa yukarıdaki hesabı yazar; kendi yöneticini tanımladıysan ona dokunmaz.
+
+Google, DeepSeek, Meta ve Mistral örnek sağlayıcıları model kataloğunu doldurur. Bunlara demo parolası atanmaz ve account_credential tablosunda kayıtları yoktur.
+
+Bireysel proje anahtarları ve kurum üyesi atanmamış eski anahtarlar api_key_owner tablosunda satır taşımaz. Anahtarın projesi api_key.project_id ile her zaman bellidir.
 
 Bu hesaplar yalnızca yerel geliştirme içindir. Gerçek bir sunucuda örnek veri yüklenmez ve parolalar değiştirilir.

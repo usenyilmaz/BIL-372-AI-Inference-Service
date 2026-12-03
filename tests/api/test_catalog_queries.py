@@ -83,7 +83,7 @@ def test_insert_api_key_stores_only_the_digest(as_user, sql):
         key_id = queries.insert_api_key(conn, 1, 2, "key", key_hash, hint)
         assert isinstance(key_id, int)
         row = sql(
-            "SELECT project_id, owner_user_id, label, key_hash, key_hint, revoked_at FROM api_key WHERE key_id = %s",
+            "SELECT project_id, owner_user_id, label, key_hash, key_hint, revoked_at FROM api_key LEFT JOIN api_key_owner USING (key_id) WHERE key_id = %s",
             (key_id,),
         )[0]
         assert row == {
@@ -96,7 +96,13 @@ def test_insert_api_key_stores_only_the_digest(as_user, sql):
         }
         assert sql("SELECT COUNT(*) AS n FROM api_key WHERE key_hash = %s", (plain,))[0]["n"] == 0
         individual = queries.insert_api_key(conn, 3, None, "key-personal", keys.digest(plain + "x"), "abcd")
-        assert sql("SELECT owner_user_id FROM api_key WHERE key_id = %s", (individual,))[0]["owner_user_id"] is None
+        assert (
+            sql(
+                "SELECT owner_user_id FROM api_key LEFT JOIN api_key_owner USING (key_id) WHERE key_id = %s",
+                (individual,),
+            )[0]["owner_user_id"]
+            is None
+        )
 
         import pymysql
 
@@ -106,6 +112,7 @@ def test_insert_api_key_stores_only_the_digest(as_user, sql):
         with pytest.raises(pymysql.MySQLError) as foreign:
             queries.insert_api_key(conn, 3, 2, "key-wrong-org", keys.digest(plain + "y"), "wxyz")
         assert foreign.value.args[0] % 65536 == 45114
+        assert not sql("SELECT key_id FROM api_key WHERE label = 'key-wrong-org'")
 
 
 def test_workspace_creates_the_members_own_key_on_first_use(as_user, sql, monkeypatch):
@@ -122,20 +129,29 @@ def test_workspace_creates_the_members_own_key_on_first_use(as_user, sql, monkey
         + "data: [DONE]\n\n"
     )
     monkeypatch.setattr(llm, "transport", httpx.MockTransport(lambda r: httpx.Response(200, content=body.encode())))
-    sql("UPDATE api_key SET revoked_at = UTC_TIMESTAMP(6) WHERE owner_user_id = 1 AND revoked_at IS NULL")
+    sql(
+        "UPDATE api_key JOIN api_key_owner USING (key_id) SET revoked_at = UTC_TIMESTAMP(6) WHERE owner_user_id = 1 AND revoked_at IS NULL"
+    )
     client = as_user("organization", 1)  # yönetici, kendi etkin anahtarı yok
     first = client.post(
         "/api/inference", json={"modelId": 1, "projectId": 2, "messages": [{"role": "user", "content": "selam"}]}
     )
     assert first.status_code == 200, first.text
-    owned = sql("SELECT key_id, project_id, label FROM api_key WHERE owner_user_id = 1 AND revoked_at IS NULL")
+    owned = sql(
+        "SELECT key_id, project_id, label FROM api_key JOIN api_key_owner USING (key_id) WHERE owner_user_id = 1 AND revoked_at IS NULL"
+    )
     assert len(owned) == 1 and owned[0]["project_id"] == 2
     again = client.post(
         "/api/inference", json={"modelId": 1, "projectId": 2, "messages": [{"role": "user", "content": "yine"}]}
     )
     assert again.status_code == 200
     assert (
-        len(sql("SELECT key_id FROM api_key WHERE owner_user_id = 1 AND revoked_at IS NULL")) == 1
+        len(
+            sql(
+                "SELECT key_id FROM api_key JOIN api_key_owner USING (key_id) WHERE owner_user_id = 1 AND revoked_at IS NULL"
+            )
+        )
+        == 1
     )  # ikinci anahtar yok
 
 
@@ -290,7 +306,10 @@ def test_new_key_is_shown_once_and_stored_as_digest(as_user, sql):
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["key"].startswith("uk_") and body["hint"] == body["key"][-4:] and body["label"] == "key-api"
-    row = sql("SELECT key_hash, owner_user_id, project_id FROM api_key WHERE key_id = %s", (body["id"],))[0]
+    row = sql(
+        "SELECT key_hash, owner_user_id, project_id FROM api_key LEFT JOIN api_key_owner USING (key_id) WHERE key_id = %s",
+        (body["id"],),
+    )[0]
     assert row == {"key_hash": keys.digest(body["key"]), "owner_user_id": 2, "project_id": 1}
     listed = next(k for k in client.get("/api/keys").json() if k["id"] == body["id"])
     assert "key" not in listed and listed["hint"] == body["hint"] and listed["ownerUserId"] == 2
@@ -298,7 +317,11 @@ def test_new_key_is_shown_once_and_stored_as_digest(as_user, sql):
     personal = as_user("individual", 2).post("/api/keys", json={"projectId": 3, "label": "key-personal"})
     assert personal.status_code == 201
     assert (
-        sql("SELECT owner_user_id FROM api_key WHERE key_id = %s", (personal.json()["id"],))[0]["owner_user_id"] is None
+        sql(
+            "SELECT owner_user_id FROM api_key LEFT JOIN api_key_owner USING (key_id) WHERE key_id = %s",
+            (personal.json()["id"],),
+        )[0]["owner_user_id"]
+        is None
     )
 
 

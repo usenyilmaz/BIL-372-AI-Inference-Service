@@ -129,14 +129,16 @@ def database_exists(values: dict, name: str) -> bool:
 
 
 def schema_is_current(values: dict, name: str) -> bool:
-    """Normalize edilmiş şema mı? account tablosu 3NF düzenlemesiyle geldi (docs/normalizasyon.md); eski kurulumda yoktur."""
+    """Eski şemaları ve eksik kurulumları yeni ilişki tablolarından ayırır."""
     return (
         _scalar(
             values,
-            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = %s AND table_name = 'account'",
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = %s"
+            " AND table_type = 'BASE TABLE'"
+            " AND table_name IN ('account', 'account_credential', 'api_key_owner', 'chat_session', 'chat_message')",
             (name,),
         )
-        == 1
+        == 5
     )
 
 
@@ -196,7 +198,7 @@ def main(argv=None) -> int:
             ensure_sample_admin()
     elif not schema_is_current(values, database):
         print(
-            f"HATA: '{database}' eski şemayla kurulmuş (normalizasyon öncesi, 19 tablo). Uygulama bu şemayla çalışmaz.\n"
+            f"HATA: '{database}' eski veya eksik şemayla kurulmuş. Uygulama bu şemayla çalışmaz.\n"
             "      Yeniden kurmak için: .\\run-local.cmd -Sample   (örnek veriyle)  ya da  .\\run-local.cmd -Reset\n"
             "      Bu, yerel veritabanındaki verileri siler."
         )

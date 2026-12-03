@@ -25,23 +25,24 @@ SET @sample_pw = '$argon2id$v=19$m=65536,t=3,p=4$aqu/FafYorAc+7NVynLpHw$e0lPM6Fb
 
 -- ---- Kimlik: kurum ekibi, takımlar, projeler ---------------------------------------------------------------------------
 -- Kurumu göstermek için ayrı bir yönetici (Elif) ve ekip eklenir. Giriş bilgileri hesaplarındadır (account).
-INSERT INTO account (account_type, email, password_hash) VALUES
-  ('org_user', 'elif@workspace.example', @sample_pw),
-  ('org_user', 'mert@workspace.example', @sample_pw),
-  ('org_user', 'zeynep@workspace.example', @sample_pw),
-  ('org_user', 'can@workspace.example', @sample_pw);
+INSERT INTO account (account_type, email) VALUES
+  ('org_user', 'elif@workspace.example'),
+  ('org_user', 'mert@workspace.example'),
+  ('org_user', 'zeynep@workspace.example'),
+  ('org_user', 'can@workspace.example');
 INSERT INTO org_user (user_id, organization_id, account_id, full_name, role)
   SELECT 4, 1, account_id, 'Elif Kaya', 'admin' FROM account WHERE email = 'elif@workspace.example'
   UNION ALL SELECT 5, 1, account_id, 'Mert Demir', 'developer' FROM account WHERE email = 'mert@workspace.example'
   UNION ALL SELECT 6, 1, account_id, 'Zeynep Aydın', 'developer' FROM account WHERE email = 'zeynep@workspace.example'
   UNION ALL SELECT 7, 1, account_id, 'Can Öztürk', 'viewer' FROM account WHERE email = 'can@workspace.example';
--- Seed hesaplarına (bireysel kullanıcı, ilk üç kurum üyesi, iki sağlayıcı) örnek parola verilir.
-UPDATE account a
-  LEFT JOIN org_user u ON u.account_id = a.account_id
-  LEFT JOIN individual_user i ON i.account_id = a.account_id
-  LEFT JOIN provider p ON p.account_id = a.account_id
-  SET a.password_hash = @sample_pw, a.must_change_password = FALSE
-  WHERE u.user_id <= 3 OR i.customer_id = 2 OR p.provider_id IN (1, 2);
+-- Demo parolası bireysel hesaba, örnek kurum üyelerine ve iki seed sağlayıcıya atanır.
+INSERT INTO account_credential (account_id, password_hash)
+SELECT a.account_id, @sample_pw
+FROM account a
+LEFT JOIN org_user u ON u.account_id = a.account_id
+LEFT JOIN individual_user i ON i.account_id = a.account_id
+LEFT JOIN provider p ON p.account_id = a.account_id
+WHERE u.user_id <= 7 OR i.customer_id = 2 OR p.provider_id IN (1, 2);
 
 INSERT INTO team (team_id, organization_id, name) VALUES (3, 1, 'Destek');
 INSERT INTO project (project_id, customer_id, name) VALUES
@@ -52,7 +53,8 @@ INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES
 INSERT INTO team_project (team_id, project_id, organization_id) VALUES (3, 4, 1);
 
 -- ---- Sağlayıcılar ve modeller ------------------------------------------------------------------------------------------
-INSERT INTO account (account_type, email, password_hash) VALUES ('provider', 'ops@openlab.example', @sample_pw);
+INSERT INTO account (account_type, email) VALUES ('provider', 'ops@openlab.example');
+INSERT INTO account_credential (account_id, password_hash) VALUES (LAST_INSERT_ID(), @sample_pw);
 INSERT INTO provider (provider_id, account_id, name, max_instances)
   SELECT 3, account_id, 'Açık Model Lab', 8 FROM account WHERE email = 'ops@openlab.example';
 -- Açık Model Lab kendi sunucusunu bağlamış gibi: adres yerel llama-server'ı gösterir (OpenAI uyumlu). Böylece yerel
@@ -72,15 +74,17 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
   (10, 4, 0.08000000, 0.32000000, 0.01000000, DATE(UTC_TIMESTAMP()) + INTERVAL 20 DAY);
 
 -- ---- API anahtarları ve MCP bağlantıları -----------------------------------------------------------------------------
--- Kurumsal anahtarların sahibi bir üyedir (en çok harcayanlar raporu buna dayanır); bireysel anahtarda sahip NULL.
-INSERT INTO api_key (key_id, project_id, owner_user_id, label, key_hash, key_hint) VALUES
-  (10, 1, 4, 'prod-gateway', SHA2('sample-prod-gateway', 256), 'p9k2'),
-  (11, 1, 2, 'platform-ci', SHA2('sample-platform-ci', 256), 'c41x'),
-  (12, 2, 3, 'notebooks', SHA2('sample-notebooks', 256), 'n7b3'),
-  (13, 4, 5, 'support-bot', SHA2('sample-support-bot', 256), 's2t8'),
-  (14, 2, 6, 'eval-runner', SHA2('sample-eval-runner', 256), 'e5v1'),
-  (15, 3, NULL, 'laptop', SHA2('sample-laptop', 256), 'l0p4'),
-  (16, 5, NULL, 'thesis', SHA2('sample-thesis', 256), 't6h9');
+-- Kurumsal anahtarların sahibi bir üyedir (en çok harcayanlar raporu buna dayanır); bireysel anahtar için sahiplik satırı yoktur.
+INSERT INTO api_key (key_id, project_id, label, key_hash, key_hint) VALUES
+  (10, 1, 'prod-gateway', SHA2('sample-prod-gateway', 256), 'p9k2'),
+  (11, 1, 'platform-ci', SHA2('sample-platform-ci', 256), 'c41x'),
+  (12, 2, 'notebooks', SHA2('sample-notebooks', 256), 'n7b3'),
+  (13, 4, 'support-bot', SHA2('sample-support-bot', 256), 's2t8'),
+  (14, 2, 'eval-runner', SHA2('sample-eval-runner', 256), 'e5v1'),
+  (15, 3, 'laptop', SHA2('sample-laptop', 256), 'l0p4'),
+  (16, 5, 'thesis', SHA2('sample-thesis', 256), 't6h9');
+INSERT INTO api_key_owner (key_id, owner_user_id) VALUES
+  (10, 4), (11, 2), (12, 3), (13, 5), (14, 6);
 
 INSERT INTO mcp_connection (project_id, name, server_url, is_enabled) VALUES
   (4, 'Yardım merkezi', 'https://help.workspace.example/mcp', TRUE),
