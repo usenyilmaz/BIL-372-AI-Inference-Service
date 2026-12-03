@@ -42,7 +42,8 @@ CALL t_eq('yapi: alti tablo InnoDB ve utf8mb4_0900_ai_ci',
 CALL t_eq('yapi: adlandirilmis CHECK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'CHECK'
-     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '19');
+     AND table_name IN ('provider', 'ai_model', 'model_price', 'api_key', 'mcp_connection', 'inference_request')), '20');
+CALL t_err('model baglam penceresi en az 512 token', 'UPDATE ai_model SET context_length=511 WHERE model_id=1', 3819);
 CALL t_eq('yapi: adlandirilmis FK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'
