@@ -1,17 +1,21 @@
 /* Genel bakış: kullanım ve maliyet paneli — sahibi: Yavuz Selim Oktar.
-   Yalnızca InferenceRequest kayıtlarını okur; kendi tablosu yoktur. */
+   Yalnızca InferenceRequest kayıtlarını okur; kendi tablosu yoktur. Toplamlar sunucudaki kullanım özetinden
+   (U.usageOf), seçili ayın günlük sayıları ve son istekler gerektiğinde sunucudan gelir (#66). */
 (() => {
   'use strict';
   const U = window.UKUS;
   const { D, state, escape, money, num, pct, compact, icon, ist, monthKey, MONTHS, monthLabel, currentPeriod, shiftMonth, notice, emptyRow, pageHeader, render } = U;
-  const { usage, customerLogs, logMonths, logsTable, providerMark } = U;
+  const { usageOf, usageRows, logMonths, logsTable, providerMark } = U;
+  const repaint = () => { if (state.page === 'overview') render(); };
 
   function overview(){
     const f=state.filters, months=[...new Set([currentPeriod(),...logMonths()])].sort().reverse();
-    const scoped=customerLogs().filter(l=>f.overviewProject==='all'||l.project===f.overviewProject);
-    const inPeriod=key=>scoped.filter(l=>key==='all'||monthKey(l.createdAt)===key);
-    const logs=inPeriod(f.overviewMonth), u=usage(logs);
-    const prevKey=f.overviewMonth==='all'?null:shiftMonth(f.overviewMonth,-1), prev=prevKey&&months.includes(prevKey)?usage(inPeriod(prevKey)):null;
+    const scope=month=>({month,project:f.overviewProject}), u=usageOf(scope(f.overviewMonth));
+    const prevKey=f.overviewMonth==='all'?null:shiftMonth(f.overviewMonth,-1), prev=prevKey&&months.includes(prevKey)?usageOf(scope(prevKey)):null;
+    const filter=new URLSearchParams(f.overviewProject==='all'?{}:{projectId:f.overviewProject});
+    if(f.overviewMonth!=='all') filter.set('month',f.overviewMonth);
+    const recentUrl=`/api/requests?pageSize=5&${filter}`, recent=U.remote('overview-recent',recentUrl,recentUrl,repaint);
+    state.recentLogs=(recent?.items||[]).map(U.toLog);
     const cacheRate=u=>u.input?u.cache/u.input*100:0;
     const change=(cur,old)=>!prev?'':old?`${cur>=old?'+':'−'}${pct(Math.abs(cur/old-1)*100)}`:'';
     const stats=[
@@ -22,14 +26,15 @@
     ];
     // Daily bars for a month, monthly bars for all time.
     let buckets;
-    if(f.overviewMonth==='all') buckets=months.slice().reverse().map(k=>[MONTHS[Number(k.slice(5))-1].slice(0,3),monthLabel(k),logs.filter(l=>monthKey(l.createdAt)===k).length]);
+    if(f.overviewMonth==='all') buckets=months.slice().reverse().map(k=>[MONTHS[Number(k.slice(5))-1].slice(0,3),monthLabel(k),usageOf(scope(k)).requests]);
     else { const [y,m]=f.overviewMonth.split('-').map(Number), days=new Date(Date.UTC(y,m,0)).getUTCDate(), counts=Array(days).fill(0);
-      for(const l of logs) counts[ist(l.createdAt).getUTCDate()-1]++;
+      const dailyUrl=`/api/requests/daily?${filter}`;
+      for(const d of U.remote('overview-daily',dailyUrl,dailyUrl,repaint)||[]) counts[Number(d.day.slice(8))-1]=d.requests;
       buckets=counts.map((c,i)=>[String(i+1),`${i+1} ${MONTHS[m-1]}`,c]); }
     const peak=Math.max(1,...buckets.map(b=>b[2])), every=Math.ceil(buckets.length/8);
-    const byModel=D.models.map(m=>[m,logs.filter(l=>l.model===m.id).reduce((s,l)=>s+l.input+l.output,0)]).filter(([,t])=>t>0).sort((a,b)=>b[1]-a[1]);
+    const byModel=D.models.map(m=>{const mu=usageOf({...scope(f.overviewMonth),model:m.id});return [m,mu.input+mu.output];}).filter(([,t])=>t>0).sort((a,b)=>b[1]-a[1]);
     const totalTokens=byModel.reduce((s,[,t])=>s+t,0);
-    const byProject=U.visibleProjects().map(p=>[p,usage(logs.filter(l=>l.project===p.id))]).filter(([,pu])=>pu.requests||f.overviewProject==='all');
+    const byProject=U.visibleProjects().filter(p=>f.overviewProject==='all'||p.id===f.overviewProject).map(p=>[p,usageOf({month:f.overviewMonth,project:p.id})]).filter(([,pu])=>pu.requests||f.overviewProject==='all');
     const periodLabel=f.overviewMonth==='all'?'Tüm dönemler':monthLabel(f.overviewMonth);
     const granularity=f.overviewMonth==='all'?'Aylık':'Günlük';
     return [
@@ -46,7 +51,7 @@
       `\n      <section class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Proje bazında kullanım</h2><span class="muted small">${periodLabel}</span></div>`,
       '<div class="table-wrap"><table><thead><tr><th>Proje</th><th>İstek</th><th>Giriş / çıkış token</th><th>Cache hit</th><th>Hata</th><th>Maliyet</th></tr></thead>',
       `<tbody>${byProject.map(([p,pu])=>`<tr data-project-usage="${escape(p.id)}"><td><div class="row"><span class="project-dot ${p.color}"></span>${escape(p.name)}</div></td><td class="mono">${num(pu.requests)}</td><td class="mono">${compact(pu.input)} <span class="muted">/</span> ${compact(pu.output)}</td><td class="mono">${compact(pu.cache)}</td><td class="mono">${num(pu.errors)}</td><td class="mono">${money(pu.cost)}</td></tr>`).join('')||emptyRow(6,'Bu dönemde kullanım yok.')}</tbody></table></div></section>`,
-      `\n      <section class="panel"><div class="panel-head"><h2>Son inference istekleri</h2><button class="context-link" data-page="logs">Tüm kayıtlar ${icon('external')}</button></div>${logsTable(logs.slice(0,5))}</section>`
+      `\n      <section class="panel"><div class="panel-head"><h2>Son inference istekleri</h2><button class="context-link" data-page="logs">Tüm kayıtlar ${icon('external')}</button></div>${recent?logsTable(state.recentLogs):'<p class="muted small" style="padding:16px 20px">Son istekler yükleniyor…</p>'}</section>`
     ].join('');
   }
 

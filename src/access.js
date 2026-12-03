@@ -9,7 +9,7 @@
 
   const keyById = id => state.keys.find(k => k.id === id);
   const activeKeys = projectId => state.keys.filter(k => k.project === projectId && !k.revokedAt);
-  const keyUsage = id => { const used = state.logs.filter(l => l.key === id); return { count: used.length, cost: used.reduce((s, l) => s + U.cost(l), 0), last: used.reduce((a, l) => !a || l.createdAt > a ? l.createdAt : a, null) }; };
+  const keyUsage = id => { const u = U.usageOf({ key: id }); return { count: u.requests, cost: u.cost, last: u.lastAt }; };
   const sameName = (a, b) => a.toLocaleLowerCase('tr') === b.toLocaleLowerCase('tr');
   const viewer = () => U.user.role === 'viewer';
   // Sunucu adresinde kimlik bilgisi olamaz (sp_mcp_connection_add de denetler); düz HTTP yalnızca yerel geliştirmede.

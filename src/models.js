@@ -85,7 +85,7 @@
       ['Bağlam penceresi', m => contextText(m)],
       ['Giriş / 1M', m => priced(m.id, 'input')], ['Çıkış / 1M', m => priced(m.id, 'output')], ['Cache hit / 1M', m => priced(m.id, 'cache')],
       ['Fiyat dönemi', m => priceAt(m.id) ? `${fmtDate(priceAt(m.id).validFrom)}’den beri` : '—'],
-      ['Kullanımın', m => `${num(state.logs?.filter(l => l.model === m.id).length || 0)} istek`]
+      ['Kullanımın', m => `${num(U.usageOf({ model: m.id }).requests)} istek`]
     ];
     openModal('Modelleri yan yana karşılaştır', [
       '<p>Fiyatlar USD / 1M token.</p>',

@@ -5,7 +5,9 @@ GET    /api/models/{id}/prices               modelin bütün fiyat dönemleri (e
 GET    /api/keys[?projectId=]                hesabın görebildiği anahtarlar (düz anahtar hiç dönmez)
 POST   /api/keys                             yeni anahtar; düz anahtar yalnızca bu cevapta bir kez döner
 DELETE /api/keys/{id}                        anahtarı iptal eder (sp_api_key_revoke; geri alınamaz)
-GET    /api/requests                         istek kayıtları: proje, model, durum, tarih filtresi; sayfa (20, en çok 1000)
+GET    /api/requests                         istek kayıtları: proje, model, durum, tarih, dönem, arama; sayfa (20, en çok 1000)
+GET    /api/requests/summary                 dönem × anahtar × model kullanım özeti (genel bakış, kartlar, anahtarlar)
+GET    /api/requests/daily?month=            dönemde gün başına istek sayısı (genel bakış grafiği)
 
 Yetki: müşteri her zaman oturumdan. Kurumsal geliştirici/görüntüleyici yalnızca takımlarının projelerini görür;
 görüntüleyici anahtar oluşturamaz ve iptal edemez; geliştirici yalnızca kendi anahtarını iptal eder; yönetici ve
@@ -27,6 +29,7 @@ from . import keys, queries, scope
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 PAGE_SIZE = 20
+PERIOD = r"^[0-9]{4}-(0[1-9]|1[0-2])$"  # YYYY-MM
 
 # Decimal JSON'a str() ile yazılır ve sıfır "0E-8" olur; tutarlar sabit ondalıkla ("0.00000000") döner.
 Amount = Annotated[Decimal, PlainSerializer(lambda value: format(value, "f"), return_type=str)]
@@ -114,6 +117,29 @@ class RequestPage(BaseModel):
     total: int
     page: int
     pageSize: int
+
+
+class UsageRow(BaseModel):
+    period: str  # 'YYYY-MM', Europe/Istanbul
+    keyId: int
+    projectId: int
+    modelId: int
+    modelName: str
+    providerName: str
+    requests: int
+    success: int
+    errors: int
+    cancelled: int
+    inputTokens: int
+    outputTokens: int
+    cacheHitTokens: int
+    cost: Amount  # yalnızca başarılı istekler
+    lastAt: datetime
+
+
+class DailyCount(BaseModel):
+    day: str  # 'YYYY-MM-DD', Europe/Istanbul
+    requests: int
 
 
 def rows(conn, sql: str, args: tuple) -> list[dict]:
@@ -243,6 +269,8 @@ def requests(
     status: Literal["running", "success", "error", "cancelled"] | None = None,
     dateFrom: date | None = Query(default=None, alias="from"),
     dateTo: date | None = Query(default=None, alias="to"),
+    month: str | None = Query(default=None, pattern=PERIOD),
+    q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1, le=100000),
     pageSize: int = Query(default=PAGE_SIZE, ge=1, le=1000),
     user=Depends(session.current_user),
@@ -267,8 +295,33 @@ def requests(
         to_at,
         pageSize,
         (page - 1) * pageSize,
+        month,
+        (q or "").strip() or None,
     )
     return RequestPage(items=result["items"], total=result["total"], page=page, pageSize=pageSize)
+
+
+def member_scope(user):
+    return scope.member_id(user) if scope.team_limited(user) else None
+
+
+# Özetler sunucuda toplanır: arayüz bütün istek satırlarını indirmez (#66).
+@router.get("/requests/summary", response_model=list[UsageRow])
+def request_summary(user=Depends(session.current_user), conn=Depends(connection)):
+    return queries.request_summary(conn, session.customer_id(user), member_scope(user))
+
+
+@router.get("/requests/daily", response_model=list[DailyCount])
+def request_daily(
+    month: str = Query(pattern=PERIOD),
+    projectId: int | None = Query(default=None, gt=0),
+    user=Depends(session.current_user),
+    conn=Depends(connection),
+):
+    customer = session.customer_id(user)
+    if projectId is not None:
+        scope.project(conn, user, projectId)
+    return queries.request_daily(conn, customer, member_scope(user), month, projectId)
 
 
 def install(app) -> None:

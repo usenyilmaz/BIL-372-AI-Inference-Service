@@ -29,9 +29,20 @@
   const usage = logs => logs.reduce((u, l) => { u.requests++; u.input += l.input; u.output += l.output; u.cache += l.cache; u.cost += cost(l); if (l.status === 'error') u.errors++; if (l.status === 'cancelled') u.cancelled++; return u; }, { requests: 0, input: 0, output: 0, cache: 0, cost: 0, errors: 0, cancelled: 0 });
   const STATUS = { running: ['Çalışıyor', 'warn'], success: ['Başarılı', ''], error: ['Hata', 'error'], cancelled: ['İptal edildi', 'muted'] };
   const statusView = l => `<span class="status ${STATUS[l.status][1]}"><span class="dot"></span>${STATUS[l.status][0]}</span>`;
-  const customerLogs = () => state.logs;
-  const logMonths = () => [...new Set(customerLogs().map(l => monthKey(l.createdAt)))].sort().reverse();
+  const customerLogs = () => state.logs;   // yalnızca bu sekmede akan istekler; sunucu kayıtları sayfa sayfa gelir (#66)
+  // Kullanım özeti (/api/requests/summary): dönem × anahtar × model satırları. filter alanları 'all' ya da kimliktir.
+  const usageRows = ({ month = 'all', project = 'all', model: modelId = 'all', key = 'all' } = {}) => (state.usage || []).filter(r =>
+    (month === 'all' || r.period === month) && (project === 'all' || r.project === project)
+    && (modelId === 'all' || r.model === modelId) && (key === 'all' || r.key === key));
+  const usageOf = filter => usageRows(filter).reduce((u, r) => {
+    u.requests += r.requests; u.success += r.success; u.errors += r.errors; u.cancelled += r.cancelled;
+    u.input += r.input; u.output += r.output; u.cache += r.cache; u.cost += r.cost;
+    if (!u.lastAt || r.lastAt > u.lastAt) u.lastAt = r.lastAt;
+    return u;
+  }, { requests: 0, success: 0, errors: 0, cancelled: 0, input: 0, output: 0, cache: 0, cost: 0, lastAt: null });
+  const logMonths = () => [...new Set((state.usage || []).map(r => r.period))].sort().reverse();
   const LOG_PAGE_SIZE = 20;
+  let searchTimer = null;
   const session = () => state.sessions.find(x => x.id === state.currentSession);
   const sessionPending = () => state.pending.get(state.currentSession);
   const served = () => state.inference?.servedModel;
@@ -333,20 +344,29 @@ print(response.choices[0].message.content)`;
       `<tbody>${items.length ? items.map(logRow).join('') : emptyRow(7)}</tbody></table></div>`
     ].join('');
   }
-  function filteredLogs() {
-    const f = state.filters, q = f.logSearch.toLocaleLowerCase('tr');
-    return customerLogs().filter(l => (f.logStatus === 'all' || l.status === f.logStatus)
-      && (f.logProject === 'all' || l.project === f.logProject)
-      && (f.logModel === 'all' || l.model === f.logModel)
-      && (f.logMonth === 'all' || monthKey(l.createdAt) === f.logMonth)
-      && `${l.id} ${modelName(l)} ${U.project(l.project)?.name || ''} ${keyName(l)}`.toLocaleLowerCase('tr').includes(q));
+  // Kayıt listesi sunucuda süzülür ve sayfalanır; ekran yalnızca görünen sayfayı tutar.
+  function logQuery(page, size) {
+    const f = state.filters, q = new URLSearchParams({ page: String(page + 1), pageSize: String(size) });
+    if (f.logStatus !== 'all') q.set('status', f.logStatus);
+    if (f.logProject !== 'all') q.set('projectId', f.logProject);
+    if (f.logModel !== 'all') q.set('modelId', f.logModel);
+    if (f.logMonth !== 'all') q.set('month', f.logMonth);
+    if (f.logSearch.trim()) q.set('q', f.logSearch.trim());
+    return '/api/requests?' + q;
   }
+  // Bu sekmede akan istek, süzgece uyuyorsa ilk sayfanın başında canlı kaydıyla görünür.
+  const liveLogs = () => {
+    const f = state.filters;
+    return customerLogs().filter(l => l.status === 'running' && (f.logStatus === 'all' || f.logStatus === 'running')
+      && (f.logProject === 'all' || l.project === f.logProject) && (f.logModel === 'all' || l.model === f.logModel));
+  };
+  const loadedLogs = () => [...customerLogs(), ...(state.logPage?.items || []), ...(state.recentLogs || [])];
   function logs() {
-    const f = state.filters, used = new Set(state.logs.map(l => l.model));
+    const f = state.filters, used = new Set((state.usage || []).map(r => r.model));
     return [
       pageHeader('GÖZLEMLE / İSTEK KAYITLARI', 'Inference kayıtları', 'Model, token, cache hit, süre ve maliyet detayları.', `<button class="btn" data-action="export-logs">${icon('download')} CSV indir</button>`),
       notice('Her istek başladığı anda “Çalışıyor” olarak kaydedilir; yalnızca başarılı istekler ücretlendirilir. Hata veren ve iptal edilen istekler 0 tutarla kalır.'),
-      `<div class="filter-bar"><div class="search">${icon('search')}<input id="log-search" type="text" aria-label="İstek kaydı ara" placeholder="İstek ID veya model ara…" value="${escape(f.logSearch)}"></div>`,
+      `<div class="filter-bar"><div class="search">${icon('search')}<input id="log-search" type="text" aria-label="İstek kaydı ara" placeholder="İstek ID, model, proje veya anahtar ara…" value="${escape(f.logSearch)}"></div>`,
       `<select id="log-project" aria-label="Proje filtresi"><option value="all">Tüm projeler</option>${U.projectOptions(f.logProject)}</select>`,
       `<select id="log-model" aria-label="Model filtresi"><option value="all">Tüm modeller</option>${D.models.filter(m => used.has(m.id) || isActiveModel(m)).map(m => `<option value="${m.id}" ${f.logModel === m.id ? 'selected' : ''}>${escape(m.name)}</option>`).join('')}</select>`,
       `<select id="log-month" aria-label="Dönem filtresi"><option value="all">Tüm dönemler</option>${logMonths().map(k => `<option value="${k}" ${f.logMonth === k ? 'selected' : ''}>${monthLabel(k)}</option>`).join('')}</select>`,
@@ -355,17 +375,21 @@ print(response.choices[0].message.content)`;
     ].join('');
   }
   function logsResult() {
-    const list = filteredLogs(), pages = Math.max(1, Math.ceil(list.length / LOG_PAGE_SIZE)), page = Math.min(state.filters.logPage, pages - 1), from = page * LOG_PAGE_SIZE;
-    state.filters.logPage = page;
+    const page = state.filters.logPage, url = logQuery(page, LOG_PAGE_SIZE);
+    const data = U.remote('logs', url, url, () => refreshLogs());
+    if (!data) return `${logsTable(page === 0 ? liveLogs() : [])}<div class="table-footer" data-log-loading><span>Kayıtlar yükleniyor…</span></div>`;
+    const items = data.items.map(U.toLog), live = page === 0 ? liveLogs().filter(l => !items.some(x => x.id === l.id)) : [];
+    state.logPage = { items };
+    const total = data.total, pages = Math.max(1, Math.ceil(total / LOG_PAGE_SIZE)), from = page * LOG_PAGE_SIZE;
     return [
-      logsTable(list.slice(from, from + LOG_PAGE_SIZE)),
-      `<div class="table-footer" data-log-total="${list.length}"><span>${list.length ? `${from + 1}–${Math.min(from + LOG_PAGE_SIZE, list.length)} / ` : ''}${num(list.length)} kayıt</span>`,
+      logsTable([...live, ...items]),
+      `<div class="table-footer" data-log-total="${total}"><span>${total ? `${from + 1}–${Math.min(from + LOG_PAGE_SIZE, total)} / ` : ''}${num(total)} kayıt</span>`,
       `<div class="row gap-sm"><button class="btn" data-log-page="prev" ${page === 0 ? 'disabled' : ''}>Önceki</button><span class="mono">${page + 1} / ${pages}</span><button class="btn" data-log-page="next" ${page >= pages - 1 ? 'disabled' : ''}>Sonraki</button></div></div>`
     ].join('');
   }
-  function refreshLogs() { $('#log-results').innerHTML = logsResult(); }
+  function refreshLogs() { const el = $('#log-results'); if (el) el.innerHTML = logsResult(); }
   function logDetail(id) {
-    const l = state.logs.find(l => l.id === id) || state.sessions.flatMap(s => s.requests).find(l => l.id === id); if (!l) return;
+    const l = loadedLogs().find(l => l.id === id) || state.sessions.flatMap(s => s.requests).find(l => l.id === id); if (!l) return;
     const m = model(l.model), price = priceById(l.priceId), key = U.keyById(l.key);
     const rows = [
       ['Proje', escape(U.project(l.project)?.name || '—')],
@@ -393,19 +417,29 @@ print(response.choices[0].message.content)`;
       statusNote ? notice(statusNote) : ''
     ].join(''));
   }
-  function exportLogs() {
+  // CSV, süzgece uyan kayıtları sunucudan 1000'erlik sayfalarla alır; çok büyük sonuçta ilk EXPORT_LIMIT kayıt yazılır.
+  const EXPORT_LIMIT = 10000;
+  async function exportLogs() {
+    const list = [];
+    let total = 0;
+    for (let page = 0; list.length < EXPORT_LIMIT; page++) {
+      const data = await U.api(logQuery(page, 1000));
+      total = data.total;
+      list.push(...data.items.map(U.toLog));
+      if (list.length >= total || !data.items.length) break;
+    }
     const rows = [
       ['request_id', 'project', 'api_key', 'model', 'created_at_utc', 'input_tokens', 'output_tokens', 'cache_hit_tokens', 'duration_ms', 'cost_usd', 'status'],
-      ...filteredLogs().map(l => [l.id, U.project(l.project)?.name || '', keyName(l), modelName(l), l.createdAt, l.input, l.output, l.cache, l.duration ?? '', cost(l).toFixed(8), l.status])
+      ...list.map(l => [l.id, U.project(l.project)?.name || '', keyName(l), modelName(l), l.createdAt, l.input, l.output, l.cache, l.duration ?? '', cost(l).toFixed(8), l.status])
     ];
     const csv = '﻿' + rows.map(r => r.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = 'ukus-inference-kayitlari.csv'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('Filtrelenen kayıtlar CSV olarak indirildi.');
+    toast(total > list.length ? `Filtrelenen ${num(total)} kaydın ilk ${num(list.length)} tanesi CSV olarak indirildi.` : 'Filtrelenen kayıtlar CSV olarak indirildi.');
   }
 
-  U.provide({ cost, usage, customerLogs, logMonths, logsTable, openPlayground, readEvents });
+  U.provide({ cost, usage, usageRows, usageOf, customerLogs, logMonths, logsTable, openPlayground, readEvents });
 
   U.register({
     state: { tab: 'chat', draft: '', sessions: [], currentSession: null, pending: new Map(), temperature: 0.7, maxTokens: 1024, logs: [], inference: null },
@@ -423,7 +457,7 @@ print(response.choices[0].message.content)`;
       if (!s?.saved || !window.confirm('Bu sohbet silinsin mi?')) return;
       await U.api('/api/chat/sessions/' + encodeURIComponent(s.id), { method: 'DELETE' });
       state.sessions = state.sessions.filter(item => item.id !== s.id); state.currentSession = null; render();
-    }), 'select-model': chooseModel, 'new-chat': newChat, 'stop': stop, 'copy-code': () => copy(apiCode()), 'export-logs': exportLogs },
+    }), 'select-model': chooseModel, 'new-chat': newChat, 'stop': stop, 'copy-code': () => copy(apiCode()), 'export-logs': U.act(exportLogs) },
     click: {
       tab: id => { state.tab = id; render(); },
       session: U.act(restoreSession),
@@ -437,7 +471,8 @@ print(response.choices[0].message.content)`;
     forms: { chat: () => sendMessage($('#prompt').value) },
     input: {
       '#prompt': el => { state.draft = el.value; },
-      '#log-search': el => { state.filters.logSearch = el.value; state.filters.logPage = 0; refreshLogs(); },
+      // Arama her tuşta değil, yazma durunca sunucuya gider.
+      '#log-search': el => { state.filters.logSearch = el.value; state.filters.logPage = 0; clearTimeout(searchTimer); searchTimer = setTimeout(refreshLogs, 250); },
       '#temperature': el => { state.temperature = Number(el.value); el.nextElementSibling.value = el.value; }
     },
     change: {

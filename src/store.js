@@ -18,15 +18,40 @@
   const ROLE = { admin: 'Yönetici', developer: 'Geliştirici', viewer: 'Görüntüleyici' };
   const optional = promise => promise.catch(() => null);   // yetkinin yetmediği ek bilgi (ör. görüntüleyici) boş kalır
 
-  // İstek kayıtları 1000'erlik sayfalarla, toplam kadar okunur (genel bakış, maliyetler ve faturalar bunlardan hesaplanır).
-  async function allRequests() {
-    const items = [];
-    for (let page = 1; ; page++) {
-      const result = await api(`/api/requests?page=${page}&pageSize=1000`);
-      items.push(...result.items);
-      if (items.length >= result.total || !result.items.length) return items;
+  // İstek satırları toplu indirilmez (#66): genel bakış, kartlar ve anahtarlar sunucudaki özetten (/api/requests/summary)
+  // hesaplanır; kayıt listesi ve son istekler gerektiğinde sayfa sayfa istenir (U.remote).
+  const remotes = new Map();
+  // slot için key'e ait yanıt geldiyse onu döner; gelmediyse isteği bir kez başlatır, yanıt gelince onData çağrılır.
+  function remote(slot, key, url, onData) {
+    const r = remotes.get(slot) || {};
+    remotes.set(slot, r);
+    if (r.key === key) return r.data;
+    if (r.pending !== key) {
+      r.pending = key;
+      api(url).then(data => {
+        if (r.pending !== key || remotes.get(slot) !== r) return;
+        Object.assign(r, { key, data, pending: null });
+        onData(data);
+      }).catch(error => { if (r.pending === key) r.pending = null; if (U.user) U.toast(error.message || 'Kayıtlar alınamadı.'); });
     }
+    return undefined;
   }
+  // Sunucu kaydı → ekran kaydı (istek kayıtları ve son istekler).
+  const toLog = r => {
+    const modelId = id(r.modelId);
+    return {
+      id: id(r.id), project: id(r.projectId), key: id(r.keyId), keyLabel: r.keyLabel, model: modelId,
+      providerId: D.models.find(m => m.id === modelId)?.providerId, createdAt: r.createdAt, finishedAt: r.finishedAt,
+      input: r.inputTokens, output: r.outputTokens, cache: r.cacheHitTokens, duration: r.durationMs,
+      status: r.status, errorCode: r.errorCode, served: r.servedModel, realCost: amount(r.cost),
+      priceId: periodAt(modelId, r.createdAt)?.id
+    };
+  };
+  const toUsage = r => ({
+    period: r.period, key: id(r.keyId), project: id(r.projectId), model: id(r.modelId), requests: r.requests, success: r.success,
+    errors: r.errors, cancelled: r.cancelled, input: r.inputTokens, output: r.outputTokens, cache: r.cacheHitTokens,
+    cost: amount(r.cost), lastAt: r.lastAt
+  });
 
   // Katalog modeli → ekran modeli. Sağlayıcı rengi ve harfi kimlikten türetilir (aynı sağlayıcı hep aynı renk).
   const toModel = (m, active = true) => ({
@@ -52,8 +77,8 @@
 
   async function customer(user) {
     const org = user.kind === 'organization', admin = user.role === 'admin';
-    const [projects, keys, connections, models, requests, config] = await Promise.all([
-      api('/api/projects'), api('/api/keys'), api('/api/mcp/connections'), api('/api/models'), allRequests(),
+    const [projects, keys, connections, models, summary, config] = await Promise.all([
+      api('/api/projects'), api('/api/keys'), api('/api/mcp/connections'), api('/api/models'), api('/api/requests/summary'),
       optional(api('/api/inference/config'))
     ]);
     const [orgInfo, teams, members, subscription, discounts, invoices, balance, history] = await Promise.all([
@@ -75,23 +100,13 @@
 
     state.providers = [...new Map(models.map(m => [id(m.providerId), { id: id(m.providerId), name: m.providerName }])).values()];
     await catalog(models.map(m => toModel(m)), modelId => api(`/api/models/${modelId}/prices`));
-    rememberRetired(requests);
+    rememberRetired(summary);
     if (!D.models.some(m => m.id === state.model && m.active)) state.model = D.models.find(m => m.active)?.id ?? null;
     state.inference = config || { servedModel: null };
 
-    const running = [...state.pending.values()].map(p => p.log.id);
-    state.logs = requests.map(r => {
-      const modelId = id(r.modelId);
-      return {
-        id: id(r.id), project: id(r.projectId), key: id(r.keyId), keyLabel: r.keyLabel, model: modelId,
-        providerId: D.models.find(m => m.id === modelId)?.providerId, createdAt: r.createdAt, finishedAt: r.finishedAt,
-        input: r.inputTokens, output: r.outputTokens, cache: r.cacheHitTokens, duration: r.durationMs,
-        status: r.status, errorCode: r.errorCode, served: r.servedModel, realCost: amount(r.cost),
-        priceId: periodAt(modelId, r.createdAt)?.id
-      };
-    }).filter(l => !running.includes(l.id) || l.status !== 'running');
-    // Bu sekmede akmakta olan istek, sunucudaki kaydının yerine kendi canlı kaydıyla gösterilir.
-    state.logs.unshift(...[...state.pending.values()].map(p => p.log));
+    state.usage = summary.map(toUsage);
+    // state.logs yalnızca bu sekmede akmakta olan istekleri tutar; sunucudaki kayıtlar sayfa sayfa gelir.
+    state.logs = [...state.pending.values()].map(p => p.log);
 
     const current = subscription?.current;
     state.subscriptions = (subscription?.history || []).map(s => ({ id: id(s.id), customer: customerId, plan: s.plan, startedAt: s.startedAt, endedAt: s.endedAt }));
@@ -135,6 +150,7 @@
 
   async function load() {
     const user = U.user;
+    remotes.clear();   // yazmadan sonra kayıt sayfaları ve günlük sayılar yeniden istenir
     if (user.customerId) { await customer(user); await U.historyLoad(); }
     else if (user.kind === 'provider') await provider();
     else await admin();
@@ -145,5 +161,5 @@
     if (U.user) U.render();
   }
 
-  U.provide({ load, reload });
+  U.provide({ load, reload, remote, toLog });
 })();

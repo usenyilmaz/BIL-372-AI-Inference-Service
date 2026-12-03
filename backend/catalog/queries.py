@@ -65,6 +65,18 @@ def insert_api_key(conn, project_id: int, owner_user_id: int | None, label: str,
         raise
 
 
+def _request_scope(customer_id: int, member_user_id: int | None) -> tuple[list[str], list]:
+    """İstek sorgularının ortak kapsamı: müşterinin projeleri; member_user_id verilirse yalnızca üyenin takımlarınınki."""
+    where, args = ["p.customer_id = %s"], [customer_id]
+    if member_user_id is not None:
+        where.append(
+            "EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
+            " WHERE tp.project_id = p.project_id AND ut.user_id = %s)"
+        )
+        args.append(member_user_id)
+    return where, args
+
+
 def list_requests(
     conn,
     customer_id: int,
@@ -76,20 +88,17 @@ def list_requests(
     to_at,
     limit: int,
     offset: int,
+    period: str | None = None,
+    search: str | None = None,
 ) -> dict:
     """İstek kayıtları: {"total", "items"}; en yeni önce, sayfa sayfa.
 
-    member_user_id verilirse yalnızca o üyenin takımlarının projeleri. project_id, model_id, status, from_at, to_at
-    None ise filtre yoktur; tarih aralığı [from_at, to_at) created_at'e uygulanır. total sayfadan bağımsızdır.
-    durationMs: finished_at − created_at (ms), çalışan istekte None.
+    member_user_id verilirse yalnızca o üyenin takımlarının projeleri. project_id, model_id, status, from_at, to_at,
+    period ('YYYY-MM', Europe/Istanbul dönemi) ve search None ise filtre yoktur; tarih aralığı [from_at, to_at)
+    created_at'e uygulanır. search istek numarasıyla tam, model, proje ya da anahtar adıyla kısmi eşleşir.
+    total sayfadan bağımsızdır. durationMs: finished_at − created_at (ms), çalışan istekte None.
     """
-    where, args = ["p.customer_id = %s"], [customer_id]
-    if member_user_id is not None:
-        where.append(
-            "EXISTS (SELECT 1 FROM team_project tp JOIN org_user_team ut ON ut.team_id = tp.team_id"
-            " WHERE tp.project_id = p.project_id AND ut.user_id = %s)"
-        )
-        args.append(member_user_id)
+    where, args = _request_scope(customer_id, member_user_id)
     if project_id is not None:
         where.append("p.project_id = %s")
         args.append(project_id)
@@ -105,17 +114,25 @@ def list_requests(
     if to_at is not None:
         where.append("r.created_at < %s")
         args.append(to_at)
-    source = (
-        " FROM inference_request r"
-        " JOIN api_key k      ON k.key_id = r.key_id"
-        " JOIN project p      ON p.project_id = k.project_id"
+    if period is not None:
+        where.append("r.created_at >= fn_billing_period_start(%s) AND r.created_at < fn_billing_period_end(%s)")
+        args += [period, period]
+    if search:
+        like = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append("(r.request_id = %s OR m.name LIKE %s OR p.name LIKE %s OR k.label LIKE %s)")
+        args += [int(search) if search.isdigit() else 0, like, like, like]
+    keys = " FROM inference_request r JOIN api_key k ON k.key_id = r.key_id JOIN project p ON p.project_id = k.project_id"
+    models = (
         " JOIN model_price mp ON mp.price_id = r.price_id"
         " JOIN ai_model m     ON m.model_id = mp.model_id"
         " JOIN provider pr    ON pr.provider_id = m.provider_id"
-        " WHERE " + " AND ".join(where)
     )
+    condition = " WHERE " + " AND ".join(where)
+    # Her isteğin fiyat dönemi, modeli ve sağlayıcısı vardır (NOT NULL yabancı anahtarlar); bu birleştirmeler satır
+    # sayısını değiştirmez. Sayım yalnızca model ya da arama süzgecinde onlara ihtiyaç duyar.
+    count_source = keys + (models if model_id is not None or search else "") + condition
     with conn.cursor() as cur:
-        cur.execute("SELECT COUNT(*) AS total" + source, args)
+        cur.execute("SELECT COUNT(*) AS total" + count_source, args)
         total = cur.fetchone()["total"]
         cur.execute(
             "SELECT r.request_id AS id, p.project_id AS projectId, p.name AS projectName,"
@@ -127,11 +144,82 @@ def list_requests(
             " r.input_tokens AS inputTokens, r.output_tokens AS outputTokens, r.cache_hit_tokens AS cacheHitTokens,"
             " r.cost, r.created_at AS createdAt, r.finished_at AS finishedAt,"
             " CAST(TIMESTAMPDIFF(MICROSECOND, r.created_at, r.finished_at) DIV 1000 AS SIGNED) AS durationMs"
-            + source
+            + keys
+            + models
+            + condition
             + " ORDER BY r.created_at DESC, r.request_id DESC LIMIT %s OFFSET %s",
             [*args, limit, offset],
         )
         return {"total": total, "items": cur.fetchall()}
+
+
+def request_summary(conn, customer_id: int, member_user_id: int | None) -> list[dict]:
+    """Kullanım özeti: dönem ('YYYY-MM', Europe/Istanbul), anahtar ve model başına toplamlar.
+
+    Genel bakış, proje kartları, anahtar kullanımı ve açık dönem bu satırlardan toplanır; arayüz istek satırlarını
+    indirmez. requests her durumu sayar; token toplamları bütün istekleri, cost yalnızca başarılı istekleri kapsar.
+    lastAt satırdaki son isteğin zamanıdır (anahtarın son kullanımı).
+    """
+    where, args = _request_scope(customer_id, member_user_id)
+    with conn.cursor() as cur:
+        # İç sorgu fiyat dönemine göre toplar; model adı küçük sonuç üzerinde birleştirilir.
+        cur.execute(
+            """
+            SELECT s.period, s.keyId, s.projectId, m.model_id AS modelId, m.name AS modelName,
+                   pr.name AS providerName,
+                   CAST(SUM(s.requests) AS UNSIGNED)   AS requests,
+                   CAST(SUM(s.success) AS UNSIGNED)    AS success,
+                   CAST(SUM(s.errors) AS UNSIGNED)     AS errors,
+                   CAST(SUM(s.cancelled) AS UNSIGNED)  AS cancelled,
+                   CAST(SUM(s.inputTokens) AS UNSIGNED)    AS inputTokens,
+                   CAST(SUM(s.outputTokens) AS UNSIGNED)   AS outputTokens,
+                   CAST(SUM(s.cacheHitTokens) AS UNSIGNED) AS cacheHitTokens,
+                   SUM(s.cost) AS cost, MAX(s.lastAt) AS lastAt
+            FROM (
+              SELECT DATE_FORMAT(CONVERT_TZ(r.created_at, '+00:00', '+03:00'), '%%Y-%%m') AS period,
+                     k.key_id AS keyId, p.project_id AS projectId, r.price_id,
+                     COUNT(*) AS requests, SUM(r.status = 'success') AS success,
+                     SUM(r.status = 'error') AS errors, SUM(r.status = 'cancelled') AS cancelled,
+                     SUM(r.input_tokens) AS inputTokens, SUM(r.output_tokens) AS outputTokens,
+                     SUM(r.cache_hit_tokens) AS cacheHitTokens,
+                     SUM(CASE WHEN r.status = 'success' THEN r.cost ELSE 0 END) AS cost,
+                     MAX(r.created_at) AS lastAt
+              FROM inference_request r
+              JOIN api_key k ON k.key_id = r.key_id
+              JOIN project p ON p.project_id = k.project_id
+              WHERE """
+            + " AND ".join(where)
+            + """
+              GROUP BY period, k.key_id, p.project_id, r.price_id
+            ) AS s
+            JOIN model_price mp ON mp.price_id = s.price_id
+            JOIN ai_model m     ON m.model_id = mp.model_id
+            JOIN provider pr    ON pr.provider_id = m.provider_id
+            GROUP BY s.period, s.keyId, s.projectId, m.model_id, m.name, pr.name
+            ORDER BY s.period, s.keyId, m.model_id
+            """,
+            args,
+        )
+        return cur.fetchall()
+
+
+def request_daily(conn, customer_id: int, member_user_id: int | None, period: str, project_id: int | None) -> list[dict]:
+    """'YYYY-MM' döneminde (Europe/Istanbul) gün başına istek sayısı; isteği olmayan gün satır vermez."""
+    where, args = _request_scope(customer_id, member_user_id)
+    if project_id is not None:
+        where.append("p.project_id = %s")
+        args.append(project_id)
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT DATE_FORMAT(CONVERT_TZ(r.created_at, '+00:00', '+03:00'), '%%Y-%%m-%%d') AS day,"
+            " COUNT(*) AS requests"
+            " FROM inference_request r JOIN api_key k ON k.key_id = r.key_id JOIN project p ON p.project_id = k.project_id"
+            " WHERE " + " AND ".join(where) + " AND r.created_at >= fn_billing_period_start(%s)"
+            " AND r.created_at < fn_billing_period_end(%s)"
+            " GROUP BY day ORDER BY day",
+            [*args, period, period],
+        )
+        return cur.fetchall()
 
 
 def provider_stats(conn, provider_id: int, period: str) -> list[dict]:

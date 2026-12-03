@@ -17,7 +17,9 @@ const ROUTES = {
   'GET /api/mcp/connections': [],
   'GET /api/models': [model],
   'GET /api/models/1/prices': [period],
-  'GET /api/requests': { items: [request], total: 1, page: 1, pageSize: 1000 },
+  'GET /api/requests': { items: [request], total: 1, page: 1, pageSize: 20 },
+  'GET /api/requests/summary': [{ period: '2026-11', keyId: 3, projectId: 1, modelId: 1, modelName: 'Claude Sonnet', providerName: 'Anthropic', requests: 1, success: 1, errors: 0, cancelled: 0, inputTokens: 100, outputTokens: 50, cacheHitTokens: 0, cost: '0.00105000', lastAt: '2026-11-03T10:00:00Z' }],
+  'GET /api/requests/daily': [{ day: '2026-11-03', requests: 1 }],
   'GET /api/inference/config': { beta: true, servedModel: 'qwen3', slots: 1, availableSlots: 1 },
   'GET /api/balance': { available: '4.50000000', currency: 'USD' },
   'GET /api/balance/history': [{ at: '2026-11-02T09:00:00Z', kind: 'topup', amount: '5.00000000', requests: 0 }],
@@ -45,7 +47,7 @@ function server({ me = INDIVIDUAL, down = false, stream, pages = false, remote =
         const host = new URL(url, 'http://localhost:3000').host;
         if (pages || (remote && host !== '127.0.0.1:3000')) return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('html'); } };
         const method = init.method || 'GET', path = new URL(url, 'http://localhost:3000').pathname;
-        calls.push({ method, path, host, session: init.headers?.['X-UKUS-Session'], credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
+        calls.push({ method, path, query: new URL(url, 'http://localhost:3000').searchParams, host, session: init.headers?.['X-UKUS-Session'], credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
         if (path === '/api/auth/me' && remote) return calls.at(-1).session === 'tok-1' ? respond(200, INDIVIDUAL) : respond(401, { message: 'Oturum yok.' });
         if (path === '/api/auth/me') return me ? respond(200, me) : respond(401, { message: 'Oturum yok.' });
         if (path === '/api/auth/login') {
@@ -175,6 +177,34 @@ test('bireysel hesap organizasyon ve faturalandırma yerine bakiye sayfasını g
   click('[data-page="balance"]');
   assert.match(q('[data-balance]').textContent, /\$4\.5000/);
   assert.equal(w.document.querySelectorAll('[data-balance-row="topup"]').length, 1);
+});
+
+test('istek satırları toplu indirilmez: özet sunucudan gelir, kayıt listesi sunucuda süzülüp sayfalanır (#66)', async t => {
+  const api = server();
+  const { w, q, click } = fixture(t, { before: api.install });
+  await settle(w);
+  const requests = () => api.calls.filter(c => c.path === '/api/requests');
+  assert.ok(api.calls.some(c => c.path === '/api/requests/summary'));
+  assert.ok(requests().every(c => Number(c.query.get('pageSize')) <= 20), 'girişte bütün kayıtlar istenmemeli');
+  click('[data-page="overview"]');
+  await settle(w);
+  const month = q('#overview-month');
+  month.value = '2026-11';
+  month.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle(w);
+  assert.match(q('[data-overview-stat="requests"] .stat-value').textContent, /^1$/);
+  assert.ok(q('[data-project-usage="1"]'));
+  assert.ok(api.calls.some(c => c.path === '/api/requests/daily' && /^\d{4}-\d{2}$/.test(c.query.get('month'))));
+  click('[data-page="logs"]');
+  await settle(w);
+  assert.ok(q('[data-log="9"]'));
+  const status = q('#log-status');
+  status.value = 'error';
+  status.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle(w);
+  const last = requests().at(-1).query;
+  assert.equal(last.get('status'), 'error');
+  assert.equal(last.get('page'), '1');
 });
 
 test('yeni API anahtarı sunucuda oluşturulur ve düz hâli bir kez gösterilir', async t => {
