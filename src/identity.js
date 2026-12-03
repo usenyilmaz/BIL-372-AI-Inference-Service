@@ -20,7 +20,7 @@
   function selectProject(id) { state.project = id; emit('project'); }
 
   function projectCard(p) {
-    const pu = U.usage(state.logs.filter(l => l.project === p.id));
+    const pu = U.usageOf({ project: p.id });
     return [
       `<article class="panel project-card"><div class="row between">${icon('folder')}<span class="tag muted">${!isOrg() ? 'Bireysel' : p.teams.length ? p.teams.map(teamName).map(escape).join(', ') : 'Takım atanmadı'}</span></div>`,
       `<h2>${escape(p.name)}</h2>`,

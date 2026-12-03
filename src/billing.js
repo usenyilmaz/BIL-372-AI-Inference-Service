@@ -8,7 +8,7 @@
   const U = window.UKUS;
   const { state, escape, money, num, uid, pct, icon, fmtDate, fmtTime, monthKey, MONTHS, monthLabel, currentPeriod, shiftMonth,
     notice, emptyRow, pageHeader, field, actions, openModal, closeModal, toast, api, act } = U;
-  const { usage, customerLogs, customer, isOrg } = U;
+  const { customer, isOrg } = U;
 
   const INVOICE_STATUS = { paid: ['Ödendi', ''], partial: ['Kısmen ödendi', 'warn'], open: ['Bekliyor', 'warn'] };
   const invoiceStatusView = inv => `<span class="status ${INVOICE_STATUS[inv.status]?.[1] ?? 'warn'}"><span class="dot"></span>${INVOICE_STATUS[inv.status]?.[0] ?? escape(inv.status)}</span>`;
@@ -23,7 +23,7 @@
   const activeSub = () => state.subscriptions.find(s => !s.endedAt);
   const subDiscounts = sub => (sub ? state.subscriptionDiscounts.filter(x => x.subscription === sub.id).map(x => state.discounts.find(d => d.id === x.discount)).filter(Boolean) : []);
   const discountState = d => { const t = Date.now(); return Date.parse(d.validFrom) > t ? 'upcoming' : d.validTo && Date.parse(d.validTo) <= t ? 'expired' : 'valid'; };
-  const monthSpend = () => usage(customerLogs().filter(l => monthKey(l.createdAt) === currentPeriod())).cost;
+  const monthSpend = () => U.usageOf({ month: currentPeriod() }).cost;
   const nextPeriodCaption = () => { const next = shiftMonth(currentPeriod(), 1); return `Yeni dönem 1 ${MONTHS[Number(next.slice(5)) - 1]}`; };
   const methodSelect = () => `<div class="form-field"><label for="field-method">Ödeme yöntemi</label><select id="field-method" name="method">${Object.entries(PAYMENT_METHODS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>`;
 
@@ -103,12 +103,12 @@
   function invoicesPanel() {
     const invoices = state.invoices, payments = state.payments.slice().sort((a, b) => b.at.localeCompare(a.at));
     const due = invoices.reduce((s, i) => s + Math.max(0, i.remaining), 0);
-    const open = customerLogs().filter(l => l.status === 'success' && monthKey(l.createdAt) === currentPeriod());
+    const open = U.usageOf({ month: currentPeriod() });
     return [
       `<div class="panel" style="margin-bottom:24px"><div class="panel-head"><h2>Faturalar</h2><span class="tag mono ${due > 0 ? '' : 'muted'}" data-amount-due>Ödenecek ${money(due)}</span></div>`,
       '<div class="table-wrap"><table id="invoice-table"><thead><tr><th>Fatura no</th><th>Dönem</th><th>İstek</th><th>Ara toplam</th><th>İndirim</th><th>Toplam</th><th>Ödenen</th><th>Durum</th><th>İşlem</th></tr></thead>',
       `<tbody>${invoices.map(invoiceRow).join('') || emptyRow(9, 'Henüz kesilmiş fatura yok.')}</tbody></table></div>`,
-      `<div class="table-footer"><span>${monthLabel(currentPeriod())} açık dönem: ${num(open.length)} başarılı istek, ${money(usage(open).cost)} · fatura dönem sonunda kesilir.</span><span class="mono">USD</span></div></div>`,
+      `<div class="table-footer"><span>${monthLabel(currentPeriod())} açık dönem: ${num(open.success)} başarılı istek, ${money(open.cost)} · fatura dönem sonunda kesilir.</span><span class="mono">USD</span></div></div>`,
       `<div class="panel"><div class="panel-head"><h2>Ödeme geçmişi</h2><span class="muted small">${payments.length} işlem</span></div>`,
       '<div class="table-wrap"><table id="payment-table"><thead><tr><th>Tarih</th><th>Fatura</th><th>Tutar</th><th>Yöntem</th><th>Referans</th><th>Durum</th></tr></thead>',
       `<tbody>${payments.map(p => `<tr><td class="muted">${fmtDate(p.at)} ${fmtTime(p.at).slice(0, 5)}</td><td class="mono">${escape(state.invoices.find(i => i.id === p.invoice)?.number || p.invoice)}</td><td class="mono">${money(p.amount)}</td><td>${PAYMENT_METHODS[p.method] || escape(p.method)}</td><td class="mono muted">${escape(p.reference)}</td><td>${paymentStatusView(p)}</td></tr>`).join('') || emptyRow(6, 'Henüz ödeme yok.')}</tbody></table></div></div>`

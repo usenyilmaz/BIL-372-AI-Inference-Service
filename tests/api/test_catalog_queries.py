@@ -297,6 +297,45 @@ def test_request_log_never_shows_other_customers_or_other_teams(db_client, as_us
     assert visible in {r["id"] for r in seen["items"]} and hidden not in {r["id"] for r in seen["items"]}
 
 
+def test_request_summary_daily_month_and_search(db_client, sql):
+    """#66: arayüz satırları indirmez; özet, günlük sayı, dönem ve arama sunucuda hesaplanır (Europe/Istanbul)."""
+    _cid, (p1, k1), (p2, k2) = fresh_individual(db_client, sql)
+    october = add_request(sql, k1, 2, "success", "2026-10-15 10:00:00", cost="0.25")
+    add_request(sql, k1, 2, "success", "2026-10-31 22:00:00", cost="0.5")  # İstanbul'da 1 Kasım 01.00
+    add_request(sql, k2, 4, "error", "2026-11-02 10:00:00")
+    add_request(sql, k2, 4, "cancelled", "2026-11-02 10:00:00")
+
+    def get(path):
+        response = db_client.get(path)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    rows = {(r["period"], r["keyId"], r["modelId"]): r for r in get("/api/requests/summary")}
+    assert set(rows) == {("2026-10", k1, 1), ("2026-11", k1, 1), ("2026-11", k2, 3)}
+    assert (rows[("2026-10", k1, 1)]["requests"], rows[("2026-10", k1, 1)]["cost"]) == (1, "0.25000000")
+    assert rows[("2026-11", k1, 1)]["cost"] == "0.50000000" and rows[("2026-11", k1, 1)]["projectId"] == p1
+    failed = rows[("2026-11", k2, 3)]
+    assert (failed["requests"], failed["success"], failed["errors"], failed["cancelled"]) == (2, 0, 1, 1)
+    assert (failed["cost"], failed["inputTokens"], failed["projectId"]) == ("0.00000000", 20, p2)
+    assert failed["lastAt"].startswith("2026-11-02T10:00:00")
+
+    assert get("/api/requests/daily?month=2026-11") == [
+        {"day": "2026-11-01", "requests": 1},
+        {"day": "2026-11-02", "requests": 2},
+    ]
+    assert get(f"/api/requests/daily?month=2026-11&projectId={p2}") == [{"day": "2026-11-02", "requests": 2}]
+    assert db_client.get("/api/requests/daily?month=2026-13").status_code == 422
+    assert db_client.get("/api/requests/daily").status_code == 422
+
+    assert get("/api/requests?month=2026-11")["total"] == 3
+    assert [r["id"] for r in get("/api/requests?month=2026-10")["items"]] == [october]
+    assert get("/api/requests?q=second")["total"] == 2  # proje adı
+    assert [r["id"] for r in get(f"/api/requests?q={october}")["items"]] == [october]  # istek numarası
+    assert get("/api/requests?q=%25")["total"] == 0  # % joker değil, düz karakter
+    assert get("/api/requests?q=Sonnet&month=2026-11")["total"] == 1  # model adı ve dönem birlikte
+    assert db_client.get("/api/requests?month=2026-1").status_code == 422
+
+
 # ---- POST /api/keys -----------------------------------------------------------------------------------------------
 
 
