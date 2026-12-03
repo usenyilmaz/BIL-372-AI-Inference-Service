@@ -17,7 +17,7 @@ Birden fazla model sağlayıcısını tek bir geliştirici konsolunda toplayan A
 
 ## Hızlı başlangıç
 
-Windows'ta (Git, Python 3.12 ve MySQL 8.0 kurulu) depo klasöründe tek komut:
+Windows'ta Git, Python 3.12, MySQL 8.0 ve MySQL Connector/ODBC Unicode sürücüsü kuruluysa depo klasöründe çalıştırın.
 
 ```powershell
 .\run-local.cmd -Sample
@@ -136,16 +136,18 @@ python -m backend                                             # http://127.0.0.1
 - **Durum ve belge:** `/api/health` veritabanı ve model durumunu gösterir; API belgesi `/docs`'tadır.
 - **Örnek veri:** [db/sample/sample_data.sql](db/sample/sample_data.sql), son ~90 güne yayılmış istekler, kapanmış ayların faturaları, ekip, anahtarlar ve MCP bağlantıları ekler. Tarihler kurulum anına göredir.
 
-### MySQL bağlantısını ODBC üzerinden açmak
+### MySQL bağlantısı
 
-MySQL Connector/ODBC Unicode sürücüsünü Python ile aynı mimaride kurun.
-Python bağımlılıklarını uygulamanın sanal ortamına yükledikten sonra
-`.env` dosyasında `MYSQL_DRIVER=odbc` ve `MYSQL_ODBC_DRIVER` için kurulu sürücünün
-tam adını girin. Windows'ta adları
-`Get-OdbcDriver -Platform '64-bit'` ile görebilirsiniz. Bağlantı aynı
-`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER` ve `MYSQL_PWD`
-ayarlarını kullanır. Uygulamayı yeniden başlatıp `/api/health` üzerinden
-veritabanı bağlantısını kontrol edin. `MYSQL_DRIVER=pymysql` önceki bağlantıyı seçer.
+UKUŞ varsayılan olarak ODBC kullanır. MySQL Connector/ODBC Unicode sürücüsünü
+Python ile aynı mimaride kurun. Şablondaki sürücü adı MySQL ODBC 8.4 Unicode Driver.
+Farklı sürücü sürümü kullanıyorsanız .env dosyasındaki MYSQL_ODBC_DRIVER değerini
+kurulu sürücünün tam adıyla eşleştirin. Windows'ta adları
+Get-OdbcDriver -Platform '64-bit' ile görebilirsiniz. Uygulamayı başlattıktan sonra
+/api/health üzerinden veritabanı durumunu kontrol edin.
+
+MySQL Connector/ODBC kullanmayan ortamlarda MYSQL_DRIVER=pymysql açıkça seçilebilir.
+Her iki bağlantı yolu da aynı MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER
+ve MYSQL_PWD ayarlarını kullanır.
 
 ### Yerel model (llama-server)
 

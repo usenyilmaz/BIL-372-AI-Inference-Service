@@ -50,3 +50,13 @@ def test_connection_string_uses_unquoted_numeric_port(monkeypatch):
         timeout=5,
     )
     assert with_driver.open
+
+
+def test_odbc_is_default_and_pymysql_can_be_selected(monkeypatch):
+    from backend.db import connection_options
+
+    monkeypatch.delenv("MYSQL_DRIVER", raising=False)
+    assert connection_options()["driver"] == "odbc"
+
+    monkeypatch.setenv("MYSQL_DRIVER", "pymysql")
+    assert connection_options()["driver"] == "pymysql"
