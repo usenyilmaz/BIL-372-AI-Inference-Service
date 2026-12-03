@@ -4,14 +4,25 @@
    Çalışma alanı mesajı POST /api/inference'a gönderir ve yanıtı text/event-stream olarak okur:
      event: start  {requestId, servedModel}   event: delta {text}
      event: done   {requestId, inputTokens, outputTokens, cacheHitTokens, cost}   event: error {message}
-   Durdurma isteği keser; sunucu kaydı "İptal edildi" olarak kapatır ve ücretlendirmez. Sohbet içeriği yalnızca bu
-   sekmenin belleğindedir; veritabanına yalnızca istek kaydı yazılır. */
+   Durdurma isteği keser; sunucu kaydı "İptal edildi" olarak kapatır ve ücretlendirmez. İçerik varsayılan olarak bu sekmede kalır.
+   Hesap açıkça kaydı açarsa başarılı yeni mesaj çiftleri şifrelenerek saklanır. */
 (() => {
   'use strict';
   const U = window.UKUS;
-  const { D, state, $, escape, money, num, uid, icon, fmtDate, fmtTime, monthKey, monthLabel,
+  const { D, state, $, escape, money, num, uid, compact, icon, fmtDate, fmtTime, monthKey, monthLabel,
     notice, emptyRow, pageHeader, openModal, closeModal, toast, render, navigate, copy } = U;
-  const { model, providerFor, providerMark, priceAt, priceById, isActiveModel } = U;
+  const { model, providerFor, providerMark, priceAt, priceById, isActiveModel, contextWindow } = U;
+  // Bağlam penceresi (#52): konuşmanın kullandığı token, son başarılı yanıtın gerçek giriş + çıkış sayısıdır (o ana kadarki
+  // bütün konuşma modele gönderildi). Yeni mesaj için ~4 karakter = 1 token tahmini eklenir.
+  const usedContext = s => { const last = [...(s?.requests || [])].reverse().find(l => l.status === 'success'); return last ? last.input + last.output : 0; };
+  const estimate = text => Math.ceil((text || '').length / 4);
+  function contextMeter(m, s) {
+    const limit = contextWindow(m);
+    if (!limit) return '';
+    const used = usedContext(s), ratio = Math.min(1, used / limit), level = ratio >= 1 ? 'full' : ratio >= 0.8 ? 'warn' : 'ok';
+    const note = level === 'full' ? 'Konuşma bağlam penceresini doldurdu; yeni bir oturum başlat.' : level === 'warn' ? 'Bağlam penceresinin en az yüzde 80’i doldu; yakında yeni oturum gerekecek.' : 'Her istekte konuşmanın tamamı modele gönderilir.';
+    return `<section class="context-section" data-context-meter="${level}"><h2 class="context-title">Bağlam penceresi</h2><div class="meter-head"><strong>${compact(used)} / ${compact(limit)}</strong><small>token</small></div><div class="meter meter-${level}" role="meter" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Math.min(used, limit)}" aria-label="Bağlam penceresi kullanımı"><span style="width:${(ratio * 100).toFixed(1)}%"></span></div><p class="muted small" style="margin:10px 0 0">${note}</p></section>`;
+  }
 
   // Yalnızca başarılı istekler ücretlenir; tutar veritabanının hesapladığı maliyettir (realCost).
   const cost = log => (log.status === 'success' ? Number(log.realCost || 0) : 0);
@@ -31,6 +42,7 @@
   // Gönderilen bir yanıtı kimin verdiği (start olayından).
   const answeredBy = m => m.by === 'provider'
     ? `SAĞLAYICI SUNUCUSU · ${escape(m.provider || '')}`
+    : m.broke ? `YEREL YEDEK · ${escape(m.served || '')} · sağlayıcı sunucusu yanıt sırasında koptu`
     : m.fallback ? `YEREL YEDEK · ${escape(m.served || '')} · sağlayıcı sunucusu cevap vermedi`
       : m.served ? `YEREL MODEL · ${escape(m.served)}` : ' ';
   const newKey = () => (crypto.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9_-]/g, '');
@@ -98,6 +110,12 @@
       `<section class="context-section"><div class="row between"><h2 class="context-title" style="margin:0">Bağlı araçlar</h2><button class="icon-btn" data-page="mcp" aria-label="MCP bağlantılarını aç" style="width:20px;height:20px">${icon('plus')}</button></div>`,
       conns.length ? conns.map(c => `<div class="connection-line"><span class="dot"></span>${icon(c.icon)}${escape(c.name)}</div>`).join('') : '<p class="muted small" style="margin-top:15px">Bu projede etkin bağlantı yok.</p>',
       '</section>',
+      `<section class="context-section"><h2 class="context-title">Şifreli sohbet kaydı</h2>
+        <label><input type="checkbox" id="save-chats" ${state.chatPolicy?.enabled ? 'checked' : ''}> Bu hesapta kaydet</label>
+        <label>Saklama süresi (gün) <input type="number" id="chat-days" min="1" max="365" value="${state.chatPolicy?.retentionDays || 30}"></label>
+        <small class="muted">Kapatınca sunucudaki sohbetler silinir.</small>
+        ${session()?.saved ? '<button class="btn" data-action="delete-chat">Bu sohbeti sil</button>' : ''}</section>`,
+      contextMeter(m, session()),
       `<section class="context-section"><h2 class="context-title">Oturum kullanımı</h2><div class="mini-usage"><div><strong>${num(input + output)}</strong><small>toplam token</small></div><div><strong>${money(reqs.reduce((s, r) => s + cost(r), 0), 4)}</strong><small>maliyet</small></div></div>`,
       `<dl class="detail-list"><div class="detail-row"><dt>İstek sayısı</dt><dd>${reqs.length}</dd></div><div class="detail-row"><dt>Cache hit token</dt><dd>${num(reqs.reduce((s, r) => s + r.cache, 0))}</dd></div></dl></section>`,
       `<div class="context-note">${icon('bolt')} Bir proje, birden fazla model.<br>Modelini oturum içinde değiştirebilir, aynı bağlamla devam edebilirsin.</div></aside>`
@@ -178,6 +196,11 @@ print(response.choices[0].message.content)`;
     const prompt = value.trim(), m = model();
     if (!prompt || sessionPending() || !m) return;
     if (!isActiveModel(m)) { toast(`${m.name} yayından kaldırıldı. Başka bir model seç.`); return; }
+    const limit = contextWindow(m);
+    if (limit && usedContext(session()) + estimate(prompt) + state.maxTokens > limit) {
+      toast(`Konuşma ${m.name} modelinin bağlam penceresini (${compact(limit)} token) aşıyor. Yeni bir oturum başlat ya da mesajı kısalt.`);
+      return;
+    }
     let s = session();
     if (!s) {
       s = { id: uid(), project: state.project, name: prompt.slice(0, 33), messages: [], requests: [] };
@@ -200,7 +223,7 @@ print(response.choices[0].message.content)`;
       const response = await fetch(U.apiUrl('/api/inference'), U.apiInit({
         method: 'POST', signal: pending.controller.signal,
         headers: { 'X-UKUS-Request': '1', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modelId: Number(m.id), projectId: Number(s.project), messages: [...history, { role: 'user', content: prompt }],
+        body: JSON.stringify({ sessionId: s.id, modelId: Number(m.id), projectId: Number(s.project), messages: [...history, { role: 'user', content: prompt }],
           maxTokens: state.maxTokens, temperature: state.temperature, idempotencyKey: newKey() })
       }));
       if (!response.ok) {
@@ -213,8 +236,16 @@ print(response.choices[0].message.content)`;
           log.id = String(data.requestId); log.served = data.servedModel;
           Object.assign(assistant, { served: data.servedModel, by: data.servedBy, provider: data.provider, fallback: data.fallback });
         }
+        else if (name === 'fallback') {
+          // Sağlayıcı sunucusu koptu (#46): o kayıt ücretsiz kapandı, yanıt yerel yedekten yeni bir kayıtla baştan gelir.
+          log.id = String(data.requestId); log.served = data.servedModel;
+          Object.assign(assistant, { content: '', served: data.servedModel, by: data.servedBy, provider: null, fallback: true, broke: true });
+        }
         else if (name === 'delta') assistant.content += data.text;
-        else if (name === 'done') Object.assign(log, { input: data.inputTokens, output: data.outputTokens, cache: data.cacheHitTokens, realCost: Number(data.cost), status: 'success' });
+        else if (name === 'done') {
+          if (data.storedSessionId) s.saved = true;
+          Object.assign(log, { input: data.inputTokens, output: data.outputTokens, cache: data.cacheHitTokens, realCost: Number(data.cost), status: 'success' });
+        }
         else if (name === 'error') { failure = data.message; log.status = 'error'; }
         paint(s);
       });
@@ -232,6 +263,56 @@ print(response.choices[0].message.content)`;
     // Bakiye, maliyetler ve kayıtlar veritabanındaki son hâliyle tazelenir.
     if (s.requests.includes(log)) U.reload().catch(() => {});
   }
+  async function historyLoad() {
+    const user = U.user, identity = user.kind + '/' + user.id;
+    if (state.historyOwner !== identity) {
+      state.sessions = [];
+      state.currentSession = null;
+      state.historyOwner = identity;
+    }
+    const policy = await U.api('/api/chat/settings');
+    if (U.user !== user) return;
+    state.chatPolicy = policy;
+    const lists = policy.enabled ? await Promise.all(state.projects.map(async p => {
+      const saved = await U.api('/api/chat/sessions?projectId=' + encodeURIComponent(p.id));
+      return saved.map(s => ({ id: s.id, project: p.id, saved: true, unloaded: true,
+        name: 'Sohbet · ' + String(s.updatedAt).slice(0, 16).replace('T', ' '), messages: [], requests: [] }));
+    })) : [];
+    if (U.user !== user) return;
+    const saved = lists.flat();
+    state.sessions = state.sessions.filter(s => !s.saved || saved.some(r => r.id === s.id));
+    for (const entry of saved) {
+      if (!state.sessions.some(s => s.id === entry.id)) state.sessions.push(entry);
+    }
+  }
+  async function restoreSession(id) {
+    const s = state.sessions.find(s => s.id === id), user = U.user;
+    if (!s) return;
+    if (s.unloaded) {
+      const messages = await U.api('/api/chat/sessions/' + encodeURIComponent(id));
+      if (U.user !== user) return;
+      s.messages = messages.map(msg => ({ ...msg, id: uid() }));
+      s.requests = messages.filter(msg => msg.role === 'assistant').map(msg => ({
+        id: msg.requestId, input: msg.input, output: msg.output, status: 'success', cache: 0, realCost: 0
+      }));
+      s.name = messages.find(msg => msg.role === 'user')?.content.slice(0, 33) || s.name;
+      s.unloaded = false;
+    }
+    state.project = s.project; state.currentSession = s.id; openPlayground();
+  }
+  async function updatePolicy() {
+    const enabled = $('#save-chats').checked, days = Number($('#chat-days').value);
+    if (!Number.isInteger(days) || days < 1 || days > 365) { toast('1 ile 365 arasında gün girin.'); render(); return; }
+    if (!enabled && state.chatPolicy?.enabled && !window.confirm('Kaydedilmiş sohbetler silinsin mi?')) { render(); return; }
+    state.chatPolicy = await U.api('/api/chat/settings', { method: 'PUT', body: { enabled, retentionDays: days } });
+    await historyLoad(); render();
+  }
+  function clearChatState() {
+    for (const {controller} of state.pending.values()) controller.abort();
+    state.pending.clear(); state.sessions = []; state.currentSession = null;
+    state.draft = ''; state.historyOwner = null; state.chatPolicy = null;
+  }
+  U.provide({ historyLoad, clearChatState });
   function stop() { sessionPending()?.controller.abort(); }
 
   // ---- İstek kayıtları ----------------------------------------------------------------------------------------
@@ -335,12 +416,17 @@ print(response.choices[0].message.content)`;
     ],
     sidebar: [{ order: 20, render: () => {
       const sessions = state.sessions.filter(s => s.project === state.project);
-      return `<section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length ? sessions.slice(0, 4).map(s => `<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join('') : `<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section>`;
+      return `<section class="side-section"><div class="section-label">Oturumlar <button class="icon-btn" data-action="new-chat" aria-label="Yeni oturum">${icon('plus')}</button></div>${sessions.length ? sessions.map(s => `<button class="session-item" data-session="${s.id}">${icon('chat')}<span>${escape(s.name)}</span></button>`).join('') : `<button class="session-item" data-action="new-chat">${icon('plus')}İlk oturumunu başlat</button>`}</section>`;
     } }],
-    actions: { 'select-model': chooseModel, 'new-chat': newChat, 'stop': stop, 'copy-code': () => copy(apiCode()), 'export-logs': exportLogs },
+    actions: { 'delete-chat': U.act(async () => {
+      const s = session();
+      if (!s?.saved || !window.confirm('Bu sohbet silinsin mi?')) return;
+      await U.api('/api/chat/sessions/' + encodeURIComponent(s.id), { method: 'DELETE' });
+      state.sessions = state.sessions.filter(item => item.id !== s.id); state.currentSession = null; render();
+    }), 'select-model': chooseModel, 'new-chat': newChat, 'stop': stop, 'copy-code': () => copy(apiCode()), 'export-logs': exportLogs },
     click: {
       tab: id => { state.tab = id; render(); },
-      session: id => { const s = state.sessions.find(s => s.id === id); state.project = s.project; state.currentSession = s.id; openPlayground(); },
+      session: U.act(restoreSession),
       prompt: text => { state.draft = text; $('#prompt').value = text; $('#prompt').focus(); },
       selectModel: id => { state.model = id; closeModal(); render(); toast(`${model().name} seçildi.`); },
       useModel: id => { state.model = id; openPlayground(); $('#prompt')?.focus(); },
@@ -359,6 +445,8 @@ print(response.choices[0].message.content)`;
         state.filters[{ 'log-project': 'logProject', 'log-status': 'logStatus', 'log-model': 'logModel', 'log-month': 'logMonth' }[el.id]] = el.value;
         state.filters.logPage = 0; refreshLogs();
       },
+      '#save-chats': U.act(updatePolicy),
+      '#chat-days': U.act(updatePolicy),
       '#max-tokens': el => { state.maxTokens = Number(el.value); }
     },
     keydown: e => {

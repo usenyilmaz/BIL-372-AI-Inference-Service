@@ -29,7 +29,7 @@ from .. import errors
 from ..catalog import keys
 from ..db import call, errno
 from . import llm
-from .routes import model_endpoint, stream_events
+from .routes import fallback_key, model_endpoint, stream_events
 
 router = APIRouter(prefix="/v1", tags=["openai"])
 
@@ -60,6 +60,7 @@ class Completion(BaseModel):
     model_config = ConfigDict(extra="ignore")
     model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     messages: list[Message] = Field(min_length=1, max_length=50)
+    store: bool = True  # The account must also explicitly enable storage.
     stream: bool = False
     stream_options: StreamOptions | None = None
     max_tokens: int | None = Field(default=None, ge=1, le=4096)
@@ -100,8 +101,9 @@ def from_mysql(exc: pymysql.MySQLError) -> Refusal:
     raise exc
 
 
-def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int, str, llm.Target]:
-    """Key and catalog model → reserved request id, the model's catalog name and the server that answers it.
+def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int, str, llm.Target, int, int]:
+    """Key and catalog model → reserved request id, the model's catalog name, the server that answers it, key id and
+    model id (the last two let a provider-server failure reserve a local fallback request, #46).
     Runs in a worker thread; the provider-server probe (async) is awaited through anyio.from_thread."""
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT key_id, revoked_at FROM api_key WHERE key_hash = %s", (keys.digest(plain_key),))
@@ -134,7 +136,19 @@ def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int
             raise from_mysql(exc) from exc
     if replayed:
         raise Refusal(409, "Bu Idempotency-Key ile istek zaten gönderildi.", "conflict_error", "duplicate_request")
-    return int(request_id), found[0]["name"], target
+    return int(request_id), found[0]["name"], target, int(key["key_id"]), int(found[0]["model_id"])
+
+
+def reserve_fallback(pool, key_id: int, model_id: int, idempotency_key: str, local: llm.Target) -> int:
+    """Yerel yedek için yeni istek kaydı (served_by='fallback'); sağlayıcı sunucusu koptuğunda stream_events çağırır."""
+    with pool.connection() as conn:
+        request_id, _status, _replayed = call(
+            conn,
+            "sp_inference_reserve",
+            (key_id, model_id, fallback_key(idempotency_key), local.served_by, local.local_model),
+            out=3,
+        )
+    return int(request_id)
 
 
 def usage(done: dict) -> dict:
@@ -148,6 +162,7 @@ def usage(done: dict) -> dict:
 
 def extra(done: dict | None, request_id: int, target: llm.Target) -> dict:
     return {
+        **({"session_id": done["storedSessionId"]} if done and done.get("storedSessionId") else {}),
         "request_id": str(request_id),
         "served_model": target.served,
         "served_by": target.by,
@@ -192,8 +207,9 @@ async def chat_completions(
             "llm_busy",
         )
     try:
-        request_id, model_name, target = await run_in_threadpool(
-            resolve, pool, token, body.model, idempotency_key or uuid.uuid4().hex
+        key = idempotency_key or uuid.uuid4().hex
+        request_id, model_name, target, key_id, model_id = await run_in_threadpool(
+            resolve, pool, token, body.model, key
         )
     except Refusal as r:
         slots.release()
@@ -205,19 +221,44 @@ async def chat_completions(
     messages = [{"role": m.role, "content": m.text()} for m in body.messages]
     max_tokens = body.max_completion_tokens or body.max_tokens or 512
     completion_id, created = f"chatcmpl-{request_id}", int(time.time())
-    events = stream_events(pool, request_id, messages, max_tokens, body.temperature, slots, target)
+    # Yanıtı gerçekten veren kayıt: sağlayıcı sunucusu koparsa "fallback" olayıyla yerel yedeğe geçer (#46).
+    current = {"request_id": request_id, "target": target}
+
+    def refallback(local: llm.Target) -> int:
+        current["target"] = local
+        current["request_id"] = reserve_fallback(pool, key_id, model_id, key, local)
+        return current["request_id"]
+
+    # Akışsız cevapta metin henüz istemciye gitmedi: her an yedeğe geçilebilir. Akışlı cevapta gönderilmiş metin geri
+    # alınamaz; yedeğe yalnızca ilk metinden önce geçilir.
+    events = stream_events(
+        pool,
+        request_id,
+        messages,
+        max_tokens,
+        body.temperature,
+        slots,
+        target,
+        refallback,
+        restart_after_text=not body.stream,
+        allow_storage=body.store,
+    )
 
     if not body.stream:
         text, done, error = [], None, None
         async with aclosing(events) as stream:
             async for name, data in stream:
-                if name == "delta":
+                if name == "fallback":
+                    text.clear()
+                elif name == "delta":
                     text.append(data["text"])
                 elif name == "done":
                     done = data
                 elif name == "error":
                     error = data
         if error:
+            if error["error"] == "context_exceeded":
+                return failure(400, error["message"], "invalid_request_error", "context_length_exceeded")
             status = 504 if error["error"] in ("llm_timeout", "request_expired") else 502
             return failure(status, error["message"], "server_error", error["error"])
         return {
@@ -229,7 +270,7 @@ async def chat_completions(
                 {"index": 0, "message": {"role": "assistant", "content": "".join(text)}, "finish_reason": "stop"}
             ],
             "usage": usage(done),
-            "ukus": extra(done, request_id, target),
+            "ukus": extra(done, current["request_id"], current["target"]),
         }
 
     include_usage = bool(body.stream_options and body.stream_options.include_usage)
@@ -253,7 +294,7 @@ async def chat_completions(
                 elif name == "delta":
                     yield chunk({"content": data["text"]})
                 elif name == "done":
-                    yield chunk({}, "stop", ukus=extra(data, request_id, target))
+                    yield chunk({}, "stop", ukus=extra(data, current["request_id"], current["target"]))
                     if include_usage:
                         yield f"data: {json.dumps({'id': completion_id, 'object': 'chat.completion.chunk', 'created': created, 'model': model_name, 'choices': [], 'usage': usage(data)})}\n\n"
                 elif name == "error":

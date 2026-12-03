@@ -4,7 +4,9 @@
 -- Keep this password in MYSQL_PWD and set MYSQL_USER=ukus_app in the API environment.
 CREATE ROLE 'ukus_runtime'@'%';
 -- Giriş bilgileri yalnızca account'ta değişir; e-posta ve tür değişmez, hesap yalnızca yordamlarla açılır.
-GRANT SELECT, UPDATE (password_hash,must_change_password,disabled_at,last_login_at) ON account TO 'ukus_runtime'@'%';
+GRANT SELECT, UPDATE (password_hash,must_change_password,disabled_at,last_login_at,chat_enabled,chat_retention_days,chat_revision) ON account TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, DELETE ON chat_session TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, DELETE ON chat_message TO 'ukus_runtime'@'%';
 GRANT SELECT ON customer TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (full_name) ON individual_user TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (org_name) ON organization TO 'ukus_runtime'@'%';
@@ -14,7 +16,7 @@ GRANT SELECT, INSERT ON org_user_team TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT (name,customer_id) ON project TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON team_project TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (name) ON provider TO 'ukus_runtime'@'%';
-GRANT SELECT, INSERT, UPDATE (endpoint_url,endpoint_key,updated_at), DELETE ON provider_endpoint TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, UPDATE (endpoint_url,endpoint_key_encrypted,updated_at), DELETE ON provider_endpoint TO 'ukus_runtime'@'%';
 GRANT SELECT ON provider_application TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (is_active) ON ai_model TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON model_price TO 'ukus_runtime'@'%';
@@ -43,6 +45,7 @@ GRANT EXECUTE ON PROCEDURE sp_inference_reap_stale TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_provider_set_limit TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_api_key_revoke TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_mcp_connection_add TO 'ukus_runtime'@'%';
+GRANT EXECUTE ON PROCEDURE sp_ai_model_add_context TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_ai_model_add TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_mcp_connection_delete TO 'ukus_runtime'@'%';
 GRANT SELECT ON v_usage_daily TO 'ukus_runtime'@'%';

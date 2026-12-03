@@ -1,5 +1,5 @@
 // run_yavuz.mjs — sahibi: Yavuz Selim Oktar.
-// Atılabilir bir veritabanında 22 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
+// Atılabilir bir veritabanında 24 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
 // üç seed'i uygular, ural_tests.sql ve yavuz_tests.sql'i çalıştırır, ardından faturalama/ödeme eşzamanlılık senaryolarını dener.
 // Bağımlılık yok; mysql istemcisini kullanır. npm test'e dahil değildir, çalışan bir MySQL ister.
 // Hedef MySQL 8.4'tür; 8.0.16+ sürümlerde de çalışır ve yalnızca uyarı verir.
@@ -131,14 +131,14 @@ async function main() {
   for (const file of ['00_database.sql', '10_identity.sql', 'seed/anil_seed.sql', '20_models_access.sql',
     '21_identity_accounts.sql', '22_org_management.sql', '23_provider_account.sql', '24_provider_endpoint.sql',
     '25_provider_application.sql', '30_billing.sql', '40_inference.sql', '50_business_rules.sql', '51_rules_billing.sql',
-    '60_views_usage.sql']) await applyFile(file);
+    '52_chat_storage.sql', '60_views_usage.sql']) await applyFile(file);
   // Testler zaman aşımını kendileri tetikler; arka plan temizliği yarışmasın.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'zamanlanmış temizliği durdur');
   await applyFile('seed/ural_seed.sql');
   await applyFile('seed/yavuz_seed.sql');
-  console.log('kurulum tamam: 22 tablo, stub yok');
-  check('kurulum: 22 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
-    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 22);
+  console.log('kurulum tamam: 24 tablo, stub yok');
+  check('kurulum: 24 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 24);
 
   console.log('\n-- ural_tests.sql (gerçek invoice tablosuyla)');
   sqlResults(await applyFile('tests/ural_tests.sql'));

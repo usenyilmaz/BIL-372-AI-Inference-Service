@@ -47,6 +47,7 @@ def database():
             "25_provider_application.sql",
             "40_inference.sql",
             "50_business_rules.sql",
+            "52_chat_storage.sql",
             "51_rules_billing.sql",
             "60_views_usage.sql",
             "seed/anil_seed.sql",

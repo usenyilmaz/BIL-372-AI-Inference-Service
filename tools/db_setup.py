@@ -27,7 +27,7 @@ SEEDS = ("anil_seed.sql", "ural_seed.sql", "yavuz_seed.sql")
 SAMPLE = Path("sample") / "sample_data.sql"
 NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 # Şemadaki tablo sayısı: ara rapordaki 19 + normalizasyonla eklenen account, provider_endpoint, provider_application.
-TABLES = 22
+TABLES = 24
 
 
 def plan(db_dir: Path = ROOT / "db", seed: bool = True, sample: bool = False) -> list[Path]:

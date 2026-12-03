@@ -6,11 +6,12 @@ const { fixture } = require('./helpers/fixture.cjs');
 
 const INDIVIDUAL = { kind: 'individual', id: '2', customerId: '2', name: 'Deniz Kaya', email: 'deniz@example.com', role: null, mustChangePassword: false };
 const PROVIDER = { kind: 'provider', id: '3', customerId: null, name: 'Açık Model Lab', email: 'lab@example.com', role: null, mustChangePassword: false };
-const model = { id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', servedBy: 'provider', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
+const model = { contextLength: 2048, id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', servedBy: 'provider', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
 const period = { id: 1, inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', validFrom: '2026-10-01T00:00:00Z' };
 const request = { id: 9, projectId: 1, projectName: 'personal-sandbox', keyId: 3, keyLabel: 'dev-key', modelId: 1, modelName: 'Claude Sonnet', providerName: 'Anthropic', servedModel: 'qwen3', status: 'success', errorCode: null, inputTokens: 100, outputTokens: 50, cacheHitTokens: 0, cost: '0.00105000', createdAt: '2026-11-20T10:00:00Z', finishedAt: '2026-11-20T10:00:01Z', durationMs: 800 };
 
 const ROUTES = {
+  'GET /api/chat/settings': { enabled: false, retentionDays: 30 },
   'GET /api/projects': [{ id: 1, name: 'personal-sandbox', teamIds: [], requests: 1, cost: '0.00105000' }],
   'GET /api/keys': [{ id: 3, label: 'dev-key', hint: 'a9f2', projectId: 1, projectName: 'personal-sandbox', ownerUserId: null, ownerName: null, createdAt: '2026-11-01T10:00:00Z', revokedAt: null }],
   'GET /api/mcp/connections': [],
@@ -30,7 +31,7 @@ const ROUTES = {
 
 // me: oturumdaki hesap (null → 401). Her çağrı calls'a yazılır.
 // remote: sayfa backend'siz bir sitede (Pages), UKUŞ sunucusu 127.0.0.1:3000'de; giriş jetonu X-UKUS-Session başlığıyla döner.
-function server({ me = INDIVIDUAL, down = false, stream, pages = false, remote = false } = {}) {
+function server({ me = INDIVIDUAL, down = false, stream, pages = false, remote = false, routes = {} } = {}) {
   const calls = [];
   const json = { get: name => (name.toLowerCase() === 'content-type' ? 'application/json' : null) };
   const respond = (status, data) => ({ ok: status < 400, status, headers: json, json: async () => data });
@@ -53,7 +54,7 @@ function server({ me = INDIVIDUAL, down = false, stream, pages = false, remote =
           return { ok: true, status: 200, headers, json: async () => me };
         }
         if (path === '/api/inference') return stream;
-        const data = ROUTES[`${method} ${path}`];
+        const data = { ...ROUTES, ...routes }[`${method} ${path}`];
         return data === undefined ? respond(404, { message: `Bilinmeyen uç: ${method} ${path}` }) : respond(200, data);
       };
     }
@@ -77,6 +78,32 @@ test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle
   assert.match(q('[data-sidebar-usage]').textContent, /\$4\.50/);
   assert.match(q('.user-button').textContent, /Deniz Kaya/);
   assert.doesNotMatch(w.document.body.textContent, /demo/i);
+});
+
+test('kaydedilen sohbet girişte listelenir ve yalnızca seçilince okunur', async t => {
+  const api = server({ routes: {
+    'GET /api/chat/settings': { enabled: true, retentionDays: 14 },
+    'GET /api/chat/sessions': [{ id: 'saved', updatedAt: '2026-12-03T11:00:00' }],
+    'GET /api/chat/sessions/saved': [{ role: 'user', content: 'Özel bir mesaj', model: '1', requestId: '2' }]
+  } });
+  const { w, click, q } = fixture(t, { before: api.install });
+  await settle(w);
+  assert.equal(q('#save-chats').checked, true);
+  assert.equal(api.calls.some(c => c.path === '/api/chat/sessions/saved'), false);
+  click('[data-session="saved"]');
+  await settle(w);
+  assert.match(q('.conversation').textContent, /Özel bir mesaj/);
+});
+
+test('bağlam dolarsa çalışma alanı mesajı sunucuya göndermez', async t => {
+  const api = server();
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  assert.equal(q('[role="meter"]').getAttribute('aria-valuemax'), '2048');
+  fill('#prompt', 'x'.repeat(8400));
+  submit('[data-form="chat"]');
+  await settle(w);
+  assert.equal(api.calls.some(c => c.path === '/api/inference'), false);
 });
 
 test('model sağlayıcısı giriş ekranından başvurur; kişi ve organizasyon alanları gizlenir', async t => {
@@ -182,6 +209,26 @@ test('mesaj /api/inference akışıyla yanıtlanır; tokenlar ve maliyet yanıt�
   assert.match(q('.conversation').textContent, /Merhaba!/);
   assert.match(q('.message-footer').textContent, /12 giriş.*3 çıkış/);
   assert.match([...w.document.querySelectorAll('[data-answered-by]')].at(-1).textContent, /SAĞLAYICI SUNUCUSU · Anthropic/);
+});
+
+test('sağlayıcı sunucusu yanıt sırasında koparsa yarım metin atılır, yanıt yerel yedekten gelir (#46)', async t => {
+  const events = ['event: start\ndata: {"requestId": "80", "servedModel": "Anthropic · Claude Sonnet", "servedBy": "provider", "provider": "Anthropic", "fallback": false}\n\n',
+    'event: delta\ndata: {"text": "Yarım cev"}\n\n',
+    'event: fallback\ndata: {"requestId": "81", "previousRequestId": "80", "servedModel": "qwen3-0.6b", "servedBy": "local", "provider": null, "fallback": true, "restart": true}\n\n',
+    'event: delta\ndata: {"text": "Tam yanıt."}\n\n',
+    'event: done\ndata: {"requestId": "81", "status": "success", "inputTokens": 5, "outputTokens": 2, "cacheHitTokens": 0, "cost": "0.00001000"}\n\n'];
+  const chunks = events.map(e => new TextEncoder().encode(e));
+  const stream = { ok: true, status: 200, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { value: undefined, done: true }) }) } };
+  const api = server({ stream });
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  fill('#prompt', 'Selam');
+  submit('#chat-form');
+  await settle(w);
+  const text = q('.conversation').textContent;
+  assert.match(text, /Tam yanıt\./);
+  assert.doesNotMatch(text, /Yarım cev/);
+  assert.match([...w.document.querySelectorAll('[data-answered-by]')].at(-1).textContent, /YEREL YEDEK · qwen3-0\.6b · sağlayıcı sunucusu yanıt sırasında koptu/);
 });
 
 test('sağlayıcı hesabı yalnızca sağlayıcı panelini ve kendi istatistiklerini görür', async t => {

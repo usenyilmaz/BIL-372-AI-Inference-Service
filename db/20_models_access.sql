@@ -26,7 +26,11 @@ CREATE TABLE ai_model (
   provider_id BIGINT UNSIGNED NOT NULL,
   name        VARCHAR(120) NOT NULL,
   is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  -- Modelin bağlam penceresi (token): giriş ve çıkış birlikte bu sınırı aşamaz (#52). Yerel model yanıtlıyorsa etkin
+  -- sınır, yerel sunucunun bağlamıyla (llama-server n_ctx) bu değerden küçük olanıdır; arayüz ikisini birlikte gösterir.
+  context_length INT UNSIGNED NOT NULL DEFAULT 8192,
   CONSTRAINT pk_ai_model PRIMARY KEY (model_id),
+  CONSTRAINT chk_ai_model_context_length CHECK (context_length >= 512),
   CONSTRAINT uq_ai_model_provider_name UNIQUE (provider_id, name),
   CONSTRAINT fk_ai_model_provider FOREIGN KEY (provider_id)
     REFERENCES provider (provider_id) ON DELETE RESTRICT ON UPDATE RESTRICT

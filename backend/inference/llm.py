@@ -45,6 +45,12 @@ class LLMTimeout(LLMError):
     code = "llm_timeout"
 
 
+class LLMContextExceeded(LLMError):
+    """The conversation does not fit the model's context window (#52)."""
+
+    code = "context_exceeded"
+
+
 @dataclass
 class Delta:
     text: str
@@ -97,6 +103,13 @@ def provider_target(endpoint_url: str, api_key: str | None, model: str, provider
 
 
 # Probe results per server, so a request does not wait for a dead provider every time: base_url -> (ok, checked_at).
+_windows: dict[str, dict[str, int]] = {}
+
+
+def advertised_context(base: str, model: str) -> int | None:
+    return _windows.get(base, {}).get(model)
+
+
 _probes: dict[str, tuple[bool, float]] = {}
 PROBE_TTL = 30.0
 
@@ -105,8 +118,10 @@ def forget(base: str | None = None) -> None:
     """Drops cached probe results (one server, or all): the next request probes again."""
     if base is None:
         _probes.clear()
+        _windows.clear()
     else:
         _probes.pop(base.rstrip("/"), None)
+        _windows.pop(base.rstrip("/"), None)
 
 
 async def probe(target: Target) -> bool:
@@ -117,7 +132,21 @@ async def probe(target: Target) -> bool:
     headers = {"Authorization": f"Bearer {target.api_key}"} if target.api_key else {}
     try:
         async with httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(3.0)) as client:
-            ok = (await client.get(target.base_url + "/models", headers=headers)).status_code < 500
+            response = await client.get(target.base_url + "/models", headers=headers)
+            ok = response.status_code < 500
+            windows = {}
+            if response.is_success:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    payload = {}
+                items = payload.get("data") if isinstance(payload, dict) else None
+                for item in items if isinstance(items, list) else ():
+                    if isinstance(item, dict) and isinstance(item.get("id"), str):
+                        limit = item.get("max_model_len") or item.get("context_length")
+                        if type(limit) is int and limit > 0:
+                            windows[item["id"]] = limit
+            _windows[target.base_url] = windows
     except httpx.HTTPError:
         ok = False
     _probes[target.base_url] = (ok, time.monotonic())
@@ -133,6 +162,32 @@ async def choose(endpoint: dict | None) -> Target:
         return local_target()
     target = provider_target(endpoint["url"], endpoint.get("key"), endpoint["model"], endpoint["provider"])
     return target if await probe(target) else local_target(fallback=True)
+
+
+# Yerel sunucunun bağlam penceresi (#52): llama-server GET /props > default_generation_settings.n_ctx. Okunamazsa
+# Okunamıyorsa arayüz katalog değerini kullanır. Sonuç 60 saniye önbellekte.
+_context: dict[str, tuple[int | None, float]] = {}
+
+
+async def local_context() -> int | None:
+    fallback = None
+    root = base_url().removesuffix("/v1")
+    known = _context.get(root)
+    if known and time.monotonic() - known[1] < 60:
+        return known[0]
+    value = fallback
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(2.0)) as client:
+            response = await client.get(root + "/props")
+        if response.status_code == 200 and isinstance(props := response.json(), dict):
+            settings = props.get("default_generation_settings")
+            n_ctx = (settings.get("n_ctx") if isinstance(settings, dict) else None) or props.get("n_ctx")
+            if isinstance(n_ctx, int) and n_ctx > 0:
+                value = n_ctx
+    except (httpx.HTTPError, ValueError):
+        pass
+    _context[root] = (value, time.monotonic())
+    return value
 
 
 def base_url() -> str:
@@ -218,7 +273,9 @@ async def stream_chat(
                 "POST", target.base_url + "/chat/completions", json=payload, headers=headers
             ) as response:
                 if response.status_code != 200:
-                    await response.aread()
+                    body = (await response.aread()).decode("utf-8", "replace").lower()
+                    if response.status_code == 400 and "context" in body:
+                        raise LLMContextExceeded("conversation exceeds the context window")
                     raise LLMError(f"model server answered {response.status_code}")
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):

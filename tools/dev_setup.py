@@ -7,6 +7,7 @@
 """
 
 import argparse
+import base64
 import getpass
 import re
 import secrets
@@ -47,7 +48,7 @@ def set_env(key: str, value: str, path: Path = ENV) -> None:
 
 
 def ensure_env(path: Path = ENV, example: Path = EXAMPLE) -> bool:
-    """.env yoksa .env.example'dan oluşturur; oturum anahtarı her durumda dolu olur. True: yeni oluşturuldu."""
+    """.env yoksa .env.example'dan oluşturur; oturum ve şifreleme anahtarları her durumda dolu olur. True: yeni oluşturuldu."""
     created = not path.is_file()
     if created:
         shutil.copyfile(example, path)
@@ -55,6 +56,9 @@ def ensure_env(path: Path = ENV, example: Path = EXAMPLE) -> bool:
             set_env(key, value, path)
     if len(read_env(path).get("SESSION_SECRET", "")) < 32:
         set_env("SESSION_SECRET", secrets.token_urlsafe(48), path)
+    if not read_env(path).get("UKUS_DATA_KEY"):
+        # Şifreli saklanan değerlerin anahtarı (backend/secretbox.py). Bir kez üretilir; değişirse eski değerler çözülemez.
+        set_env("UKUS_DATA_KEY", base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(), path)
     return created
 
 
