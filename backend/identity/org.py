@@ -96,7 +96,8 @@ def own_member(conn, user, uid):
     return require(
         one(
             conn,
-            "SELECT user_id FROM org_user WHERE user_id=%s AND organization_id=%s AND disabled_at IS NULL",
+            "SELECT u.user_id FROM org_user u JOIN account a ON a.account_id = u.account_id"
+            " WHERE u.user_id=%s AND u.organization_id=%s AND a.disabled_at IS NULL",
             (uid, user.customerId),
         )
     )

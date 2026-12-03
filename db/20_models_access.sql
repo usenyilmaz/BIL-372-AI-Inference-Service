@@ -1,17 +1,23 @@
 -- 20_models_access.sql — sahibi: Ural Şenyılmaz
 -- Tablolar (5): provider, ai_model, model_price, api_key, mcp_connection.
--- Bağımlılık: 10_identity.sql (project, org_user).
--- Arayüz karşılığı: src/models.js, src/access.js, src/data/models.js, src/data/access.js.
+-- Bağımlılık: 10_identity.sql (account, project, org_user).
+-- Arayüz karşılığı: src/models.js, src/access.js.
 -- Tablolar arası kurallar (kapasite, fiyat değişmezliği, iptal) 50_business_rules.sql içindedir.
 
+-- Sağlayıcının giriş bilgileri hesabındadır (account, 10_identity.sql). Kendi model sunucusu provider_endpoint'te
+-- (24), başvurusu provider_application'da (25) tutulur: çoğu sağlayıcıda boş kalacak sütunlar ayrı 1:1 tablolardadır.
 CREATE TABLE provider (
   provider_id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  account_id    BIGINT UNSIGNED NOT NULL,
+  account_type  VARCHAR(16) NOT NULL DEFAULT 'provider',
   name          VARCHAR(120) NOT NULL,
-  email         VARCHAR(254) NOT NULL,
   max_instances INT UNSIGNED NOT NULL,
   CONSTRAINT pk_provider PRIMARY KEY (provider_id),
   CONSTRAINT uq_provider_name UNIQUE (name),
-  CONSTRAINT uq_provider_email UNIQUE (email),
+  CONSTRAINT uq_provider_account UNIQUE (account_id),
+  CONSTRAINT fk_provider_account FOREIGN KEY (account_id, account_type)
+    REFERENCES account (account_id, account_type) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_provider_account_type CHECK (CAST(account_type AS BINARY) = _binary'provider'),
   CONSTRAINT chk_provider_max_instances CHECK (max_instances > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

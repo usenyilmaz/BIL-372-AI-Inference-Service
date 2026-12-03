@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api", tags=["billing"])
 
 Period = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 Reference = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,128}$")]
-Method = Literal["saved", "transfer", "fail"]
+Method = Literal["saved", "transfer"]
 
 
 class Body(BaseModel):
@@ -37,12 +37,15 @@ class Body(BaseModel):
 class TopUp(Body):
     amount: Decimal = Field(ge=Decimal("0.01"), le=Decimal("1000"), decimal_places=2)
     method: Method = "saved"
+    # Gerçek ödeme alınmaz; true başarısız bir ödeme kaydı yazar (simülasyon). Yöntemden bağımsızdır.
+    simulateFailure: bool = False
     reference: Reference  # istemci üretir (ör. UUID); aynı referansla tekrar gönderim yeni kayıt açmaz
 
 
 class Payment(Body):
     amount: Decimal = Field(gt=0, le=Decimal("1000000"), decimal_places=8)
     method: Method = "saved"
+    simulateFailure: bool = False
     reference: Reference
 
 
@@ -125,7 +128,9 @@ def get_balance(user=Depends(session.individual), conn=Depends(connection)):
 @router.post("/balance/topups")
 def top_up(body: TopUp, user=Depends(session.individual), conn=Depends(connection)):
     customer = session.customer_id(user)
-    invoice_id, status, replayed = call(conn, "sp_topup", (customer, body.amount, body.method, body.reference), out=3)
+    invoice_id, status, replayed = call(
+        conn, "sp_topup", (customer, body.amount, body.method, body.simulateFailure, body.reference), out=3
+    )
     return {
         "invoiceId": str(invoice_id),
         "paymentStatus": status,
@@ -254,7 +259,7 @@ def pay_invoice(invoice_id: int, body: Payment, user=Depends(session.organizatio
     if owner is None or owner["customer_id"] != session.customer_id(user) or owner["kind"] != "usage":
         raise HTTPException(404, "Fatura bulunamadı.")
     payment_id, status, invoice_status, replayed = call(
-        conn, "sp_payment_record", (invoice_id, body.amount, body.method, body.reference), out=4
+        conn, "sp_payment_record", (invoice_id, body.amount, body.method, body.simulateFailure, body.reference), out=4
     )
     return {
         "paymentId": str(payment_id),

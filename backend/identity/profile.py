@@ -83,10 +83,12 @@ def reset(
     conn=Depends(db),
 ):
     table, key, _ = TABLES[kind]
-    extra = ",must_change_password=TRUE" if kind == "organization" else ""
+    # Geçici parola: hesap ilk girişte parolasını değiştirmeye yönlendirilir (giriş bilgileri account'ta).
     with conn.cursor() as cur:
         cur.execute(
-            f"UPDATE {table} SET password_hash=%s{extra} WHERE {key}=%s AND disabled_at IS NULL AND password_hash IS NOT NULL",
+            f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
+            f" SET a.password_hash=%s, a.must_change_password=TRUE"
+            f" WHERE s.{key}=%s AND a.disabled_at IS NULL AND a.password_hash IS NOT NULL",
             (hashes.hash(body.newPassword), uid),
         )
         if not cur.rowcount:
@@ -99,11 +101,12 @@ def change_password(body: Change, response: Response, user=Depends(editable), co
     row = row_by_id(conn, user.kind, int(user.id))
     if not verify(row["password_hash"], body.currentPassword):
         raise HTTPException(403, "Mevcut parola yanlış.")
-    extra = ",must_change_password=FALSE" if user.kind == "organization" else ""
     digest = hashes.hash(body.newPassword)
     with conn.cursor() as cur:
         cur.execute(
-            f"UPDATE {table} SET password_hash=%s{extra} WHERE {key}=%s AND password_hash=%s AND disabled_at IS NULL",
+            f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
+            f" SET a.password_hash=%s, a.must_change_password=FALSE"
+            f" WHERE s.{key}=%s AND a.password_hash=%s AND a.disabled_at IS NULL",
             (digest, user.id, row["password_hash"]),
         )
         if cur.rowcount != 1:
@@ -116,7 +119,12 @@ def change_password(body: Change, response: Response, user=Depends(editable), co
 @router.patch("/account")
 def profile(body: Name, user=Depends(editable), conn=Depends(db)):
     table, key, label = TABLES[user.kind]
-    run(conn, f"UPDATE {table} SET {label}=%s WHERE {key}=%s AND disabled_at IS NULL", (body.name, user.id))
+    run(
+        conn,
+        f"UPDATE {table} s JOIN account a ON a.account_id = s.account_id SET s.{label}=%s"
+        f" WHERE s.{key}=%s AND a.disabled_at IS NULL",
+        (body.name, user.id),
+    )
     return public(user.kind, row_by_id(conn, user.kind, int(user.id)))
 
 
@@ -127,7 +135,8 @@ def close_account(body: Confirm, response: Response, user=Depends(editable), con
         if user.kind == "organization":
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT user_id FROM org_user WHERE organization_id=%s AND role='admin' AND disabled_at IS NULL FOR UPDATE",
+                    "SELECT u.user_id FROM org_user u JOIN account a ON a.account_id = u.account_id"
+                    " WHERE u.organization_id=%s AND u.role='admin' AND a.disabled_at IS NULL FOR UPDATE",
                     (user.customerId,),
                 )
                 administrators = [str(r["user_id"]) for r in cur.fetchall()]
@@ -135,7 +144,10 @@ def close_account(body: Confirm, response: Response, user=Depends(editable), con
                     raise HTTPException(409, "Son yöneticinin hesabı kapatılamaz.")
         table, key, _ = TABLES[user.kind]
         account = one(
-            conn, f"SELECT password_hash FROM {table} WHERE {key}=%s AND disabled_at IS NULL FOR UPDATE", (user.id,)
+            conn,
+            f"SELECT a.password_hash FROM account a JOIN {table} s ON s.account_id = a.account_id"
+            f" WHERE s.{key}=%s AND a.disabled_at IS NULL FOR UPDATE",
+            (user.id,),
         )
         if not account or not verify(account["password_hash"], body.currentPassword):
             raise HTTPException(403, "Mevcut parola yanlış.")

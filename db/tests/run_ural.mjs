@@ -54,7 +54,7 @@ const tableExists = async name => (await scalar(
   `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '${name}'`)) === '1';
 
 const reserveSql = (key, model, idem) =>
-  `CALL sp_inference_reserve(${key}, ${model}, '${idem}', 'qwen3-0.6b', @id, @st, @rep); SELECT CONCAT_WS('|', @id, @st, @rep);`;
+  `CALL sp_inference_reserve(${key}, ${model}, '${idem}', 'local', 'qwen3-0.6b', @id, @st, @rep); SELECT CONCAT_WS('|', @id, @st, @rep);`;
 const errno = r => (/ERROR (\d+)/.exec(r.err) || [])[1] || (r.code === 0 ? 'ok' : `exit${r.code}`);
 const running = provider => scalar(`SELECT COUNT(*) FROM inference_request r
   JOIN model_price p ON p.price_id = r.price_id JOIN ai_model m ON m.model_id = p.model_id
@@ -183,7 +183,7 @@ async function concurrency() {
     const key = await scalar(`INSERT INTO project (customer_id, name) VALUES (${cust}, 'u2-race');
       INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (LAST_INSERT_ID(), 'u2-race', SHA2('u2-race-key', 256), 'u2rc');
       SELECT LAST_INSERT_ID();`);
-    await must(`CALL sp_topup(${cust}, 1.50, 'saved', 'u2-race-topup', @i, @s, @r);`, 'yükleme');
+    await must(`CALL sp_topup(${cust}, 1.50, 'saved', FALSE, 'u2-race-topup', @i, @s, @r);`, 'yükleme');
     const { waiting, results } = await withRowHeld(`SELECT customer_id FROM customer WHERE customer_id = ${cust} FOR UPDATE`, [
       () => run(reserveSql(key, 1, 'credit-race-a')),
       () => run(reserveSql(key, 1, 'credit-race-b')),
@@ -214,6 +214,8 @@ async function main() {
   if (identityStub) { console.log('NOT: project yok, identity_stub kullanılıyor'); await applyFile('tests/stubs/identity_stub.sql'); }
   else await applyFile('seed/anil_seed.sql');
   await applyFile('20_models_access.sql');
+  for (const file of ['21_identity_accounts.sql', '22_org_management.sql', '23_provider_account.sql',
+    '24_provider_endpoint.sql', '25_provider_application.sql']) await applyFile(file);
   await applyFile('30_billing.sql');
   // Gerçek fatura tabloları varsa faturalama kuralları (51) ve invoice_id 1'i veren Yavuz'un seed'i de yüklenir.
   const billingStub = !(await tableExists('invoice'));

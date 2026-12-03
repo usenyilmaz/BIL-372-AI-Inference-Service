@@ -93,7 +93,8 @@ class RequestLog(BaseModel):
     modelId: int
     modelName: str
     providerName: str
-    servedModel: str | None
+    servedBy: Literal["provider", "local", "fallback"]  # yanıtı kim verdi
+    servedModel: str | None  # "Sağlayıcı · model" ya da yerel modelin adı
     status: str
     errorCode: str | None
     inputTokens: int
@@ -123,9 +124,7 @@ def rows(conn, sql: str, args: tuple) -> list[dict]:
 
 @router.get("/models", response_model=list[CatalogModel])
 def models(user=Depends(session.current_user), conn=Depends(connection)):
-    own_server = {
-        r["provider_id"] for r in rows(conn, "SELECT provider_id FROM provider WHERE endpoint_url IS NOT NULL", ())
-    }
+    own_server = {r["provider_id"] for r in rows(conn, "SELECT provider_id FROM provider_endpoint", ())}
     return [
         {**m, "servedBy": "provider" if m["providerId"] in own_server else "local"} for m in queries.list_models(conn)
     ]

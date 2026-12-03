@@ -133,11 +133,13 @@ RUNNING = (
 def profile(user=Depends(provider), conn=Depends(connection)):
     return one(
         conn,
-        "SELECT p.provider_id AS id, p.name, p.email, p.max_instances AS maxInstances,"
+        "SELECT p.provider_id AS id, p.name, a.email, p.max_instances AS maxInstances,"
         " (SELECT COUNT(*) FROM inference_request r JOIN model_price mp ON mp.price_id = r.price_id"
         "  JOIN ai_model m ON m.model_id = mp.model_id WHERE r.status = 'running' AND m.provider_id = p.provider_id) AS running,"
-        " p.endpoint_url AS endpointUrl, p.endpoint_key IS NOT NULL AS hasEndpointKey"
-        " FROM provider p WHERE p.provider_id = %s",
+        " e.endpoint_url AS endpointUrl, COALESCE(e.endpoint_key IS NOT NULL, FALSE) AS hasEndpointKey"
+        " FROM provider p JOIN account a ON a.account_id = p.account_id"
+        " LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id"
+        " WHERE p.provider_id = %s",
         (provider_id(user),),
     )
 
@@ -220,19 +222,24 @@ URL = re.compile(r"^https?://[^/@?#\s]+(/\S*)?$")
 
 @router.put("/endpoint", response_model=Profile)
 def set_endpoint(body: Endpoint, user=Depends(provider), conn=Depends(connection)):
-    """Sağlayıcının kendi sunucusu. Adres verilmezse (null) sunucu ve anahtar kaldırılır; istekler yerel yedeğe gider."""
+    """Sağlayıcının kendi sunucusu (provider_endpoint, en çok bir satır). Adres verilmezse (null) satır silinir: sunucu
+    ve anahtar kaldırılır, istekler yerel yedeğe gider."""
+    pid = provider_id(user)
     if body.endpointUrl is None:
-        args: tuple = (None, None, provider_id(user))
-        sql = "UPDATE provider SET endpoint_url = %s, endpoint_key = %s WHERE provider_id = %s"
+        sql, args = "DELETE FROM provider_endpoint WHERE provider_id = %s", (pid,)
     else:
         if not URL.match(body.endpointUrl) or "?" in body.endpointUrl:
             raise HTTPException(400, "Sunucu adresi http(s) olmalı; kullanıcı adı, parola ya da sorgu içeremez.")
         url = body.endpointUrl.rstrip("/")
-        if body.apiKey is None:
-            sql, args = "UPDATE provider SET endpoint_url = %s WHERE provider_id = %s", (url, provider_id(user))
-        else:
-            sql = "UPDATE provider SET endpoint_url = %s, endpoint_key = %s WHERE provider_id = %s"
-            args = (url, body.apiKey or None, provider_id(user))
+        # apiKey None: mevcut anahtar korunur (yeni satırda anahtar yoktur); "" anahtarı siler.
+        key = None if body.apiKey is None else (body.apiKey or None)
+        keep = body.apiKey is None
+        sql = (
+            "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key) VALUES (%s, %s, %s)"
+            " ON DUPLICATE KEY UPDATE endpoint_url = VALUES(endpoint_url), updated_at = UTC_TIMESTAMP(6),"
+            " endpoint_key = IF(%s, endpoint_key, VALUES(endpoint_key))"
+        )
+        args = (pid, url, key, keep)
     with conn.cursor() as cur:
         cur.execute(sql, args)
     llm.forget(body.endpointUrl.rstrip("/") if body.endpointUrl else None)
@@ -242,7 +249,8 @@ def set_endpoint(body: Endpoint, user=Depends(provider), conn=Depends(connection
 def endpoint_row(user=Depends(provider), conn=Depends(connection)) -> dict:
     return one(
         conn,
-        "SELECT name AS provider, endpoint_url AS url, endpoint_key AS `key` FROM provider WHERE provider_id = %s",
+        "SELECT p.name AS provider, e.endpoint_url AS url, e.endpoint_key AS `key`"
+        " FROM provider p LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id WHERE p.provider_id = %s",
         (provider_id(user),),
     )
 

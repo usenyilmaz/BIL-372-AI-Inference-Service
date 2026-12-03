@@ -156,7 +156,10 @@ def fresh_individual(db_client, sql):
         ).status_code
         == 201
     )
-    cid = sql("SELECT customer_id FROM customer WHERE email = %s", (email,))[0]["customer_id"]
+    cid = sql(
+        "SELECT i.customer_id FROM individual_user i JOIN account a ON a.account_id = i.account_id WHERE a.email = %s",
+        (email,),
+    )[0]["customer_id"]
     first = sql("SELECT project_id FROM project WHERE customer_id = %s", (cid,))[0]["project_id"]
     sql("INSERT INTO project (customer_id, name) VALUES (%s, 'second')", (cid,))
     second = sql("SELECT project_id FROM project WHERE customer_id = %s AND name = 'second'", (cid,))[0]["project_id"]
@@ -175,11 +178,11 @@ def fresh_individual(db_client, sql):
     return cid, (first, k1), (second, k2)
 
 
-def add_request(sql, key, price, status, created, cost="0", tokens=(10, 5, 2), served="qwen3-0.6b"):
+def add_request(sql, key, price, status, created, cost="0", tokens=(10, 5, 2), served="qwen3-0.6b", by="local"):
     finished = None if status == "running" else created.replace(" 10:00:00", " 10:00:01.250000")
     sql(
         """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens,
-           cache_hit_tokens, cost, max_instances_at_request, served_model, created_at, started_at, last_heartbeat_at,
+           cache_hit_tokens, cost, max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at,
            finished_at, error_code) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 4, %s, %s, %s, %s, %s, %s)""",
         (
             uuid.uuid4().hex,
@@ -188,8 +191,8 @@ def add_request(sql, key, price, status, created, cost="0", tokens=(10, 5, 2), s
             status,
             *tokens,
             cost,
-            served,
-            created,
+            by,
+            None if by == "provider" else served,
             created,
             created,
             finished,
@@ -384,8 +387,9 @@ def test_stats_per_model_for_the_period_without_customer_data(db_client, sql):
     for status, created, i, o, c, cost in rows:
         sql(
             """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens,
-               cache_hit_tokens, cost, max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
-               VALUES (%s, 1, %s, %s, %s, %s, %s, %s, 6, %s, %s, UTC_TIMESTAMP(6), %s)""",
+               cache_hit_tokens, cost, max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at,
+               finished_at)
+               VALUES (%s, 1, %s, %s, %s, %s, %s, %s, 6, 'local', 'qwen3-0.6b', %s, UTC_TIMESTAMP(6), %s)""",
             (
                 uuid.uuid4().hex,
                 price_id,
@@ -394,7 +398,6 @@ def test_stats_per_model_for_the_period_without_customer_data(db_client, sql):
                 o,
                 c,
                 cost,
-                created,
                 created,
                 None if status == "running" else created,
             ),

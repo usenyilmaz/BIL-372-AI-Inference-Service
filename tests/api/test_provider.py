@@ -15,7 +15,8 @@ def as_provider(db_client, sql, provider_id):
     from backend.identity import auth
 
     sql(
-        "UPDATE provider SET password_hash = COALESCE(password_hash, %s) WHERE provider_id = %s",
+        "UPDATE account a JOIN provider p ON p.account_id = a.account_id"
+        " SET a.password_hash = COALESCE(a.password_hash, %s) WHERE p.provider_id = %s",
         (PasswordHasher().hash("provider-test-password"), provider_id),
     )
     with auth.connect() as conn:
@@ -51,8 +52,9 @@ def test_capacity_can_change_but_not_below_running(db_client, sql):
     assert client.patch("/api/provider", json={"maxInstances": before + 1}).json()["maxInstances"] == before + 1
     assert client.patch("/api/provider", json={"maxInstances": 0}).status_code == 422
     sql(
-        """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request)
-           VALUES (%s, 1, 5, 'running', 9), (%s, 1, 5, 'running', 9)""",
+        """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request,
+             served_by, local_model)
+           VALUES (%s, 1, 5, 'running', 9, 'local', 'qwen3-0.6b'), (%s, 1, 5, 'running', 9, 'local', 'qwen3-0.6b')""",
         (uuid.uuid4().hex, uuid.uuid4().hex),
     )
     try:

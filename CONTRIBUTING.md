@@ -61,7 +61,7 @@ U.register({
 ```bash
 npm install                      # arayüz testleri için (jsdom)
 python -m pip install -r requirements.txt
-python -m tools.db_setup --reset # veritabanını kur (19 tablo + örnek veri)
+python -m tools.db_setup --reset # veritabanını kur (22 tablo + seed verisi)
 python -m backend                # http://127.0.0.1:3000 — arayüz ve /api/* (npm run dev da aynısı)
 python -m tools.test_all         # bütün testler, tek özet
 npm run check                    # tüm .js/.mjs dosyalarında sözdizimi kontrolü

@@ -68,7 +68,7 @@ def list_requests(
 
     member_user_id verilirse yalnızca o üyenin takımlarının projeleri. project_id, model_id, status, from_at, to_at
     None ise filtre yoktur; tarih aralığı [from_at, to_at) created_at'e uygulanır. total sayfadan bağımsızdır.
-    durationMs: finished_at − started_at (ms), çalışan istekte None.
+    durationMs: finished_at − created_at (ms), çalışan istekte None.
     """
     where, args = ["p.customer_id = %s"], [customer_id]
     if member_user_id is not None:
@@ -107,10 +107,13 @@ def list_requests(
         cur.execute(
             "SELECT r.request_id AS id, p.project_id AS projectId, p.name AS projectName,"
             " k.key_id AS keyId, k.label AS keyLabel, m.model_id AS modelId, m.name AS modelName,"
-            " pr.name AS providerName, r.served_model AS servedModel, r.status, r.error_code AS errorCode,"
+            " pr.name AS providerName, r.served_by AS servedBy,"
+            # Sağlayıcı yanıtladığında model ve sağlayıcı fiyat zincirinden bellidir; kayıtta yalnızca yerel model adı var.
+            " IF(r.served_by = 'provider', CONCAT(pr.name, ' · ', m.name), r.local_model) AS servedModel,"
+            " r.status, r.error_code AS errorCode,"
             " r.input_tokens AS inputTokens, r.output_tokens AS outputTokens, r.cache_hit_tokens AS cacheHitTokens,"
             " r.cost, r.created_at AS createdAt, r.finished_at AS finishedAt,"
-            " CAST(TIMESTAMPDIFF(MICROSECOND, r.started_at, r.finished_at) DIV 1000 AS SIGNED) AS durationMs"
+            " CAST(TIMESTAMPDIFF(MICROSECOND, r.created_at, r.finished_at) DIV 1000 AS SIGNED) AS durationMs"
             + source
             + " ORDER BY r.created_at DESC, r.request_id DESC LIMIT %s OFFSET %s",
             [*args, limit, offset],

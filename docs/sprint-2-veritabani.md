@@ -6,6 +6,8 @@ UKUŞ AI Inference as a Service - BİL 372
 
 > Bu belge bir iş planıdır; kod içermez. Her görev kendi branch'inde, PR ile yapılır.
 
+**Güncelleme (3 Aralık 2026):** "19 tablo korunur" kararı, şemanın 3NF'ye getirilmesiyle değişti: 22 tablo. Giriş bilgileri `account` tablosunda, sağlayıcı sunucusu ve başvurusu ayrı tablolarda. `served_model`, `served_by` ve `local_model` olarak ikiye ayrıldı. Ayrıntılar ve gerekçeler: [normalizasyon.md](normalizasyon.md). Aşağıdaki plan o günkü hâliyle bırakıldı.
+
 ## Sprint sonu hedefi
 
 Uygulama **koşuyor**, yani çalışan bir beta sürümü var:

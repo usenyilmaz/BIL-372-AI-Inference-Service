@@ -49,4 +49,8 @@ def test_account_event(client):
 
     with auth.connect() as conn:
         record_account_event(conn, "individual", 2, "login")
-        assert auth.one(conn, "SELECT last_login_at FROM individual_user WHERE customer_id=2")["last_login_at"]
+        assert auth.one(
+            conn,
+            "SELECT a.last_login_at FROM account a JOIN individual_user i ON i.account_id = a.account_id"
+            " WHERE i.customer_id=2",
+        )["last_login_at"]

@@ -24,15 +24,24 @@ DROP PROCEDURE sp_sample_guard;
 SET @sample_pw = '$argon2id$v=19$m=65536,t=3,p=4$aqu/FafYorAc+7NVynLpHw$e0lPM6FbnfmelAa/UhTJbro009XR9DZWH5RODZakhqA';
 
 -- ---- Kimlik: kurum ekibi, takımlar, projeler ---------------------------------------------------------------------------
--- Seed'deki 1 numaralı kurum üyesi bireysel müşteriyle aynı e-postayı paylaşır; giriş bireysel hesabı bulur.
--- Kurumu göstermek için ayrı bir yönetici (Elif) eklenir.
-INSERT INTO org_user (user_id, organization_id, email, full_name, role, password_hash, must_change_password) VALUES
-  (4, 1, 'elif@workspace.example', 'Elif Kaya', 'admin', @sample_pw, FALSE),
-  (5, 1, 'mert@workspace.example', 'Mert Demir', 'developer', @sample_pw, FALSE),
-  (6, 1, 'zeynep@workspace.example', 'Zeynep Aydın', 'developer', @sample_pw, FALSE),
-  (7, 1, 'can@workspace.example', 'Can Öztürk', 'viewer', @sample_pw, FALSE);
-UPDATE org_user SET password_hash = @sample_pw, must_change_password = FALSE WHERE organization_id = 1 AND user_id <= 3;
-UPDATE individual_user SET password_hash = @sample_pw WHERE customer_id = 2;
+-- Kurumu göstermek için ayrı bir yönetici (Elif) ve ekip eklenir. Giriş bilgileri hesaplarındadır (account).
+INSERT INTO account (account_type, email, password_hash) VALUES
+  ('org_user', 'elif@workspace.example', @sample_pw),
+  ('org_user', 'mert@workspace.example', @sample_pw),
+  ('org_user', 'zeynep@workspace.example', @sample_pw),
+  ('org_user', 'can@workspace.example', @sample_pw);
+INSERT INTO org_user (user_id, organization_id, account_id, full_name, role)
+  SELECT 4, 1, account_id, 'Elif Kaya', 'admin' FROM account WHERE email = 'elif@workspace.example'
+  UNION ALL SELECT 5, 1, account_id, 'Mert Demir', 'developer' FROM account WHERE email = 'mert@workspace.example'
+  UNION ALL SELECT 6, 1, account_id, 'Zeynep Aydın', 'developer' FROM account WHERE email = 'zeynep@workspace.example'
+  UNION ALL SELECT 7, 1, account_id, 'Can Öztürk', 'viewer' FROM account WHERE email = 'can@workspace.example';
+-- Seed hesaplarına (bireysel kullanıcı, ilk üç kurum üyesi, iki sağlayıcı) örnek parola verilir.
+UPDATE account a
+  LEFT JOIN org_user u ON u.account_id = a.account_id
+  LEFT JOIN individual_user i ON i.account_id = a.account_id
+  LEFT JOIN provider p ON p.account_id = a.account_id
+  SET a.password_hash = @sample_pw, a.must_change_password = FALSE
+  WHERE u.user_id <= 3 OR i.customer_id = 2 OR p.provider_id IN (1, 2);
 
 INSERT INTO team (team_id, organization_id, name) VALUES (3, 1, 'Destek');
 INSERT INTO project (project_id, customer_id, name) VALUES
@@ -43,12 +52,12 @@ INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES
 INSERT INTO team_project (team_id, project_id, organization_id) VALUES (3, 4, 1);
 
 -- ---- Sağlayıcılar ve modeller ------------------------------------------------------------------------------------------
-UPDATE provider SET password_hash = @sample_pw WHERE provider_id IN (1, 2);
-INSERT INTO provider (provider_id, name, email, max_instances, password_hash) VALUES
-  (3, 'Açık Model Lab', 'ops@openlab.example', 8, @sample_pw);
+INSERT INTO account (account_type, email, password_hash) VALUES ('provider', 'ops@openlab.example', @sample_pw);
+INSERT INTO provider (provider_id, account_id, name, max_instances)
+  SELECT 3, account_id, 'Açık Model Lab', 8 FROM account WHERE email = 'ops@openlab.example';
 -- Açık Model Lab kendi sunucusunu bağlamış gibi: adres yerel llama-server'ı gösterir (OpenAI uyumlu). Böylece yerel
 -- kurulumda da sağlayıcı sunucusuna yönlendirme görülür; llama-server kapalıysa istekler yine yerel yedeğe düşer.
-UPDATE provider SET endpoint_url = 'http://127.0.0.1:8080/v1' WHERE provider_id = 3;
+INSERT INTO provider_endpoint (provider_id, endpoint_url) VALUES (3, 'http://127.0.0.1:8080/v1');
 INSERT INTO ai_model (model_id, provider_id, name, is_active) VALUES
   (4, 3, 'Qwen3 0.6B', TRUE),
   (5, 3, 'Llama 3.1 8B', TRUE),
@@ -84,7 +93,7 @@ INSERT INTO mcp_connection (project_id, name, server_url, is_enabled) VALUES
 SET SESSION cte_max_recursion_depth = 2000;
 INSERT INTO inference_request
   (idempotency_key, key_id, price_id, status, error_code, input_tokens, output_tokens, cache_hit_tokens, cost,
-   max_instances_at_request, served_model, created_at, started_at, last_heartbeat_at, finished_at)
+   max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at)
 WITH RECURSIVE n (i) AS (
   SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1400
 ), shaped AS (
@@ -108,8 +117,9 @@ SELECT CONCAT('req-', p.i), p.key_id, p.price_id, p.status,
        IF(p.status = 'success',
           fn_inference_cost(p.input_tokens, p.output_tokens, p.cache_hit_tokens, mp.input_price, mp.output_price, mp.cache_hit_price),
           0),
-       pr.max_instances, 'qwen3-0.6b',
-       p.at, p.at, p.at, p.at + INTERVAL (300000 + (p.i * 7919) % 4000000) MICROSECOND
+       -- Açık Model Lab'ın (3) modellerini kendi sunucusu, diğerlerini yerel model yanıtlamış gibi.
+       pr.max_instances, IF(pr.provider_id = 3, 'provider', 'local'), IF(pr.provider_id = 3, NULL, 'qwen3-0.6b'),
+       p.at, p.at, p.at + INTERVAL (300000 + (p.i * 7919) % 4000000) MICROSECOND
 FROM priced p
 JOIN model_price mp ON mp.price_id = p.price_id
 JOIN ai_model m     ON m.model_id = mp.model_id
@@ -124,15 +134,15 @@ CALL sp_invoice_generate(1, DATE_FORMAT(@sample_now_tr - INTERVAL 1 MONTH, '%Y-%
 
 SET @sample_pay_old = (SELECT total FROM invoice WHERE invoice_id = @sample_inv_old);
 SET @sample_pay_mid = (SELECT ROUND(total / 2, 2) FROM invoice WHERE invoice_id = @sample_inv_mid);
-CALL sp_payment_record(@sample_inv_old, @sample_pay_old, 'saved', CONCAT('inv-', @sample_inv_old), @a, @b, @c, @d);
-CALL sp_payment_record(@sample_inv_mid, @sample_pay_mid, 'transfer', CONCAT('inv-', @sample_inv_mid), @a, @b, @c, @d);
-CALL sp_payment_record(@sample_inv_mid, 1.00, 'fail', CONCAT('inv-fail-', @sample_inv_mid), @a, @b, @c, @d);
+CALL sp_payment_record(@sample_inv_old, @sample_pay_old, 'saved', FALSE, CONCAT('inv-', @sample_inv_old), @a, @b, @c, @d);
+CALL sp_payment_record(@sample_inv_mid, @sample_pay_mid, 'transfer', FALSE, CONCAT('inv-', @sample_inv_mid), @a, @b, @c, @d);
+CALL sp_payment_record(@sample_inv_mid, 1.00, 'saved', TRUE, CONCAT('inv-fail-', @sample_inv_mid), @a, @b, @c, @d);
 
 -- ---- Bakiye (bireysel): yüklemeler -----------------------------------------------------------------------------------
 -- Başarısız yükleme bakiyeye eklenmez ve hareketlerde görünmez.
-CALL sp_topup(2, 25.00, 'saved', 'topup-1', @a, @b, @c);
-CALL sp_topup(2, 15.00, 'transfer', 'topup-2', @a, @b, @c);
-CALL sp_topup(2, 40.00, 'fail', 'topup-3', @a, @b, @c);
+CALL sp_topup(2, 25.00, 'saved', FALSE, 'topup-1', @a, @b, @c);
+CALL sp_topup(2, 15.00, 'transfer', FALSE, 'topup-2', @a, @b, @c);
+CALL sp_topup(2, 40.00, 'saved', TRUE, 'topup-3', @a, @b, @c);
 
 -- ---- İndirim kataloğu ----------------------------------------------------------------------------------------------
 INSERT INTO discount (name, rate, valid_from, valid_to) VALUES

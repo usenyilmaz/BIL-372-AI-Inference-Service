@@ -1,5 +1,5 @@
 // run_yavuz.mjs — sahibi: Yavuz Selim Oktar.
-// Atılabilir bir veritabanında 19 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
+// Atılabilir bir veritabanında 22 tablonun hepsini sırayla kurar (gerçek kimlik + model + fatura dosyaları, stub yok),
 // üç seed'i uygular, ural_tests.sql ve yavuz_tests.sql'i çalıştırır, ardından faturalama/ödeme eşzamanlılık senaryolarını dener.
 // Bağımlılık yok; mysql istemcisini kullanır. npm test'e dahil değildir, çalışan bir MySQL ister.
 // Hedef MySQL 8.4'tür; 8.0.16+ sürümlerde de çalışır ve yalnızca uyarı verir.
@@ -85,9 +85,9 @@ async function withRowHeld(lockSql, starters) {
 async function concurrency() {
   // Temmuz: customer 1 için faturalanmamış tek istek.
   await must(`INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-    max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-    ('y-jul', 1, 1, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3.6, 18, 0.36), 4,
-     '2026-07-15 10:00:00', '2026-07-15 10:00:00', '2026-07-15 10:00:00', '2026-07-15 10:00:01');`, 'Temmuz isteği');
+    max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+    ('y-jul', 1, 1, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3.6, 18, 0.36), 4, 'local', 'qwen3-0.6b',
+     '2026-07-15 10:00:00', '2026-07-15 10:00:00', '2026-07-15 10:00:01');`, 'Temmuz isteği');
 
   // 1) Aynı müşteri + dönem için eşzamanlı iki faturalama: tek fatura, aynı kimlik.
   const generate = () => run(`CALL sp_invoice_generate(1, '2026-07', @i, @o); SELECT CONCAT_WS('|', @i, @o);`);
@@ -102,18 +102,18 @@ async function concurrency() {
 
   // 2) Aynı faturaya farklı referanslarla eşzamanlı iki tam ödeme: yalnızca biri geçer, fazla ödeme oluşmaz.
   const total = await scalar(`SELECT total FROM invoice WHERE invoice_id = ${invoice}`);
-  const pay = ref => () => run(`CALL sp_payment_record(${invoice}, ${total}, 'saved', '${ref}', @p, @s, @i, @r); SELECT @i;`);
+  const pay = ref => () => run(`CALL sp_payment_record(${invoice}, ${total}, 'saved', FALSE, '${ref}', @p, @s, @i, @r); SELECT @i;`);
   const { waiting: w2, results: paid } = await withRowHeld(`SELECT invoice_id FROM invoice WHERE invoice_id = ${invoice} FOR UPDATE`,
     [pay('ref_race_a'), pay('ref_race_b')]);
   check('eşzamanlı ödeme: iki çağrı da kilitte birlikte bekledi', w2 >= 2, true);
   check('eşzamanlı ödeme: biri geçti, diğeri OVERPAYMENT', paid.map(errno).sort().join(','), '45310,ok');
   check('eşzamanlı ödeme: ödenen = fatura toplamı', await scalar(`SELECT SUM(amount) = ${total} FROM payment
     WHERE invoice_id = ${invoice} AND status = 'success'`), 1);
-  check('eşzamanlı ödeme: fatura ödendi', await scalar(`SELECT status FROM invoice WHERE invoice_id = ${invoice}`), 'paid');
+  check('eşzamanlı ödeme: fatura ödendi', await scalar(`SELECT status FROM v_invoice_balance WHERE invoice_id = ${invoice}`), 'paid');
 
   // 3) Aynı referansla eşzamanlı iki bakiye yüklemesi: tek kayıt, ikisi de aynı yüklemeyi görür, bakiye bir kez artar.
   const before = await scalar('SELECT fn_customer_available_credit(2)');
-  const same = () => run(`CALL sp_topup(2, 4, 'saved', 'ref_race_same', @i, @s, @r); SELECT CONCAT_WS('|', @i, @r);`);
+  const same = () => run(`CALL sp_topup(2, 4, 'saved', FALSE, 'ref_race_same', @i, @s, @r); SELECT CONCAT_WS('|', @i, @r);`);
   const { results: dup } = await withRowHeld('SELECT customer_id FROM customer WHERE customer_id = 2 FOR UPDATE', [same, same]);
   check('aynı referans eşzamanlı: ikisi de hatasız', dup.filter(r => r.code === 0).length, 2);
   check('aynı referans eşzamanlı: aynı yükleme', dup[0].out.split('|')[0], dup[1].out.split('|')[0]);
@@ -128,15 +128,17 @@ async function main() {
   if (!version.startsWith('8.4.')) console.log(`UYARI: proje MySQL 8.4 hedefler; ${version} ile çalıştırılıyor.`);
   await must(`DROP DATABASE IF EXISTS \`${DB}\`; CREATE DATABASE \`${DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`, 'veritabanı', '');
 
-  for (const file of ['00_database.sql', '10_identity.sql', 'seed/anil_seed.sql', '20_models_access.sql', '30_billing.sql',
-    '40_inference.sql', '50_business_rules.sql', '51_rules_billing.sql', '60_views_usage.sql']) await applyFile(file);
+  for (const file of ['00_database.sql', '10_identity.sql', 'seed/anil_seed.sql', '20_models_access.sql',
+    '21_identity_accounts.sql', '22_org_management.sql', '23_provider_account.sql', '24_provider_endpoint.sql',
+    '25_provider_application.sql', '30_billing.sql', '40_inference.sql', '50_business_rules.sql', '51_rules_billing.sql',
+    '60_views_usage.sql']) await applyFile(file);
   // Testler zaman aşımını kendileri tetikler; arka plan temizliği yarışmasın.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'zamanlanmış temizliği durdur');
   await applyFile('seed/ural_seed.sql');
   await applyFile('seed/yavuz_seed.sql');
-  console.log('kurulum tamam: 19 tablo, stub yok');
-  check('kurulum: 19 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
-    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 19);
+  console.log('kurulum tamam: 22 tablo, stub yok');
+  check('kurulum: 22 tablo', await scalar(`SELECT COUNT(*) FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`), 22);
 
   console.log('\n-- ural_tests.sql (gerçek invoice tablosuyla)');
   sqlResults(await applyFile('tests/ural_tests.sql'));

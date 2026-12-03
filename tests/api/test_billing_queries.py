@@ -14,8 +14,9 @@ def ref():
 def add_request(sql, key_id, at, cost, price_id=2, input_tokens=1000, output_tokens=100, cache=0, status="success"):
     sql(
         """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens,
-             cache_hit_tokens, cost, max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 4, %s, %s, %s, %s)""",
+             cache_hit_tokens, cost, max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at,
+             finished_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 4, 'local', 'qwen3-0.6b', %s, %s, %s)""",
         (
             ref(),
             key_id,
@@ -25,7 +26,6 @@ def add_request(sql, key_id, at, cost, price_id=2, input_tokens=1000, output_tok
             output_tokens,
             cache,
             cost if status == "success" else 0,
-            at,
             at,
             at,
             at,
@@ -71,8 +71,8 @@ def test_invoices(as_user, sql):
     row = next(r for r in rows if int(r["id"]) == invoice)
     assert (row["status"], Decimal(row["paid"]), Decimal(row["remaining"])) == ("open", 0, Decimal(row["total"]))
     assert {"subtotal", "discountRate", "discountAmount", "total", "issuedAt"} <= set(row)
-    sql("CALL sp_payment_record(%s, 0.05, 'fail', %s, @a, @b, @c, @d)", (invoice, ref()))  # başarısız: sayılmaz
-    sql("CALL sp_payment_record(%s, 0.10, 'saved', %s, @a, @b, @c, @d)", (invoice, ref()))
+    sql("CALL sp_payment_record(%s, 0.05, 'saved', TRUE, %s, @a, @b, @c, @d)", (invoice, ref()))  # başarısız: sayılmaz
+    sql("CALL sp_payment_record(%s, 0.10, 'saved', FALSE, %s, @a, @b, @c, @d)", (invoice, ref()))
     row = next(r for r in as_user("organization", 1).get("/api/invoices").json() if int(r["id"]) == invoice)
     assert (row["status"], Decimal(row["paid"])) == ("partial", Decimal("0.10"))
     assert Decimal(row["remaining"]) == Decimal(row["total"]) - Decimal("0.10")
@@ -114,7 +114,9 @@ def test_balance_history(as_user, sql):
     add_request(sql, key, "2025-04-01 21:00:00", Decimal("5"), status="error")
     reference = ref()
     client.post("/api/balance/topups", json={"amount": "2.00", "reference": reference})
-    client.post("/api/balance/topups", json={"amount": "7.00", "method": "fail", "reference": ref()})
+    client.post(
+        "/api/balance/topups", json={"amount": "7.00", "method": "saved", "simulateFailure": True, "reference": ref()}
+    )
     rows = client.get("/api/balance/history").json()
     times = [r["at"] for r in rows]
     assert times == sorted(times, reverse=True), "en yeni önce"

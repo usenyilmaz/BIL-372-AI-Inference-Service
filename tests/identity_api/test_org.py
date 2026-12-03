@@ -47,7 +47,7 @@ def test_viewer_and_foreign_ids(client, as_user):
 def test_members(client, as_user):
     as_user("organization", 1)
     members = client.get("/api/org/members?team=1").json()
-    assert {m["email"] for m in members} == {"user@example.com", "platform@example.com"}
+    assert {m["email"] for m in members} == {"deniz@workspace.example", "platform@example.com"}
 
 
 def test_projects(client, as_user):

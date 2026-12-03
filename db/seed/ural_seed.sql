@@ -2,9 +2,13 @@
 -- Beklenti: project_id 1 ve 2 kimlik seed'inden gelir (Anıl ile netleştirilecek). Yoksa FK hatasıyla durur.
 -- key_hash değerleri örnek metinlerin özetidir; gerçek anahtar veya kimlik bilgisi yoktur.
 
-INSERT INTO provider (provider_id, name, email, max_instances) VALUES
-  (1, 'Anthropic', 'partners@anthropic.example.com', 4),
-  (2, 'OpenAI', 'partners@openai.example.com', 6);
+-- Sağlayıcının e-postası giriş hesabındadır (account); hesaplar parolasızdır (giriş yapamaz).
+INSERT INTO account (account_type, email) VALUES
+  ('provider', 'partners@anthropic.example.com'),
+  ('provider', 'partners@openai.example.com');
+INSERT INTO provider (provider_id, account_id, name, max_instances)
+  SELECT 1, account_id, 'Anthropic', 4 FROM account WHERE email = 'partners@anthropic.example.com'
+  UNION ALL SELECT 2, account_id, 'OpenAI', 6 FROM account WHERE email = 'partners@openai.example.com';
 
 -- Aynı sağlayıcıda iki model: ortak kapasite havuzu.
 INSERT INTO ai_model (model_id, provider_id, name) VALUES
@@ -20,14 +24,19 @@ INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hi
   (4, 3, 5.00000000, 15.00000000, 2.50000000, '2026-06-30 21:00:00.000000'),
   (5, 3, 2.50000000, 10.00000000, 1.25000000, '2026-09-30 21:00:00.000000');
 
--- Çalışma alanındaki diğer modeller (src/data/models.js). Arayüz isteği model adıyla gönderir; ad katalogda
+-- Çalışma alanındaki diğer modeller. Arayüz isteği model adıyla gönderir; ad katalogda
 -- yoksa 404 döner (#39). Adlar, sağlayıcılar, kapasiteler ve fiyatlar arayüzdekiyle aynıdır. Beta: yanıtı bütün
 -- modeller için yerel model üretir. Kimlikler 11'den başlar; örnek verinin (db/sample) 3–10 aralığıyla çakışmaz.
-INSERT INTO provider (provider_id, name, email, max_instances) VALUES
-  (11, 'Google', 'partners@google.example.com', 8),
-  (12, 'DeepSeek', 'partners@deepseek.example.com', 3),
-  (13, 'Meta', 'partners@meta.example.com', 2),
-  (14, 'Mistral', 'partners@mistral.example.com', 2);
+INSERT INTO account (account_type, email) VALUES
+  ('provider', 'partners@google.example.com'),
+  ('provider', 'partners@deepseek.example.com'),
+  ('provider', 'partners@meta.example.com'),
+  ('provider', 'partners@mistral.example.com');
+INSERT INTO provider (provider_id, account_id, name, max_instances)
+  SELECT 11, account_id, 'Google', 8 FROM account WHERE email = 'partners@google.example.com'
+  UNION ALL SELECT 12, account_id, 'DeepSeek', 3 FROM account WHERE email = 'partners@deepseek.example.com'
+  UNION ALL SELECT 13, account_id, 'Meta', 2 FROM account WHERE email = 'partners@meta.example.com'
+  UNION ALL SELECT 14, account_id, 'Mistral', 2 FROM account WHERE email = 'partners@mistral.example.com';
 
 INSERT INTO ai_model (model_id, provider_id, name) VALUES
   (11, 11, 'Gemini Flash'),
@@ -55,9 +64,9 @@ INSERT INTO mcp_connection (mcp_id, project_id, name, server_url) VALUES
 -- Geçmiş kayıtlar: eski fiyat döneminde başarılı bir istek ve iptal edilmiş anahtarın eski kullanımı.
 INSERT INTO inference_request
   (request_id, idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-   max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
+   max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at)
 VALUES
-  (1, 'seed-old-price', 1, 1, 'success', 1248, 486, 768, fn_inference_cost(1248, 486, 768, 3.6, 18, 0.36), 4,
-   '2026-08-15 10:00:00.000000', '2026-08-15 10:00:00.000000', '2026-08-15 10:00:00.000000', '2026-08-15 10:00:01.000000'),
-  (2, 'seed-revoked-key', 3, 1, 'success', 100, 50, 0, fn_inference_cost(100, 50, 0, 3.6, 18, 0.36), 4,
-   '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '2026-09-01 10:00:01.000000');
+  (1, 'seed-old-price', 1, 1, 'success', 1248, 486, 768, fn_inference_cost(1248, 486, 768, 3.6, 18, 0.36), 4, 'local', 'qwen3-0.6b',
+   '2026-08-15 10:00:00.000000', '2026-08-15 10:00:00.000000', '2026-08-15 10:00:01.000000'),
+  (2, 'seed-revoked-key', 3, 1, 'success', 100, 50, 0, fn_inference_cost(100, 50, 0, 3.6, 18, 0.36), 4, 'local', 'qwen3-0.6b',
+   '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '2026-09-01 10:00:01.000000');

@@ -37,7 +37,7 @@ Sağlayıcı, model, fiyat, erişim ve inference alanı (6 tablo). Ortak sözle�
 | Anahtar düz metin tutulmaz | Uygulama SHA-256 özetini yazar; `chk_api_key_hash_length` yalnızca uzunluğa bakar |
 | Ön ödemeli hesap bakiyesiz istek açamaz (D2) | `sp_inference_reserve`: bireysel müşteride müşteri satırı `FOR UPDATE` (sağlayıcıdan önce), `fn_customer_available_credit` ≤ 0 ise 45113; en çok 1 USD `reserved_amount` |
 | Ücret ayrılanı aşamaz | `sp_inference_finish` ücreti `reserved_amount` ile sınırlar; `chk_inference_cost_within_reserve` (kurumsal istekte ayırma 0, sınır yok) |
-| Ayrım ve çalışan model değişmez (C3) | `trg_inference_request_guard`: `reserved_amount`, `served_model` hiç değişmez; ayrım istek bitince bakiyeden kendiliğinden düşer |
+| Ayrım ve yanıtlayan sunucu değişmez (C3) | `trg_inference_request_guard`: `reserved_amount`, `served_by`, `local_model` hiç değişmez; ayrım istek bitince bakiyeden kendiliğinden düşer |
 | Anahtarın sahibi projenin organizasyonundan (B11) | `api_key.owner_user_id` → `org_user`; `trg_api_key_owner_insert`, `trg_api_key_revocation_fixed` (45114); sahip NULL'dan bir kez atanır, sonra değişmez |
 
 Hata kodları `db/50_business_rules.sql` Ural bölümünün başındadır (45101–45114). Kilit sırası: customer → provider → inference_request → api_key. API bunları `MYSQL_ERRNO` ile eşler; `maxInstances` ve `providerId` gibi ön yüz adları DTO katmanında `max_instances` ve `provider_id` olur.

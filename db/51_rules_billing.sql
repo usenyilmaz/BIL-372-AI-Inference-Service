@@ -27,7 +27,7 @@ DROP TRIGGER IF EXISTS trg_subscription_no_delete;
 DROP TRIGGER IF EXISTS trg_discount_guard;
 DROP TRIGGER IF EXISTS trg_discount_no_delete;
 DROP TRIGGER IF EXISTS trg_subscription_discount_cap;
-DROP TRIGGER IF EXISTS trg_invoice_guard;
+DROP TRIGGER IF EXISTS trg_invoice_no_update;
 DROP TRIGGER IF EXISTS trg_invoice_no_delete;
 DROP TRIGGER IF EXISTS trg_payment_overpayment_guard;
 DROP TRIGGER IF EXISTS trg_payment_no_update;
@@ -36,6 +36,7 @@ DROP TRIGGER IF EXISTS trg_inference_request_invoice_link;
 DROP FUNCTION IF EXISTS fn_billing_period_start;
 DROP FUNCTION IF EXISTS fn_billing_period_end;
 DROP FUNCTION IF EXISTS fn_customer_available_credit;
+DROP FUNCTION IF EXISTS fn_invoice_status;
 DROP PROCEDURE IF EXISTS sp_subscription_change;
 DROP PROCEDURE IF EXISTS sp_discount_create;
 DROP PROCEDURE IF EXISTS sp_subscription_discount_add;
@@ -253,7 +254,7 @@ BEGIN
     DECLARE v_locked BIGINT UNSIGNED DEFAULT NULL;
     DECLARE v_type VARCHAR(16) DEFAULT NULL;
     DECLARE v_count BIGINT UNSIGNED DEFAULT 0;
-    DECLARE v_subtotal, v_discount DECIMAL(20,8) DEFAULT 0;
+    DECLARE v_subtotal DECIMAL(20,8) DEFAULT 0;
     DECLARE v_rate DECIMAL(5,2) DEFAULT 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
     DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
@@ -306,11 +307,9 @@ BEGIN
       WHERE s.customer_id = p_customer_id
         AND s.started_at <= v_start AND (s.ended_at IS NULL OR s.ended_at > v_start)
         AND d.valid_from <= v_start AND (d.valid_to IS NULL OR d.valid_to > v_start);
-    SET v_discount = ROUND(v_subtotal * v_rate * 0.01, 8);
-
-    INSERT INTO invoice (customer_id, period, period_start, period_end, subtotal, discount_rate, discount_amount, total, status)
-      VALUES (p_customer_id, p_period, v_start, v_end, v_subtotal, v_rate, v_discount, v_subtotal - v_discount,
-              IF(v_subtotal - v_discount = 0, 'paid', 'open'));
+    -- discount_amount ve total üretilmiş sütunlardır (30_billing.sql); yalnızca anlık görüntü değerleri yazılır.
+    INSERT INTO invoice (customer_id, period, subtotal, discount_rate)
+      VALUES (p_customer_id, p_period, v_subtotal, v_rate);
     SET p_invoice_id = LAST_INSERT_ID();
 
     UPDATE inference_request r
@@ -328,14 +327,24 @@ BEGIN
   END;
 END$$
 
--- Ödeme kaydı. Durum arayüzdeki gibi yöntemden türetilir: 'fail' -> failed, diğerleri -> success.
+-- Faturanın durumu ödemelerden türetilir (saklanmaz): başarılı ödemeler toplamı >= toplam → paid, > 0 → partial, yoksa open.
+-- v_invoice_balance (60_views_usage.sql) aynı kuralı bütün faturalar için gösterir.
+CREATE FUNCTION fn_invoice_status(p_total DECIMAL(20,8), p_paid DECIMAL(20,8))
+RETURNS VARCHAR(16) DETERMINISTIC NO SQL
+BEGIN
+  RETURN IF(COALESCE(p_paid, 0) >= p_total, 'paid', IF(COALESCE(p_paid, 0) > 0, 'partial', 'open'));
+END$$
+
+-- Ödeme kaydı. method nasıl ödendiğini (saved | transfer), p_simulate_failure sonucunu belirler: gerçek ödeme
+-- alınmadığı için başarısız ödeme bir simülasyondur ('failed' kaydı yazılır, fatura açık kalır).
 -- Aynı reference ile tekrar çağrı yeni kayıt açmaz, ilk kaydı döndürür (p_replayed = TRUE);
--- aynı reference farklı fatura/tutar/yöntemle gelirse 45311. Başarılı ödemeler fatura tutarını aşamaz.
+-- aynı reference farklı fatura/tutar/yöntem/sonuçla gelirse 45311. Başarılı ödemeler fatura tutarını aşamaz.
 -- Fatura satırı kilitlenir; aynı faturaya eşzamanlı iki ödeme birlikte fazla ödeme oluşturamaz.
 CREATE PROCEDURE sp_payment_record(
   IN  p_invoice_id BIGINT UNSIGNED,
   IN  p_amount DECIMAL(20,8),
   IN  p_method VARCHAR(16),
+  IN  p_simulate_failure BOOLEAN,
   IN  p_reference VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   OUT p_payment_id BIGINT UNSIGNED,
   OUT p_payment_status VARCHAR(16),
@@ -345,44 +354,45 @@ CREATE PROCEDURE sp_payment_record(
 BEGIN
   SET p_payment_id = NULL, p_payment_status = NULL, p_invoice_status = NULL, p_replayed = FALSE;
   IF p_invoice_id IS NULL OR p_amount IS NULL OR p_amount <= 0 OR p_reference IS NULL OR p_reference = ''
-     OR p_method IS NULL OR CAST(p_method AS BINARY) NOT IN (_binary'saved', _binary'transfer', _binary'fail') THEN
+     OR p_method IS NULL OR CAST(p_method AS BINARY) NOT IN (_binary'saved', _binary'transfer') THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45301,
-      MESSAGE_TEXT = 'INVALID_ARGUMENT: invoice, positive amount, reference and method (saved|transfer|fail) are required';
+      MESSAGE_TEXT = 'INVALID_ARGUMENT: invoice, positive amount, reference and method (saved|transfer) are required';
   END IF;
 
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
   body: BEGIN
     DECLARE v_total, v_paid, v_existing_amount DECIMAL(20,8) DEFAULT NULL;
-    DECLARE v_status, v_existing_method VARCHAR(16) DEFAULT NULL;
+    DECLARE v_existing_method VARCHAR(16) DEFAULT NULL;
     DECLARE v_existing_invoice BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE v_requested VARCHAR(16) DEFAULT IF(COALESCE(p_simulate_failure, FALSE), 'failed', 'success');
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
     DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
     START TRANSACTION;
-    SELECT total, status INTO v_total, v_status FROM invoice WHERE invoice_id = p_invoice_id FOR UPDATE;
+    SELECT total INTO v_total FROM invoice WHERE invoice_id = p_invoice_id FOR UPDATE;
     IF v_total IS NULL THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45308, MESSAGE_TEXT = 'INVOICE_NOT_FOUND';
     END IF;
+    SELECT COALESCE(SUM(amount), 0) INTO v_paid FROM payment WHERE invoice_id = p_invoice_id AND status = 'success';
 
     SELECT payment_id, invoice_id, amount, method, status
       INTO p_payment_id, v_existing_invoice, v_existing_amount, v_existing_method, p_payment_status
       FROM payment WHERE reference = p_reference;
     IF p_payment_id IS NOT NULL THEN
       IF v_existing_invoice <> p_invoice_id OR v_existing_amount <> p_amount
-         OR CAST(v_existing_method AS BINARY) <> CAST(p_method AS BINARY) THEN
+         OR CAST(v_existing_method AS BINARY) <> CAST(p_method AS BINARY) OR p_payment_status <> v_requested THEN
         SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45311, MESSAGE_TEXT = 'PAYMENT_REFERENCE_CONFLICT';
       END IF;
-      SET p_replayed = TRUE, p_invoice_status = v_status;
+      SET p_replayed = TRUE, p_invoice_status = fn_invoice_status(v_total, v_paid);
       COMMIT;
       LEAVE body;
     END IF;
 
-    IF v_status = 'paid' THEN
+    IF v_paid >= v_total THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45310, MESSAGE_TEXT = 'OVERPAYMENT: invoice is already paid';
     END IF;
-    SELECT COALESCE(SUM(amount), 0) INTO v_paid FROM payment WHERE invoice_id = p_invoice_id AND status = 'success';
-    SET p_payment_status = IF(p_method = 'fail', 'failed', 'success');
+    SET p_payment_status = v_requested;
     IF p_payment_status = 'success' AND v_paid + p_amount > v_total THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45310, MESSAGE_TEXT = 'OVERPAYMENT';
     END IF;
@@ -393,10 +403,7 @@ BEGIN
     IF p_payment_status = 'success' THEN
       SET v_paid = v_paid + p_amount;
     END IF;
-    SET p_invoice_status = IF(v_paid >= v_total, 'paid', IF(v_paid > 0, 'partial', 'open'));
-    IF p_invoice_status <> v_status THEN
-      UPDATE invoice SET status = p_invoice_status WHERE invoice_id = p_invoice_id;
-    END IF;
+    SET p_invoice_status = fn_invoice_status(v_total, v_paid);
     COMMIT;
   END;
 END$$
@@ -427,15 +434,16 @@ BEGIN
 END$$
 
 -- Ön ödemeli bakiye yükleme: topup faturası ve ödemesi tek transaction'da yazılır. Gerçek para alınmaz (simülasyon).
--- Tutar 0.01–1000 USD, en çok 2 ondalık. method: saved | transfer | fail ('fail' başarısız ödeme simülasyonudur).
+-- Tutar 0.01–1000 USD, en çok 2 ondalık. method: saved | transfer; p_simulate_failure başarısız ödeme simülasyonudur.
 -- Aynı reference ile tekrar çağrı yeni kayıt açmaz, ilk yüklemeyi döndürür (p_replayed = TRUE);
--- aynı reference başka müşteri/tutar/yöntemle gelirse 45311.
+-- aynı reference başka müşteri/tutar/yöntem/sonuçla gelirse 45311.
 -- Başarısız ödeme faturayı açık bırakır; bakiye artmaz. Aynı faturaya sp_payment_record ile yeniden ödenebilir.
 -- Müşteri satırı kilitlenir: aynı müşterinin eşzamanlı yüklemeleri ve istek ayırmaları sıraya girer.
 CREATE PROCEDURE sp_topup(
   IN  p_customer_id BIGINT UNSIGNED,
   IN  p_amount DECIMAL(20,8),
   IN  p_method VARCHAR(16),
+  IN  p_simulate_failure BOOLEAN,
   IN  p_reference VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   OUT p_invoice_id BIGINT UNSIGNED,
   OUT p_payment_status VARCHAR(16),
@@ -445,9 +453,9 @@ BEGIN
   SET p_invoice_id = NULL, p_payment_status = NULL, p_replayed = FALSE;
   IF p_customer_id IS NULL OR p_amount IS NULL OR p_amount < 0.01 OR p_amount > 1000 OR p_amount <> ROUND(p_amount, 2)
      OR p_reference IS NULL OR p_reference = ''
-     OR p_method IS NULL OR CAST(p_method AS BINARY) NOT IN (_binary'saved', _binary'transfer', _binary'fail') THEN
+     OR p_method IS NULL OR CAST(p_method AS BINARY) NOT IN (_binary'saved', _binary'transfer') THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45301,
-      MESSAGE_TEXT = 'INVALID_ARGUMENT: customer, amount 0.01-1000 (2 decimals), reference, method saved|transfer|fail';
+      MESSAGE_TEXT = 'INVALID_ARGUMENT: customer, amount 0.01-1000 (2 decimals), reference, method saved|transfer';
   END IF;
 
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
@@ -455,6 +463,7 @@ BEGIN
   body: BEGIN
     DECLARE v_locked, v_existing_customer BIGINT UNSIGNED DEFAULT NULL;
     DECLARE v_type, v_existing_kind, v_existing_method VARCHAR(16) DEFAULT NULL;
+    DECLARE v_requested VARCHAR(16) DEFAULT IF(COALESCE(p_simulate_failure, FALSE), 'failed', 'success');
     DECLARE v_existing_amount DECIMAL(20,8) DEFAULT NULL;
     DECLARE v_now DATETIME(6) DEFAULT NULL;
     DECLARE v_period CHAR(7) DEFAULT NULL;
@@ -475,7 +484,7 @@ BEGIN
       FROM payment pay JOIN invoice i ON i.invoice_id = pay.invoice_id WHERE pay.reference = p_reference;
     IF p_invoice_id IS NOT NULL THEN
       IF v_existing_customer <> p_customer_id OR v_existing_kind <> 'topup' OR v_existing_amount <> p_amount
-         OR CAST(v_existing_method AS BINARY) <> CAST(p_method AS BINARY) THEN
+         OR CAST(v_existing_method AS BINARY) <> CAST(p_method AS BINARY) OR p_payment_status <> v_requested THEN
         SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45311, MESSAGE_TEXT = 'PAYMENT_REFERENCE_CONFLICT';
       END IF;
       SET p_replayed = TRUE;
@@ -485,16 +494,12 @@ BEGIN
 
     SET v_now = UTC_TIMESTAMP(6);
     SET v_period = DATE_FORMAT(CONVERT_TZ(v_now, '+00:00', '+03:00'), '%Y-%m');
-    INSERT INTO invoice (customer_id, kind, period, period_start, period_end, subtotal, total, status, issued_at)
-      VALUES (p_customer_id, 'topup', v_period, fn_billing_period_start(v_period), fn_billing_period_end(v_period),
-              p_amount, p_amount, 'open', v_now);
+    INSERT INTO invoice (customer_id, kind, period, subtotal, issued_at)
+      VALUES (p_customer_id, 'topup', v_period, p_amount, v_now);
     SET p_invoice_id = LAST_INSERT_ID();
-    SET p_payment_status = IF(p_method = 'fail', 'failed', 'success');
+    SET p_payment_status = v_requested;
     INSERT INTO payment (invoice_id, amount, method, reference, status, paid_at)
       VALUES (p_invoice_id, p_amount, p_method, p_reference, p_payment_status, v_now);
-    IF p_payment_status = 'success' THEN
-      UPDATE invoice SET status = 'paid' WHERE invoice_id = p_invoice_id;
-    END IF;
     COMMIT;
   END;
 END$$
@@ -543,16 +548,10 @@ BEGIN
   END IF;
 END$$
 
--- Kesilmiş faturada yalnızca durum (ödemelerden türetilen) değişebilir.
-CREATE TRIGGER trg_invoice_guard BEFORE UPDATE ON invoice FOR EACH ROW
+-- Kesilmiş fatura hiç değişmez: durumu saklanmadığı (ödemelerden türetildiği) için güncellenecek bir alanı da yoktur.
+CREATE TRIGGER trg_invoice_no_update BEFORE UPDATE ON invoice FOR EACH ROW
 BEGIN
-  IF NEW.customer_id <> OLD.customer_id OR NEW.kind <> OLD.kind OR NEW.period <> OLD.period
-     OR NEW.period_start <> OLD.period_start OR NEW.period_end <> OLD.period_end
-     OR NEW.subtotal <> OLD.subtotal OR NEW.discount_rate <> OLD.discount_rate
-     OR NEW.discount_amount <> OLD.discount_amount OR NEW.total <> OLD.total
-     OR NEW.currency <> OLD.currency OR NEW.issued_at <> OLD.issued_at THEN
-    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45312, MESSAGE_TEXT = 'IMMUTABLE_RECORD: issued invoice cannot change';
-  END IF;
+  SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45312, MESSAGE_TEXT = 'IMMUTABLE_RECORD: issued invoice cannot change';
 END$$
 
 CREATE TRIGGER trg_invoice_no_delete BEFORE DELETE ON invoice FOR EACH ROW
@@ -587,13 +586,17 @@ BEGIN
   DECLARE v_invoice_customer, v_request_customer BIGINT UNSIGNED DEFAULT NULL;
   DECLARE v_start, v_end DATETIME(6) DEFAULT NULL;
   DECLARE v_kind VARCHAR(16) DEFAULT NULL;
+  DECLARE v_period CHAR(7) DEFAULT NULL;
   IF NOT (NEW.invoice_id <=> OLD.invoice_id) THEN
     IF OLD.invoice_id IS NOT NULL THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45314, MESSAGE_TEXT = 'ALREADY_INVOICED';
     END IF;
     IF NEW.status = 'success' THEN
-      SELECT customer_id, period_start, period_end, kind INTO v_invoice_customer, v_start, v_end, v_kind
+      SELECT customer_id, period, kind INTO v_invoice_customer, v_period, v_kind
         FROM invoice WHERE invoice_id = NEW.invoice_id;
+      IF v_period IS NOT NULL THEN
+        SET v_start = fn_billing_period_start(v_period), v_end = fn_billing_period_end(v_period);
+      END IF;
       IF v_kind = 'topup' THEN
         SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45313, MESSAGE_TEXT = 'INVOICE_MISMATCH: requests are not linked to top-ups';
       END IF;

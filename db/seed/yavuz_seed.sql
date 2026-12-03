@@ -1,6 +1,6 @@
 -- yavuz_seed.sql — sahibi: Yavuz Selim Oktar. anil_seed.sql ve ural_seed.sql'den SONRA, testlerden ÖNCE çalışır.
 -- Beklenti: customer 1 = kurumsal (UKUŞ Workspace), customer 2 = bireysel (anil_seed); request 1 = customer 1'in
--- Ağustos 2026 isteği (ural_seed). Arayüzdeki src/data/billing.js ile aynı abonelik ve indirimler.
+-- Ağustos 2026 isteği (ural_seed).
 -- Geçmiş tarihli abonelikler doğrudan eklenir (yordamlar "şimdi" kullanır); fatura ve ödeme yordamla oluşturulur.
 -- Ural'ın testleri invoice_id = 1'in customer 1'in Ağustos faturası olmasını bekler (ural_tests.sql "fatura" bölümü).
 
@@ -22,7 +22,7 @@ INSERT INTO subscription_discount (subscription_id, discount_id) VALUES
 -- Ağustos faturası: request 1'i bağlar; dönem başında abonelik 1 + lansman %5 geçerlidir.
 CALL sp_invoice_generate(1, '2026-08', @yavuz_seed_invoice, @yavuz_seed_outcome);
 SET @yavuz_seed_total = (SELECT total FROM invoice WHERE invoice_id = @yavuz_seed_invoice);
-CALL sp_payment_record(@yavuz_seed_invoice, @yavuz_seed_total, 'saved', 'ref_seed_2026-08_org',
+CALL sp_payment_record(@yavuz_seed_invoice, @yavuz_seed_total, 'saved', FALSE, 'ref_seed_2026-08_org',
   @yavuz_seed_payment, @yavuz_seed_payment_status, @yavuz_seed_invoice_status, @yavuz_seed_replayed);
 
 -- Kurulum yanlış giderse sessizce devam etmek yerine dur: Ural'ın testleri bu faturaya dayanır.
