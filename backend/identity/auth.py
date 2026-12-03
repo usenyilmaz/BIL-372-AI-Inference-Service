@@ -56,17 +56,9 @@ class Account(BaseModel):
 
 @contextmanager
 def connect():
-    conn = pymysql.connect(
-        host=os.environ.get("MYSQL_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MYSQL_PORT", 3306)),
-        database=os.environ.get("MYSQL_DATABASE", "ukus"),
-        user=os.environ.get("MYSQL_USER", "ukus_app"),
-        password=os.environ["MYSQL_PWD"],
-        autocommit=True,
-        charset="utf8mb4",
-        cursorclass=pymysql.cursors.DictCursor,
-        init_command="SET SESSION time_zone='+00:00', sql_mode='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
-    )
+    from ..db import connection_options, open_connection
+
+    conn = open_connection(connection_options())
     try:
         yield conn
     finally:

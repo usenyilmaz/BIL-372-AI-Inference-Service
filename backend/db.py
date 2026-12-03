@@ -1,4 +1,4 @@
-"""Shared MySQL connection pool (PyMySQL).
+"""Shared MySQL connection pool (PyMySQL or Connector/ODBC).
 
 Every connection uses UTC and the strict sql_mode required by db/00_database.sql, autocommit is on
 (stored procedures open their own transactions and reject a call from inside an open one with 1568),
@@ -53,6 +53,33 @@ def settings() -> dict:
     )
 
 
+def connection_options() -> dict:
+    return {
+        **settings(),
+        "driver": env("MYSQL_DRIVER", "pymysql").lower(),
+        "odbc_driver": env("MYSQL_ODBC_DRIVER", "MySQL ODBC 8.4 Unicode Driver"),
+    }
+
+
+def open_connection(params: dict, connect_timeout: int = 5):
+    driver = params["driver"]
+    credentials = {name: params[name] for name in ("host", "port", "database", "user", "password")}
+    if driver == "odbc":
+        from . import odbc
+
+        return odbc.connect(credentials, params["odbc_driver"], INIT_COMMAND, connect_timeout)
+    if driver != "pymysql":
+        raise ValueError("MYSQL_DRIVER must be pymysql or odbc")
+    return pymysql.connect(
+        **credentials,
+        autocommit=True,
+        charset="utf8mb4",
+        cursorclass=pymysql.cursors.DictCursor,
+        init_command=INIT_COMMAND,
+        connect_timeout=connect_timeout,
+    )
+
+
 def configured() -> bool:
     """True once any connection setting is given (environment or .env)."""
     return any(name in os.environ for name in ("MYSQL_PWD", "MYSQL_USER", "MYSQL_DATABASE"))
@@ -68,14 +95,7 @@ class Pool:
         self._key = None
 
     def _open(self, params: dict, connect_timeout: int):
-        return pymysql.connect(
-            **params,
-            autocommit=True,
-            charset="utf8mb4",
-            cursorclass=pymysql.cursors.DictCursor,
-            init_command=INIT_COMMAND,
-            connect_timeout=connect_timeout,
-        )
+        return open_connection(params, connect_timeout)
 
     def _take(self, params: dict):
         key = tuple(sorted(params.items()))
@@ -107,7 +127,7 @@ class Pool:
 
     @contextmanager
     def connection(self, connect_timeout: int = 5):
-        params = settings()
+        params = connection_options()
         conn = self._take(params) or self._open(params, connect_timeout)
         try:
             yield conn
