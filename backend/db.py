@@ -56,7 +56,7 @@ def settings() -> dict:
 def connection_options() -> dict:
     return {
         **settings(),
-        "driver": env("MYSQL_DRIVER", "pymysql").lower(),
+        "driver": env("MYSQL_DRIVER", "odbc").lower(),
         "odbc_driver": env("MYSQL_ODBC_DRIVER", "MySQL ODBC 8.4 Unicode Driver"),
     }
 

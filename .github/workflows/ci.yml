@@ -82,6 +82,8 @@ jobs:
       MYSQL_HOST: 127.0.0.1
       MYSQL_PORT: "3306"
       MYSQL_USER: root
+      # GitHub runner üzerinde MySQL Connector/ODBC kurulu değildir.
+      MYSQL_DRIVER: pymysql
       MYSQL_PWD: ci-only-root-password
       MYSQL_SETUP_PWD: ci-only-root-password
       MYSQL_BIN: mysql
