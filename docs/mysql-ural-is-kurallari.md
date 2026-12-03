@@ -58,7 +58,7 @@ Hata kodları `db/50_business_rules.sql` Ural bölümünün başındadır (45101
 
 ## Çalıştırma
 
-Testler `UKUS_TEST_DB` (varsayılan `ukus_ural_test`) veritabanını silip yeniden oluşturur. `npm test` kapsamında değildir.
+Testler `UKUS_TEST_DB` (varsayılan `ukus_ural_test`) veritabanını silip yeniden oluşturur ve test bitince (geçse de kalsa da) siler. İncelemek için `UKUS_TEST_KEEP=1` ile bırakılabilir. `npm test` kapsamında değildir.
 
 ```bash
 MYSQL_BIN=mysql MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PWD=parola node db/tests/run_ural.mjs

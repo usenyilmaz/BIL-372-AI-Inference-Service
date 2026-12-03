@@ -7,6 +7,7 @@
 //   MYSQL_BIN=... MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PWD=... node db/tests/run_yavuz.mjs
 //
 // Dikkat: UKUS_TEST_DB (varsayılan ukus_yavuz_test) silinip yeniden oluşturulur. Başka veritabanına dokunulmaz.
+// Test bitince (geçse de kalsa da) bu veritabanı silinir; incelemek için UKUS_TEST_KEEP=1 ile bırakılabilir.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -148,7 +149,16 @@ async function main() {
   await concurrency();
 
   console.log(`\n${passed} geçti, ${failed} kaldı`);
-  process.exit(failed ? 1 : 0);
+  return failed ? 1 : 0;
 }
 
-main().catch(e => { console.error(e.message || e); process.exit(2); });
+// Test veritabanı her durumda silinir; UKUS_TEST_KEEP=1 ise inceleme için bırakılır.
+async function cleanup() {
+  if (process.env.UKUS_TEST_KEEP === '1') { console.log(`UKUS_TEST_KEEP=1: ${DB} bırakıldı`); return; }
+  const r = await run(`DROP DATABASE IF EXISTS \`${DB}\`;`, '');
+  if (r.code !== 0) console.error(`${DB} silinemedi: ${r.err}`);
+}
+
+main()
+  .catch(e => { console.error(e.message || e); return 2; })
+  .then(async code => { await cleanup(); process.exit(code); });
