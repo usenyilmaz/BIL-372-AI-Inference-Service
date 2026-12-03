@@ -224,12 +224,12 @@ Yönetici PowerShell'de çalıştır; `YeniParola123` yerine kendi parolanı yaz
   - Tutarları veritabanı hesaplar; arayüz yalnızca gösterir.
   - Fiyat değişikliği ileri tarihli yeni bir dönem açar.
 - **Gizlilik:** Sohbet içeriği veritabanına yazılmaz; yalnızca istek kaydı (token, süre, maliyet) tutulur.
+- **Şifreleme:** Sağlayıcının sunucu anahtarı veritabanına AES-256-GCM ile şifreli yazılır (`backend/secretbox.py`). Anahtar `.env`'deki `UKUS_DATA_KEY`'dedir, veritabanında değil; `run-local` ilk kurulumda üretir. Bu değer değişirse şifreli değerler çözülemez.
 
 ## Bilinen eksikler
 
 | Eksik | Gerekçe | Takip |
 | --- | --- | --- |
-| Sağlayıcı sunucu anahtarı veritabanında şifrelenmeden saklanır | Beta ve yerel kurulum; anahtar API'den hiç dönmez. Parola gibi özetlenemez, çünkü her istekte sağlayıcıya aynen gönderilir. Şifreleme bir anahtar yönetimi kararı ister. | [#45](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/45) |
 | Pages için sunucu seçimi ve tünel geçicidir | Kalıcı sunucu henüz yok | [#48](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/48) |
 | Bazı antivirüs web kalkanları (ör. Avast) yolu `/mcp` ile biten cevapları bozar | MCP listesi bu yüzden `/api/mcp/connections`'tan okunur | — |
 

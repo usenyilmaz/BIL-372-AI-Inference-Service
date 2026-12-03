@@ -36,7 +36,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import session
+from .. import secretbox, session
 from ..catalog import keys, scope
 from ..catalog import queries as catalog_queries
 from ..db import call
@@ -105,12 +105,16 @@ def model_endpoint(conn, model_id: int) -> dict | None:
     """The provider server for a catalog model: {"url", "key", "model", "provider"}, or None (local server)."""
     row = scope.one(
         conn,
-        "SELECT p.name AS provider, e.endpoint_url AS url, e.endpoint_key AS `key`, m.name AS model"
+        "SELECT p.provider_id, p.name AS provider, e.endpoint_url AS url, e.endpoint_key_encrypted AS sealed, m.name AS model"
         " FROM ai_model m JOIN provider p ON p.provider_id = m.provider_id"
         " LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id WHERE m.model_id = %s",
         (model_id,),
     )
-    return row if row and row["url"] else None
+    if not row or not row["url"]:
+        return None
+    # Anahtar veritabanında şifreli durur (#45); yalnızca sunucuya gönderilmeden hemen önce çözülür.
+    key = secretbox.open_endpoint_key(row["provider_id"], row["sealed"])
+    return {"url": row["url"], "key": key, "model": row["model"], "provider": row["provider"]}
 
 
 def endpoint_for(pool, model_id: int) -> dict | None:

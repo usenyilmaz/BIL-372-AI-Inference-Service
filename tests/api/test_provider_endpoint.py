@@ -8,6 +8,7 @@ import httpx
 import pytest
 from test_inference import answer_chunks, ask, events, new_individual, sign_in, top_up  # aynı klasör
 
+from backend import secretbox
 from backend.inference import llm
 
 PROVIDER_URL = "https://models.provider.example/v1"
@@ -54,7 +55,7 @@ def test_choose_prefers_a_reachable_provider_server_and_falls_back_to_local(monk
 
 
 @pytest.fixture
-def lab(sql):
+def lab(sql, db_client):
     """Kendi sunucusu olan yeni bir sağlayıcı ve onun bir modeli: {"provider", "model", "name"}."""
     name = f"Lab {uuid.uuid4().hex[:6]}"
     email = f"{uuid.uuid4().hex[:8]}@lab.example"
@@ -64,9 +65,9 @@ def lab(sql):
         (name, email),
     )
     provider = sql("SELECT provider_id FROM provider WHERE name = %s", (name,))[0]["provider_id"]
-    sql(
-        "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key) VALUES (%s, %s, 'sk-lab')",
-        (provider, PROVIDER_URL),
+    sql(  # anahtar veritabanına uygulamanın yazdığı gibi şifreli girer (#45)
+        "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key_encrypted) VALUES (%s, %s, %s)",
+        (provider, PROVIDER_URL, secretbox.seal_endpoint_key(provider, "sk-lab")),
     )
     sql("CALL sp_ai_model_add(%s, %s, 1, 2, 0.1, @m, @p)", (provider, f"{name} Chat"))
     model = sql("SELECT model_id FROM ai_model WHERE provider_id = %s", (provider,))[0]["model_id"]
@@ -121,6 +122,15 @@ def test_provider_sets_tests_and_removes_its_server(db_client, sql, monkeypatch,
     assert bad.status_code == 400
     saved = db_client.put("/api/provider/endpoint", json={"endpointUrl": PROVIDER_URL + "/", "apiKey": "sk-new"}).json()
     assert (saved["endpointUrl"], saved["hasEndpointKey"]) == (PROVIDER_URL, True) and "sk-new" not in str(saved)
+    # Veritabanında düz metin yok: değer şifreli, bu sağlayıcıya bağlı ve yalnızca uygulamanın anahtarıyla çözülür (#45).
+    stored = sql(
+        "SELECT endpoint_key_encrypted AS v FROM provider_endpoint WHERE provider_id = %s", (lab["provider"],)
+    )[0]["v"]
+    assert stored.startswith("v1:") and "sk-new" not in stored
+    assert secretbox.open_endpoint_key(lab["provider"], stored) == "sk-new"
+    assert secretbox.open_endpoint_key(lab["provider"] + 1, stored) is None  # başka sağlayıcının satırında çözülmez
+    kept = db_client.put("/api/provider/endpoint", json={"endpointUrl": PROVIDER_URL}).json()  # apiKey yok: korunur
+    assert kept["hasEndpointKey"] is True
     assert db_client.post("/api/provider/endpoint/test").json() == {"configured": True, "reachable": True}
     cleared = db_client.put("/api/provider/endpoint", json={"endpointUrl": None}).json()
     assert (cleared["endpointUrl"], cleared["hasEndpointKey"]) == (None, False)

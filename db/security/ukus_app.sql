@@ -14,7 +14,7 @@ GRANT SELECT, INSERT ON org_user_team TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT (name,customer_id) ON project TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON team_project TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (name) ON provider TO 'ukus_runtime'@'%';
-GRANT SELECT, INSERT, UPDATE (endpoint_url,endpoint_key,updated_at), DELETE ON provider_endpoint TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, UPDATE (endpoint_url,endpoint_key_encrypted,updated_at), DELETE ON provider_endpoint TO 'ukus_runtime'@'%';
 GRANT SELECT ON provider_application TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (is_active) ON ai_model TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON model_price TO 'ukus_runtime'@'%';

@@ -23,7 +23,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .. import session
+from .. import secretbox, session
 from ..db import call, connection
 from ..inference import llm
 from . import queries
@@ -76,7 +76,7 @@ class Profile(BaseModel):
 class Endpoint(Body):
     """endpointUrl: OpenAI uyumlu taban adres (…/v1); null kaldırır. apiKey: null eskisini korur, "" siler.
 
-    Bilinen eksik: anahtar veritabanında düz metin saklanır (gerekçe ve çözüm: db/24_provider_endpoint.sql).
+    Anahtar veritabanına AES-256-GCM ile şifreli yazılır (backend/secretbox.py, db/24_provider_endpoint.sql).
     Hiçbir cevapta geri döndürülmez; Profile yalnızca hasEndpointKey verir."""
 
     endpointUrl: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)] | None
@@ -136,7 +136,7 @@ def profile(user=Depends(provider), conn=Depends(connection)):
         "SELECT p.provider_id AS id, p.name, a.email, p.max_instances AS maxInstances,"
         " (SELECT COUNT(*) FROM inference_request r JOIN model_price mp ON mp.price_id = r.price_id"
         "  JOIN ai_model m ON m.model_id = mp.model_id WHERE r.status = 'running' AND m.provider_id = p.provider_id) AS running,"
-        " e.endpoint_url AS endpointUrl, COALESCE(e.endpoint_key IS NOT NULL, FALSE) AS hasEndpointKey"
+        " e.endpoint_url AS endpointUrl, COALESCE(e.endpoint_key_encrypted IS NOT NULL, FALSE) AS hasEndpointKey"
         " FROM provider p JOIN account a ON a.account_id = p.account_id"
         " LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id"
         " WHERE p.provider_id = %s",
@@ -231,13 +231,14 @@ def set_endpoint(body: Endpoint, user=Depends(provider), conn=Depends(connection
         if not URL.match(body.endpointUrl) or "?" in body.endpointUrl:
             raise HTTPException(400, "Sunucu adresi http(s) olmalı; kullanıcı adı, parola ya da sorgu içeremez.")
         url = body.endpointUrl.rstrip("/")
-        # apiKey None: mevcut anahtar korunur (yeni satırda anahtar yoktur); "" anahtarı siler.
-        key = None if body.apiKey is None else (body.apiKey or None)
+        # apiKey None: mevcut anahtar korunur (yeni satırda anahtar yoktur); "" anahtarı siler. Anahtar şifreli yazılır
+        # (AES-256-GCM, sağlayıcıya bağlı; backend/secretbox.py, #45); düz metin veritabanına hiç girmez.
+        key = None if not body.apiKey else secretbox.seal_endpoint_key(pid, body.apiKey)
         keep = body.apiKey is None
         sql = (
-            "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key) VALUES (%s, %s, %s)"
+            "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key_encrypted) VALUES (%s, %s, %s)"
             " ON DUPLICATE KEY UPDATE endpoint_url = VALUES(endpoint_url), updated_at = UTC_TIMESTAMP(6),"
-            " endpoint_key = IF(%s, endpoint_key, VALUES(endpoint_key))"
+            " endpoint_key_encrypted = IF(%s, endpoint_key_encrypted, VALUES(endpoint_key_encrypted))"
         )
         args = (pid, url, key, keep)
     with conn.cursor() as cur:
@@ -249,7 +250,7 @@ def set_endpoint(body: Endpoint, user=Depends(provider), conn=Depends(connection
 def endpoint_row(user=Depends(provider), conn=Depends(connection)) -> dict:
     return one(
         conn,
-        "SELECT p.name AS provider, e.endpoint_url AS url, e.endpoint_key AS `key`"
+        "SELECT p.provider_id AS id, p.name AS provider, e.endpoint_url AS url, e.endpoint_key_encrypted AS sealed"
         " FROM provider p LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id WHERE p.provider_id = %s",
         (provider_id(user),),
     )
@@ -260,7 +261,8 @@ async def test_endpoint(row=Depends(endpoint_row)):
     """Sunucu şu an cevap veriyor mu? Önbelleği atlar; istekler yönlendirilirken aynı yoklama kullanılır."""
     if not row["url"]:
         return {"configured": False, "reachable": False}
-    target = llm.provider_target(row["url"], row["key"], "probe", row["provider"])
+    key = secretbox.open_endpoint_key(row["id"], row["sealed"])
+    target = llm.provider_target(row["url"], key, "probe", row["provider"])
     llm.forget(target.base_url)
     return {"configured": True, "reachable": await llm.probe(target)}
 

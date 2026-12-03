@@ -7,23 +7,20 @@
 -- provider tablosunda çoğu satırda NULL kalacak iki sütun bulunmaz (Bölüm 14, "NULL'ları azaltın" kuralı).
 -- FK, katılımı tam olan taraftadır (her sunucunun bir sağlayıcısı vardır); PK aynı zamanda FK'dır, en çok bir sunucu.
 --
--- endpoint_key, sağlayıcı sunucusunun istediği gizli anahtardır; API'de hiçbir zaman geri döndürülmez (yalnızca
--- "anahtar tanımlı mı" bilgisi döner).
--- BİLİNEN EKSİK — endpoint_key şifrelenmeden (düz metin) saklanır. Gerekçe: proje beta ve yerel kurulumda çalışıyor;
--- veritabanına yalnızca uygulama ve yönetici erişiyor, anahtar API'den hiç dönmüyor ve kullanıcı parolaları gibi
--- tek yönlü özetlenemez (sunucuya her istekte aynen gönderilmesi gerekir). Şifreleme, bir anahtar yönetimi (gizli
--- anahtarın nerede durduğu, döndürülmesi) kararı ister; bu sprintin kapsamı dışında bırakıldı.
--- Gerçek kullanımdan önce: uygulama katmanında AES-GCM ile şifrelemek (anahtar .env'de ENDPOINT_KEY_SECRET gibi
--- ayrı bir değişkende, veritabanında değil) ya da anahtarı bir gizli bilgi yöneticisinde tutmak. Takip: #45.
-
+-- endpoint_key_encrypted, sağlayıcı sunucusunun istediği gizli anahtardır; API'de hiçbir zaman geri döndürülmez (yalnızca
+-- "anahtar tanımlı mı" bilgisi döner). Uygulama katmanında AES-256-GCM ile şifrelenmiş olarak saklanır
+-- (backend/secretbox.py, #45): anahtar veritabanında değil ortamda (UKUS_DATA_KEY) durur ve her değer kendi
+-- sağlayıcısına bağlıdır (AAD "provider:<id>"), başka bir satıra kopyalanırsa çözülemez. Parola gibi tek yönlü
+-- özetlenemez, çünkü her istekte sağlayıcı sunucusuna aynen gönderilmesi gerekir; bu yüzden şifreleme seçildi.
+-- CHECK düz metin yazılmasını engeller: değer "v1:" önekli şifreli biçimde olmalıdır.
 CREATE TABLE provider_endpoint (
   provider_id  BIGINT UNSIGNED NOT NULL,
   endpoint_url VARCHAR(2048) NOT NULL,
-  endpoint_key VARCHAR(512) NULL,
+  endpoint_key_encrypted VARCHAR(1024) CHARACTER SET ascii COLLATE ascii_bin NULL,
   updated_at   DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
   CONSTRAINT pk_provider_endpoint PRIMARY KEY (provider_id),
   CONSTRAINT fk_provider_endpoint_provider FOREIGN KEY (provider_id)
     REFERENCES provider (provider_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_provider_endpoint_url CHECK (endpoint_url REGEXP '^https?://[^/@?#[:space:]]+(/[^[:space:]]*)?$'),
-  CONSTRAINT chk_provider_endpoint_key CHECK (endpoint_key IS NULL OR CHAR_LENGTH(endpoint_key) > 0)
+  CONSTRAINT chk_provider_endpoint_key CHECK (endpoint_key_encrypted IS NULL OR endpoint_key_encrypted LIKE 'v1:%')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
