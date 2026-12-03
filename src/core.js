@@ -168,12 +168,13 @@
     return [
       '<aside class="sidebar" aria-label="Ana menü">',
       `<a class="brand" href="#${defaultPage()}" aria-label="UKUŞ AI çalışma alanı"><img class="brand-logo" src="assets/logo-ukus.png" alt="ukuş" width="88" height="36"><span class="brand-word"><span>inference workspace</span></span></a>`,
-      `<button class="workspace-switch" data-action="account"><span class="workspace-icon">${escape(initials(accountName()))}</span><span class="grow"><strong>${escape(accountName())}</strong><small>${KIND[user.kind]}${sub?` <span style="color:#535d49">/</span> ${escape(sub.plan)}`:''}</small></span>${icon('down')}</button>`,
+      `<button class="workspace-switch" data-action="account" title="${escape(user.name)} · ${escape(user.email)}${escape(role)}"><span class="workspace-icon">${escape(initials(accountName()))}</span><span class="grow"><strong>${escape(accountName())}</strong><small>${KIND[user.kind]}${sub?` <span style="color:#535d49">/</span> ${escape(sub.plan)}`:''}</small></span>${icon('down')}</button>`,
       '<div class="sidebar-scroll">',
       SECTIONS.map(navGroup).join(''),
       customer ? registry.sidebar.slice().sort((a,b)=>a.order-b.order).map(s=>s.render()).join('') : '',
       '</div>',
-      `<div class="side-bottom">${customer?U.sidebarUsage():''}<button class="user-button" data-action="account"><span class="avatar">${escape(initials(user.name))}</span><span class="grow"><strong>${escape(user.name)}</strong><small>${escape(user.email)}${escape(role)}</small></span>${icon('settings')}</button></div>`,
+      // Hesap kartı yalnızca üstte (workspace-switch); alttaki kopyası kaldırıldı. Kullanım özeti alt bölümde kalır.
+      customer ? `<div class="side-bottom">${U.sidebarUsage()}</div>` : '',
       '</aside>'
     ].join('');
   }
