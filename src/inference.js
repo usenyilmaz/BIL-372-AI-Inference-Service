@@ -9,9 +9,20 @@
 (() => {
   'use strict';
   const U = window.UKUS;
-  const { D, state, $, escape, money, num, uid, icon, fmtDate, fmtTime, monthKey, monthLabel,
+  const { D, state, $, escape, money, num, uid, compact, icon, fmtDate, fmtTime, monthKey, monthLabel,
     notice, emptyRow, pageHeader, openModal, closeModal, toast, render, navigate, copy } = U;
-  const { model, providerFor, providerMark, priceAt, priceById, isActiveModel } = U;
+  const { model, providerFor, providerMark, priceAt, priceById, isActiveModel, contextWindow } = U;
+  // Bağlam penceresi (#52): konuşmanın kullandığı token, son başarılı yanıtın gerçek giriş + çıkış sayısıdır (o ana kadarki
+  // bütün konuşma modele gönderildi). Yeni mesaj için ~4 karakter = 1 token tahmini eklenir.
+  const usedContext = s => { const last = [...(s?.requests || [])].reverse().find(l => l.status === 'success'); return last ? last.input + last.output : 0; };
+  const estimate = text => Math.ceil((text || '').length / 4);
+  function contextMeter(m, s) {
+    const limit = contextWindow(m);
+    if (!limit) return '';
+    const used = usedContext(s), ratio = Math.min(1, used / limit), level = ratio >= 1 ? 'full' : ratio >= 0.8 ? 'warn' : 'ok';
+    const note = level === 'full' ? 'Konuşma bağlam penceresini doldurdu; yeni bir oturum başlat.' : level === 'warn' ? 'Bağlam penceresinin en az yüzde 80’i doldu; yakında yeni oturum gerekecek.' : 'Her istekte konuşmanın tamamı modele gönderilir.';
+    return `<section class="context-section" data-context-meter="${level}"><h2 class="context-title">Bağlam penceresi</h2><div class="meter-head"><strong>${compact(used)} / ${compact(limit)}</strong><small>token</small></div><div class="meter meter-${level}" role="meter" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Math.min(used, limit)}" aria-label="Bağlam penceresi kullanımı"><span style="width:${(ratio * 100).toFixed(1)}%"></span></div><p class="muted small" style="margin:10px 0 0">${note}</p></section>`;
+  }
 
   // Yalnızca başarılı istekler ücretlenir; tutar veritabanının hesapladığı maliyettir (realCost).
   const cost = log => (log.status === 'success' ? Number(log.realCost || 0) : 0);
@@ -99,6 +110,7 @@
       `<section class="context-section"><div class="row between"><h2 class="context-title" style="margin:0">Bağlı araçlar</h2><button class="icon-btn" data-page="mcp" aria-label="MCP bağlantılarını aç" style="width:20px;height:20px">${icon('plus')}</button></div>`,
       conns.length ? conns.map(c => `<div class="connection-line"><span class="dot"></span>${icon(c.icon)}${escape(c.name)}</div>`).join('') : '<p class="muted small" style="margin-top:15px">Bu projede etkin bağlantı yok.</p>',
       '</section>',
+      contextMeter(m, session()),
       `<section class="context-section"><h2 class="context-title">Oturum kullanımı</h2><div class="mini-usage"><div><strong>${num(input + output)}</strong><small>toplam token</small></div><div><strong>${money(reqs.reduce((s, r) => s + cost(r), 0), 4)}</strong><small>maliyet</small></div></div>`,
       `<dl class="detail-list"><div class="detail-row"><dt>İstek sayısı</dt><dd>${reqs.length}</dd></div><div class="detail-row"><dt>Cache hit token</dt><dd>${num(reqs.reduce((s, r) => s + r.cache, 0))}</dd></div></dl></section>`,
       `<div class="context-note">${icon('bolt')} Bir proje, birden fazla model.<br>Modelini oturum içinde değiştirebilir, aynı bağlamla devam edebilirsin.</div></aside>`
@@ -179,6 +191,11 @@ print(response.choices[0].message.content)`;
     const prompt = value.trim(), m = model();
     if (!prompt || sessionPending() || !m) return;
     if (!isActiveModel(m)) { toast(`${m.name} yayından kaldırıldı. Başka bir model seç.`); return; }
+    const limit = contextWindow(m);
+    if (limit && usedContext(session()) + estimate(prompt) + state.maxTokens > limit) {
+      toast(`Konuşma ${m.name} modelinin bağlam penceresini (${compact(limit)} token) aşıyor. Yeni bir oturum başlat ya da mesajı kısalt.`);
+      return;
+    }
     let s = session();
     if (!s) {
       s = { id: uid(), project: state.project, name: prompt.slice(0, 33), messages: [], requests: [] };

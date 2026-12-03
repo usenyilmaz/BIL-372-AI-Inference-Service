@@ -11,10 +11,11 @@ INSERT INTO provider (provider_id, account_id, name, max_instances)
   UNION ALL SELECT 2, account_id, 'OpenAI', 6 FROM account WHERE email = 'partners@openai.example.com';
 
 -- Aynı sağlayıcıda iki model: ortak kapasite havuzu.
-INSERT INTO ai_model (model_id, provider_id, name) VALUES
-  (1, 1, 'Claude Sonnet'),
-  (2, 1, 'Claude Haiku'),
-  (3, 2, 'GPT-4o');
+-- context_length: modelin bağlam penceresi (token, #52).
+INSERT INTO ai_model (model_id, provider_id, name, context_length) VALUES
+  (1, 1, 'Claude Sonnet', 200000),
+  (2, 1, 'Claude Haiku', 200000),
+  (3, 2, 'GPT-4o', 128000);
 
 -- İki fiyat dönemi (arayüzdeki dönemlerle aynı: 1 Temmuz ve 1 Ekim 2026, Europe/Istanbul).
 INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hit_price, valid_from) VALUES
@@ -38,11 +39,11 @@ INSERT INTO provider (provider_id, account_id, name, max_instances)
   UNION ALL SELECT 13, account_id, 'Meta', 2 FROM account WHERE email = 'partners@meta.example.com'
   UNION ALL SELECT 14, account_id, 'Mistral', 2 FROM account WHERE email = 'partners@mistral.example.com';
 
-INSERT INTO ai_model (model_id, provider_id, name) VALUES
-  (11, 11, 'Gemini Flash'),
-  (12, 12, 'DeepSeek V3'),
-  (13, 13, 'Llama 3.3'),
-  (14, 14, 'Mistral Large');
+INSERT INTO ai_model (model_id, provider_id, name, context_length) VALUES
+  (11, 11, 'Gemini Flash', 1000000),
+  (12, 12, 'DeepSeek V3', 128000),
+  (13, 13, 'Llama 3.3', 128000),
+  (14, 14, 'Mistral Large', 128000);
 
 INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hit_price, valid_from) VALUES
   (11, 11, 0.35000000, 3.00000000, 0.09000000, '2026-06-30 21:00:00.000000'),

@@ -50,6 +50,7 @@ class NewModel(Body):
     inputPrice: Price
     outputPrice: Price
     cacheHitPrice: Price
+    contextLength: int = Field(default=8192, ge=512, le=10_000_000)  # bağlam penceresi (token, #52)
 
 
 class NewPrice(Body):
@@ -87,6 +88,7 @@ class ProviderModel(BaseModel):
     id: int
     name: str
     isActive: bool
+    contextLength: int
     running: int
 
 
@@ -154,7 +156,7 @@ def set_capacity(body: Capacity, user=Depends(provider), conn=Depends(connection
 def models(user=Depends(provider), conn=Depends(connection)):
     return rows(
         conn,
-        f"SELECT m.model_id AS id, m.name, m.is_active AS isActive, {RUNNING} AS running"
+        f"SELECT m.model_id AS id, m.name, m.is_active AS isActive, m.context_length AS contextLength, {RUNNING} AS running"
         " FROM ai_model m WHERE m.provider_id = %s ORDER BY m.name",
         (provider_id(user),),
     )
@@ -164,11 +166,11 @@ def models(user=Depends(provider), conn=Depends(connection)):
 def add_model(body: NewModel, user=Depends(provider), conn=Depends(connection)):
     model_id, price_id = call(
         conn,
-        "sp_ai_model_add",
-        (provider_id(user), body.name, body.inputPrice, body.outputPrice, body.cacheHitPrice),
+        "sp_ai_model_add_context",
+        (body.contextLength, provider_id(user), body.name, body.inputPrice, body.outputPrice, body.cacheHitPrice),
         out=2,
     )
-    return {"id": int(model_id), "priceId": int(price_id), "name": body.name}
+    return {"id": int(model_id), "priceId": int(price_id), "name": body.name, "contextLength": body.contextLength}
 
 
 @router.get("/models/{model_id}/prices", response_model=list[PricePeriod])
@@ -206,7 +208,7 @@ def set_active(model_id: int, body: Activity, user=Depends(provider), conn=Depen
         raise HTTPException(404, "Model bulunamadı.")
     return one(
         conn,
-        f"SELECT m.model_id AS id, m.name, m.is_active AS isActive, {RUNNING} AS running"
+        f"SELECT m.model_id AS id, m.name, m.is_active AS isActive, m.context_length AS contextLength, {RUNNING} AS running"
         " FROM ai_model m WHERE m.model_id = %s AND m.provider_id = %s",
         (model_id, provider_id(user)),
     )

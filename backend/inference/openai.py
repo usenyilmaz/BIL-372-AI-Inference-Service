@@ -254,6 +254,8 @@ async def chat_completions(
                 elif name == "error":
                     error = data
         if error:
+            if error["error"] == "context_exceeded":
+                return failure(400, error["message"], "invalid_request_error", "context_length_exceeded")
             status = 504 if error["error"] in ("llm_timeout", "request_expired") else 502
             return failure(status, error["message"], "server_error", error["error"])
         return {

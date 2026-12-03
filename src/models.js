@@ -23,6 +23,19 @@
     ? `<span class="tag" title="İstekler sağlayıcının kendi sunucusuna gider; sunucu cevap vermezse yerel model yedek olarak yanıtlar.">${icon('server')} Sağlayıcı sunucusu</span>`
     : `<span class="tag muted" title="Sağlayıcının kendi sunucusu yok; istekleri platformun yerel modeli (llama.cpp) yanıtlar.">${icon('bolt')} Yerel model</span>`;
   const priced = (modelId, key, digits = 3) => { const p = priceAt(modelId); return p ? money(p[key], digits) : '—'; };
+  // Bağlam penceresi (#52): modelin sınırı; yerel model yanıtlıyorsa yerel sunucunun bağlamıyla (n_ctx) küçük olanı.
+  const localContext = () => state.inference?.contextLength || null;
+  const contextWindow = m => {
+    if (!m?.contextLength) return null;
+    return m.servedBy === 'provider' || !localContext() ? m.contextLength : Math.min(m.contextLength, localContext());
+  };
+  const tokens = n => n == null ? '—' : `${compact(n)} token`;
+  const contextText = m => {
+    if (!m?.contextLength) return '—';
+    const local = localContext();
+    if (m.servedBy === 'provider') return local && local < m.contextLength ? `${tokens(m.contextLength)} (yerel yedek: ${compact(local)})` : tokens(m.contextLength);
+    return local && local < m.contextLength ? `${tokens(local)} (model: ${compact(m.contextLength)}, yerel sunucu sınırı)` : tokens(m.contextLength);
+  };
 
   // ---- Model kataloğu ---------------------------------------------------------------------------------------------
   function filteredModels() {
@@ -39,6 +52,7 @@
       '<dl class="detail-list">',
       [['Giriş / 1M token', 'input'], ['Çıkış / 1M token', 'output'], ['Cache hit / 1M token', 'cache']].map(([l, k]) => `<div class="detail-row"><dt>${l}</dt><dd>${priced(m.id, k)}</dd></div>`).join(''),
       pr ? `<div class="detail-row"><dt>Fiyat dönemi</dt><dd><button class="table-action" data-price-history="${m.id}">${fmtDate(pr.validFrom)}’den beri</button></dd></div>` : '',
+      `<div class="detail-row"><dt>Bağlam penceresi</dt><dd data-context-length>${contextText(m)}</dd></div>`,
       next ? `<div class="detail-row"><dt>Planlanan fiyat</dt><dd class="accent">${fmtDate(next.validFrom)} · ${money(next.input, 3)} giriş</dd></div>` : '',
       '</dl>',
       `<div class="model-card-footer"><label class="compare-check"><input type="checkbox" data-compare="${m.id}" ${state.compare.has(m.id) ? 'checked' : ''}> Karşılaştır</label>${customer ? `<button class="btn" data-use-model="${m.id}">Dene ${icon('chevron')}</button>` : ''}</div></article>`
@@ -68,6 +82,7 @@
     const rows = [
       ['Sağlayıcı', m => escape(providerFor(m).name)],
       ['Yanıtlayan', m => (m.servedBy === 'provider' ? 'Sağlayıcı sunucusu (yedek: yerel)' : `Yerel model${state.inference?.servedModel ? ` · ${escape(state.inference.servedModel)}` : ''}`)],
+      ['Bağlam penceresi', m => contextText(m)],
       ['Giriş / 1M', m => priced(m.id, 'input')], ['Çıkış / 1M', m => priced(m.id, 'output')], ['Cache hit / 1M', m => priced(m.id, 'cache')],
       ['Fiyat dönemi', m => priceAt(m.id) ? `${fmtDate(priceAt(m.id).validFrom)}’den beri` : '—'],
       ['Kullanımın', m => `${num(state.logs?.filter(l => l.model === m.id).length || 0)} istek`]
@@ -202,6 +217,7 @@
       ${field('Giriş fiyatı / 1M token (USD)', 'input', '', 'number', 'min="0" step="0.00000001" value="1"')}
       ${field('Çıkış fiyatı / 1M token (USD)', 'output', '', 'number', 'min="0" step="0.00000001" value="3"')}
       ${field('Cache hit fiyatı / 1M token (USD)', 'cache', '', 'number', 'min="0" step="0.00000001" value="0.1"')}
+      ${field('Bağlam penceresi (token)', 'context', '', 'number', 'min="512" step="1" value="8192"')}
       ${actions('Model ekle')}</form>`);
   }
   function capacityModal(id) {
@@ -227,7 +243,7 @@
   const prices = v => ['input', 'output', 'cache'].map(k => Number(v[k]));
   const validPrices = list => list.every(n => Number.isFinite(n) && n >= 0) && list[2] <= list[0];
 
-  U.provide({ model, getProvider, providerFor, isActiveModel, providerMark, pricePeriods, priceAt, priceById, providerStats, servedTag });
+  U.provide({ model, getProvider, providerFor, isActiveModel, providerMark, pricePeriods, priceAt, priceById, providerStats, servedTag, contextWindow });
 
   U.register({
     state: { model: null, providers: [], compare: new Set(), managedProvider: null, providerStats: {}, endpointCheck: undefined },
@@ -282,7 +298,7 @@
       'provider-model': act(async (f, v) => {
         const list = prices(v);
         if (!validPrices(list)) { toast('Fiyatlar sıfır ya da pozitif olmalı; cache hit fiyatı giriş fiyatını geçemez.'); return; }
-        await api('/api/provider/models', { method: 'POST', body: { name: v.name, inputPrice: v.input, outputPrice: v.output, cacheHitPrice: v.cache } });
+        await api('/api/provider/models', { method: 'POST', body: { name: v.name, inputPrice: v.input, outputPrice: v.output, cacheHitPrice: v.cache, contextLength: Number(v.context) || 8192 } });
         closeModal(); await U.reload(); toast(`${v.name} eklendi; ortak kapasiteye bağlandı.`);
       }),
       price: act(async (f, v) => {

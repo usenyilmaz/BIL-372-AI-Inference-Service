@@ -6,7 +6,7 @@ const { fixture } = require('./helpers/fixture.cjs');
 
 const INDIVIDUAL = { kind: 'individual', id: '2', customerId: '2', name: 'Deniz Kaya', email: 'deniz@example.com', role: null, mustChangePassword: false };
 const PROVIDER = { kind: 'provider', id: '3', customerId: null, name: 'Açık Model Lab', email: 'lab@example.com', role: null, mustChangePassword: false };
-const model = { id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', servedBy: 'provider', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
+const model = { contextLength: 2048, id: 1, name: 'Claude Sonnet', providerId: 1, providerName: 'Anthropic', servedBy: 'provider', inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', priceValidFrom: '2026-10-01T00:00:00Z' };
 const period = { id: 1, inputPrice: '3.00000000', outputPrice: '15.00000000', cacheHitPrice: '0.30000000', validFrom: '2026-10-01T00:00:00Z' };
 const request = { id: 9, projectId: 1, projectName: 'personal-sandbox', keyId: 3, keyLabel: 'dev-key', modelId: 1, modelName: 'Claude Sonnet', providerName: 'Anthropic', servedModel: 'qwen3', status: 'success', errorCode: null, inputTokens: 100, outputTokens: 50, cacheHitTokens: 0, cost: '0.00105000', createdAt: '2026-11-20T10:00:00Z', finishedAt: '2026-11-20T10:00:01Z', durationMs: 800 };
 
@@ -77,6 +77,17 @@ test('oturum yoksa giriş kartı açılır; giriş yapınca hesabın verileriyle
   assert.match(q('[data-sidebar-usage]').textContent, /\$4\.50/);
   assert.match(q('.user-button').textContent, /Deniz Kaya/);
   assert.doesNotMatch(w.document.body.textContent, /demo/i);
+});
+
+test('bağlam dolarsa çalışma alanı mesajı sunucuya göndermez', async t => {
+  const api = server();
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  assert.equal(q('[role="meter"]').getAttribute('aria-valuemax'), '2048');
+  fill('#prompt', 'x'.repeat(8400));
+  submit('[data-form="chat"]');
+  await settle(w);
+  assert.equal(api.calls.some(c => c.path === '/api/inference'), false);
 });
 
 test('model sağlayıcısı giriş ekranından başvurur; kişi ve organizasyon alanları gizlenir', async t => {

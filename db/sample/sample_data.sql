@@ -58,10 +58,10 @@ INSERT INTO provider (provider_id, account_id, name, max_instances)
 -- Açık Model Lab kendi sunucusunu bağlamış gibi: adres yerel llama-server'ı gösterir (OpenAI uyumlu). Böylece yerel
 -- kurulumda da sağlayıcı sunucusuna yönlendirme görülür; llama-server kapalıysa istekler yine yerel yedeğe düşer.
 INSERT INTO provider_endpoint (provider_id, endpoint_url) VALUES (3, 'http://127.0.0.1:8080/v1');
-INSERT INTO ai_model (model_id, provider_id, name, is_active) VALUES
-  (4, 3, 'Qwen3 0.6B', TRUE),
-  (5, 3, 'Llama 3.1 8B', TRUE),
-  (6, 3, 'Deneysel 70B', FALSE);          -- yayından kaldırılmış: katalogda görünmez, sağlayıcı panelinde görünür
+INSERT INTO ai_model (model_id, provider_id, name, is_active, context_length) VALUES
+  (4, 3, 'Qwen3 0.6B', TRUE, 32768),
+  (5, 3, 'Llama 3.1 8B', TRUE, 131072),
+  (6, 3, 'Deneysel 70B', FALSE, 32768);          -- yayından kaldırılmış: katalogda görünmez, sağlayıcı panelinde görünür
 
 -- Geçmişten başlayan dönemler istekleri ücretlendirir; gelecekteki dönemler katalogda "sonraki fiyat" olarak görünür.
 INSERT INTO model_price (price_id, model_id, input_price, output_price, cache_hit_price, valid_from) VALUES

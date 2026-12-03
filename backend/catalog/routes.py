@@ -12,6 +12,8 @@ görüntüleyici anahtar oluşturamaz ve iptal edemez; geliştirici yalnızca ke
 bireysel hesap kendi müşterisinin bütün anahtarlarını. Başka müşterinin kaydı 404 döner (var olduğu belli olmaz).
 """
 
+import asyncio
+
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -19,7 +21,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
-from .. import session
+from .. import secretbox, session
+from ..inference import llm
 from ..db import call, connection
 from . import keys, queries, scope
 
@@ -39,6 +42,7 @@ class CatalogModel(BaseModel):
     name: str
     providerId: int
     providerName: str
+    contextLength: int  # bağlam penceresi (token, #52)
     inputPrice: Amount
     outputPrice: Amount
     cacheHitPrice: Amount
@@ -122,12 +126,22 @@ def rows(conn, sql: str, args: tuple) -> list[dict]:
 # ---- Modeller ve fiyatlar -------------------------------------------------------------------------------------------
 
 
+@router.get("/catalog", response_model=list[CatalogModel])
 @router.get("/models", response_model=list[CatalogModel])
-def models(user=Depends(session.current_user), conn=Depends(connection)):
-    own_server = {r["provider_id"] for r in rows(conn, "SELECT provider_id FROM provider_endpoint", ())}
-    return [
-        {**m, "servedBy": "provider" if m["providerId"] in own_server else "local"} for m in queries.list_models(conn)
-    ]
+async def models(user=Depends(session.current_user), conn=Depends(connection)):
+    catalog = queries.list_models(conn)
+    endpoints = rows(conn, "SELECT provider_id, endpoint_url, endpoint_key_encrypted FROM provider_endpoint", ())
+    servers = {}
+    for row in endpoints:
+        pid = row["provider_id"]
+        servers[pid] = llm.provider_target(row["endpoint_url"], secretbox.open_endpoint_key(pid, row["endpoint_key_encrypted"]), "", "")
+    await asyncio.gather(*(llm.probe(target) for target in servers.values()))
+    for model in catalog:
+        target = servers.get(model["providerId"])
+        model["servedBy"] = "provider" if target else "local"
+        if target:
+            model["contextLength"] = llm.advertised_context(target.base_url, model["name"]) or model["contextLength"]
+    return catalog
 
 
 @router.get("/models/{model_id}/prices", response_model=list[PricePeriod])

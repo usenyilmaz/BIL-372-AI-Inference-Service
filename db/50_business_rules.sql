@@ -35,6 +35,7 @@ DROP PROCEDURE IF EXISTS sp_provider_set_limit;
 DROP PROCEDURE IF EXISTS sp_api_key_revoke;
 DROP PROCEDURE IF EXISTS sp_mcp_connection_add;
 DROP PROCEDURE IF EXISTS sp_ai_model_add;
+DROP PROCEDURE IF EXISTS sp_ai_model_add_context;
 DROP PROCEDURE IF EXISTS sp_mcp_connection_delete;
 
 DELIMITER $$
@@ -366,7 +367,8 @@ END$$
 -- Sağlayıcı paneli (U6): yeni model ve ilk fiyat dönemi tek transaction'da; fiyatsız model katalogda görünmez.
 -- Uygulama hesabının ai_model'e doğrudan INSERT izni yoktur (B10); model yalnızca bu yordamla eklenir.
 -- Aynı sağlayıcıda aynı ad → 1062; negatif fiyat → 3819; olmayan sağlayıcı → 45111.
-CREATE PROCEDURE sp_ai_model_add(
+CREATE PROCEDURE sp_ai_model_add_context(
+  IN  p_context_length INT UNSIGNED,
   IN  p_provider_id BIGINT UNSIGNED,
   IN  p_name VARCHAR(120),
   IN  p_input_price DECIMAL(18,8),
@@ -388,7 +390,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM provider WHERE provider_id = p_provider_id FOR SHARE) THEN
       SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45111, MESSAGE_TEXT = 'PROVIDER_NOT_FOUND';
     END IF;
-    INSERT INTO ai_model (provider_id, name) VALUES (p_provider_id, TRIM(p_name));
+    INSERT INTO ai_model (provider_id, name, context_length) VALUES (p_provider_id, TRIM(p_name), p_context_length);
     SET p_model_id = LAST_INSERT_ID();
     INSERT INTO model_price (model_id, input_price, output_price, cache_hit_price, valid_from)
       VALUES (p_model_id, p_input_price, p_output_price, p_cache_hit_price, UTC_TIMESTAMP(6));
@@ -398,6 +400,13 @@ BEGIN
 END$$
 
 -- Tetikleyiciler: yordamları atlayan doğrudan yazmalara karşı son savunma.
+CREATE PROCEDURE sp_ai_model_add(IN pid BIGINT UNSIGNED, IN model_name VARCHAR(120),
+  IN input_price DECIMAL(18,8), IN output_price DECIMAL(18,8), IN cache_price DECIMAL(18,8),
+  OUT model_id BIGINT UNSIGNED, OUT price_id BIGINT UNSIGNED)
+BEGIN
+  CALL sp_ai_model_add_context(8192, pid, model_name, input_price, output_price, cache_price, model_id, price_id);
+END$$
+
 CREATE TRIGGER trg_provider_limit_guard BEFORE UPDATE ON provider FOR EACH ROW
 BEGIN
   IF NEW.max_instances < OLD.max_instances AND NEW.max_instances < (

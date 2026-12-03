@@ -18,6 +18,7 @@ def list_models(conn) -> list[dict]:
         cur.execute(
             """
             SELECT m.model_id AS id, m.name, m.provider_id AS providerId, pr.name AS providerName,
+                   m.context_length AS contextLength,
                    cur.input_price AS inputPrice, cur.output_price AS outputPrice,
                    cur.cache_hit_price AS cacheHitPrice, cur.valid_from AS priceValidFrom,
                    nxt.input_price AS nextInputPrice, nxt.output_price AS nextOutputPrice,

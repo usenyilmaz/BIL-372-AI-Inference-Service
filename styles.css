@@ -602,3 +602,9 @@ html[data-theme=obsidian]{color-scheme:dark;--bg:#151517;--sidebar:#111113;--pan
 /* Okunabilirlik (#51): daha büyük yazı ölçeğiyle sıkı harf aralığı kelimeleri birbirine yapıştırıyordu. */
 body{letter-spacing:.005em;word-spacing:.06em}
 h1,h2,h3,.page-header h1,.empty-state h1,.stat-value,.plan-price,.billing-plan h2,.model-card h2{letter-spacing:-.01em}
+
+.meter-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 9px; }
+.meter { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--accent); }
+.meter-warn span { background: #bd7522; }
+.meter-full span { background: #c54545; }

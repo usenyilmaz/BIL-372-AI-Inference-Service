@@ -43,6 +43,7 @@ GRANT EXECUTE ON PROCEDURE sp_inference_reap_stale TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_provider_set_limit TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_api_key_revoke TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_mcp_connection_add TO 'ukus_runtime'@'%';
+GRANT EXECUTE ON PROCEDURE sp_ai_model_add_context TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_ai_model_add TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON PROCEDURE sp_mcp_connection_delete TO 'ukus_runtime'@'%';
 GRANT SELECT ON v_usage_daily TO 'ukus_runtime'@'%';

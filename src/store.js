@@ -30,7 +30,7 @@
 
   // Katalog modeli → ekran modeli. Sağlayıcı rengi ve harfi kimlikten türetilir (aynı sağlayıcı hep aynı renk).
   const toModel = (m, active = true) => ({
-    id: id(m.id), name: m.name, providerId: id(m.providerId), active, servedBy: m.servedBy || 'local',
+    id: id(m.id), name: m.name, providerId: id(m.providerId), active, servedBy: m.servedBy || 'local', contextLength: m.contextLength || null,
     letter: (m.providerName || m.name || '?').trim()[0].toLocaleUpperCase('tr'), color: COLORS[Number(m.providerId) % COLORS.length]
   });
   const toPeriod = (modelId, p) => ({ id: id(p.id), model: id(modelId), input: amount(p.inputPrice), output: amount(p.outputPrice), cache: amount(p.cacheHitPrice), validFrom: p.validFrom });

@@ -165,6 +165,7 @@ ERROR_MESSAGES = {
     "llm_timeout": "Model sunucusu zamanında yanıt vermedi.",
     "llm_error": "Model sunucusu yanıtı tamamlayamadı.",
     "request_expired": "İstek zaman aşımına uğradı ve kapatıldı; ücretlendirilmedi.",
+    "context_exceeded": "Konuşma modelin bağlam penceresini aşıyor. Yeni bir oturum başlatın ya da mesajı kısaltın.",
 }
 
 
@@ -240,7 +241,9 @@ async def stream_events(
                         )
                 break
             except llm.LLMError as exc:
-                if not (target.provider and refallback is not None and (restart_after_text or not begun)):
+                # Bağlamı aşan konuşma yerel modele de sığmaz (yerel bağlam daha küçüktür): yedeğe geçilmez.
+                overflow = isinstance(exc, llm.LLMContextExceeded)
+                if overflow or not (target.provider and refallback is not None and (restart_after_text or not begun)):
                     raise
                 # Sağlayıcı sunucusu koptu: bu kayıt ücretsiz kapanır, yerel yedek yeni bir kayıtla baştan yanıtlar.
                 await run_in_threadpool(finish, pool, request_id, "error", None, "provider_failed")
@@ -308,10 +311,17 @@ async def answer(
 
 
 @router.get("/inference/config")
-def config(request: Request, user=Depends(session.current_user)):
-    """Beta etiketi için: bütün katalog modellerini yanıtlayan yerel model ve eşzamanlı slot sayısı."""
+async def config(request: Request, user=Depends(session.current_user)):
+    """Yerel model, eşzamanlı slot sayısı ve yerel modelin bağlam penceresi (contextLength, token; #52).
+    Yerel model yanıtlıyorsa etkin sınır min(model.contextLength, contextLength)'tır."""
     slots = request.app.state.llm_slots
-    return {"beta": True, "servedModel": llm.served_model(), "slots": slots.size, "availableSlots": slots.available}
+    return {
+        "beta": True,
+        "servedModel": llm.served_model(),
+        "slots": slots.size,
+        "availableSlots": slots.available,
+        "contextLength": await llm.local_context(),
+    }
 
 
 @router.post("/inference")
