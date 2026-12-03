@@ -184,6 +184,26 @@ test('mesaj /api/inference akışıyla yanıtlanır; tokenlar ve maliyet yanıt�
   assert.match([...w.document.querySelectorAll('[data-answered-by]')].at(-1).textContent, /SAĞLAYICI SUNUCUSU · Anthropic/);
 });
 
+test('sağlayıcı sunucusu yanıt sırasında koparsa yarım metin atılır, yanıt yerel yedekten gelir (#46)', async t => {
+  const events = ['event: start\ndata: {"requestId": "80", "servedModel": "Anthropic · Claude Sonnet", "servedBy": "provider", "provider": "Anthropic", "fallback": false}\n\n',
+    'event: delta\ndata: {"text": "Yarım cev"}\n\n',
+    'event: fallback\ndata: {"requestId": "81", "previousRequestId": "80", "servedModel": "qwen3-0.6b", "servedBy": "local", "provider": null, "fallback": true, "restart": true}\n\n',
+    'event: delta\ndata: {"text": "Tam yanıt."}\n\n',
+    'event: done\ndata: {"requestId": "81", "status": "success", "inputTokens": 5, "outputTokens": 2, "cacheHitTokens": 0, "cost": "0.00001000"}\n\n'];
+  const chunks = events.map(e => new TextEncoder().encode(e));
+  const stream = { ok: true, status: 200, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { value: undefined, done: true }) }) } };
+  const api = server({ stream });
+  const { w, q, fill, submit } = fixture(t, { before: api.install });
+  await settle(w);
+  fill('#prompt', 'Selam');
+  submit('#chat-form');
+  await settle(w);
+  const text = q('.conversation').textContent;
+  assert.match(text, /Tam yanıt\./);
+  assert.doesNotMatch(text, /Yarım cev/);
+  assert.match([...w.document.querySelectorAll('[data-answered-by]')].at(-1).textContent, /YEREL YEDEK · qwen3-0\.6b · sağlayıcı sunucusu yanıt sırasında koptu/);
+});
+
 test('sağlayıcı hesabı yalnızca sağlayıcı panelini ve kendi istatistiklerini görür', async t => {
   const { w, q } = fixture(t, { before: server({ me: PROVIDER }).install });
   await settle(w);

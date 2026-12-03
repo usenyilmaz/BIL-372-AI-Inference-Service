@@ -13,6 +13,8 @@ HTTP koduyla döner. Akış başladıktan sonra olaylar:
     event: start  data: {"requestId", "servedModel", "servedBy": "provider" | "local", "provider", "fallback"}
     event: delta  data: {"text"}
     event: done   data: {"requestId", "status": "success", "inputTokens", "outputTokens", "cacheHitTokens", "cost"}
+    event: fallback data: {"requestId", "previousRequestId", "servedModel", "servedBy": "local", "fallback": true, "restart"}
+                  (sağlayıcı sunucusu koptu: önceki kayıt ücretsiz kapandı, yanıt yerel yedekten baştan gelir; #46)
     event: error  data: {"requestId", "error", "message"}         (istek 'error' olarak kapanmıştır, ücret yok)
 
 Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
@@ -28,6 +30,7 @@ from contextlib import aclosing
 from typing import Annotated, Literal
 
 import anyio
+import pymysql
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -165,6 +168,15 @@ class Expired(Exception):
     """The database closed the request while it was streaming (heartbeat said it is no longer running)."""
 
 
+# Sağlayıcı sunucusu koptuğunda yedek istek için türetilen idempotency anahtarının eki. '~' istemcinin gönderebileceği
+# anahtarlarda yoktur (^[A-Za-z0-9_-]+$), bu yüzden yedek kayıt bir kullanıcı isteğiyle çakışamaz.
+FALLBACK_SUFFIX = "~fb"
+
+
+def fallback_key(key: str) -> str:
+    return key[: 128 - len(FALLBACK_SUFFIX)] + FALLBACK_SUFFIX
+
+
 async def stream_events(
     pool,
     request_id: int,
@@ -173,36 +185,76 @@ async def stream_events(
     temperature: float,
     slots: runtime.Slots | None = None,
     target: llm.Target | None = None,
+    refallback=None,
+    restart_after_text: bool = True,
 ):
-    """The request after reservation: yields ("start" | "delta" | "done" | "error", data) and always closes the
-    request record and gives the slot back, also when the consumer stops early (close it with aclosing)."""
+    """The request after reservation: yields ("start" | "delta" | "fallback" | "done" | "error", data) and always closes
+    the request record and gives the slot back, also when the consumer stops early (close it with aclosing).
+
+    Sağlayıcı sunucusu hata verir ya da yanıtın ortasında koparsa (#46) ve ``refallback`` verilmişse:
+      * o istek kaydı 'error' (provider_failed) olarak kapanır, ücretlendirilmez;
+      * ``refallback()`` aynı model için served_by='fallback' olan yeni bir kayıt açar ve kimliğini döner;
+      * "fallback" olayı gider (istemci yarım metni atar) ve yerel model yanıtı baştan üretir; ücret yalnızca bu
+        kayıttandır. Kayıtlar değişmez: her biri gerçekten yanıt veren sunucuyu tutar.
+    ``restart_after_text`` False ise (akışlı OpenAI API'si: gönderilmiş metin geri alınamaz) yedeğe yalnızca ilk metin
+    gelmeden geçilir; metin geldikten sonra istek bugünkü gibi hatayla kapanır.
+    """
     finished = False
     expired = asyncio.Event()
-    beat = asyncio.create_task(runtime.keep_alive(pool, request_id, expired)) if pool is not None else None
+
+    def heartbeat(rid):
+        return asyncio.create_task(runtime.keep_alive(pool, rid, expired)) if pool is not None else None
+
+    beat = heartbeat(request_id)
     try:
         target = target or llm.local_target()
         yield "start", started(request_id, target)
-        begun = False
-        async for item in llm.stream_chat(messages, max_tokens, temperature, target):
-            if expired.is_set():
-                raise Expired()
-            if isinstance(item, llm.Delta):
-                text = item.text if begun else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
-                if text:
-                    begun = True
-                    yield "delta", {"text": text}
-            else:
-                status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
+        while True:
+            begun = False
+            try:
+                async for item in llm.stream_chat(messages, max_tokens, temperature, target):
+                    if expired.is_set():
+                        raise Expired()
+                    if isinstance(item, llm.Delta):
+                        text = item.text if begun else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
+                        if text:
+                            begun = True
+                            yield "delta", {"text": text}
+                    else:
+                        status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
+                        finished = True
+                        yield (
+                            "done",
+                            {
+                                "requestId": str(request_id),
+                                "status": status,
+                                "inputTokens": item.input_tokens,
+                                "outputTokens": item.output_tokens,
+                                "cacheHitTokens": item.cache_hit_tokens,
+                                "cost": str(cost),
+                            },
+                        )
+                break
+            except llm.LLMError as exc:
+                if not (target.provider and refallback is not None and (restart_after_text or not begun)):
+                    raise
+                # Sağlayıcı sunucusu koptu: bu kayıt ücretsiz kapanır, yerel yedek yeni bir kayıtla baştan yanıtlar.
+                await run_in_threadpool(finish, pool, request_id, "error", None, "provider_failed")
                 finished = True
+                previous, target = request_id, llm.local_target(fallback=True)
+                request_id = await run_in_threadpool(refallback, target)
+                finished = False
+                if beat is not None:
+                    beat.cancel()
+                beat = heartbeat(request_id)
                 yield (
-                    "done",
+                    "fallback",
                     {
-                        "requestId": str(request_id),
-                        "status": status,
-                        "inputTokens": item.input_tokens,
-                        "outputTokens": item.output_tokens,
-                        "cacheHitTokens": item.cache_hit_tokens,
-                        "cost": str(cost),
+                        **started(request_id, target),
+                        "previousRequestId": str(previous),
+                        "restart": begun,
+                        "reason": exc.code,
+                        "message": "Sağlayıcı sunucusu yanıt sırasında koptu; yanıt yerel modelden baştan geliyor.",
                     },
                 )
     except llm.LLMError as exc:
@@ -215,6 +267,11 @@ async def stream_events(
             "error",
             {"requestId": str(request_id), "error": "request_expired", "message": ERROR_MESSAGES["request_expired"]},
         )
+    except (HTTPException, pymysql.MySQLError) as exc:
+        # Yedek kayıt açılamadı (ör. bakiye ayrılan tutardan azaldı): önceki kayıt zaten kapandı, ücret yok.
+        finished = True
+        detail = getattr(exc, "detail", None) or "Yedek istek açılamadı."
+        yield "error", {"requestId": str(request_id), "error": "fallback_failed", "message": str(detail)}
     finally:
         if beat is not None:
             beat.cancel()
@@ -229,11 +286,18 @@ async def stream_events(
 
 
 async def answer(
-    pool, request_id: int, body: InferenceBody, slots: runtime.Slots | None = None, target: llm.Target | None = None
+    pool,
+    request_id: int,
+    body: InferenceBody,
+    slots: runtime.Slots | None = None,
+    target: llm.Target | None = None,
+    refallback=None,
 ):
-    """Çalışma alanı biçimi: event: start|delta|done|error."""
+    """Çalışma alanı biçimi: event: start|delta|fallback|done|error. Arayüz "fallback" gelince yarım metni atar."""
     messages = [m.model_dump() for m in body.messages]
-    stream = stream_events(pool, request_id, messages, body.maxTokens, body.temperature, slots, target)
+    stream = stream_events(
+        pool, request_id, messages, body.maxTokens, body.temperature, slots, target, refallback, restart_after_text=True
+    )
     async with aclosing(stream) as events:
         async for name, data in events:
             yield event(name, data)
@@ -259,8 +323,12 @@ async def inference(body: InferenceBody, request: Request, user=Depends(session.
     except BaseException:
         slots.release()
         raise
+
+    def refallback(local: llm.Target) -> int:  # sağlayıcı sunucusu koparsa yerel yedek için yeni kayıt (#46)
+        return reserve(pool, user, body, fallback_key(key), local)
+
     return StreamingResponse(
-        answer(pool, request_id, body, slots, target),
+        answer(pool, request_id, body, slots, target, refallback),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

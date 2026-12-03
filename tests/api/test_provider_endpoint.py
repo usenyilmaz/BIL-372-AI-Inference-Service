@@ -13,8 +13,13 @@ from backend.inference import llm
 PROVIDER_URL = "https://models.provider.example/v1"
 
 
-def servers(monkeypatch, provider_up=True, seen=None):
-    """Yerel sunucu her zaman cevap verir; sağlayıcı sunucusu provider_up'a göre. seen: istek giden adresler."""
+# Yanıtın ortasında kopan akış: metin gelir ama bitiş ([DONE]) ve token sayıları hiç gelmez.
+BROKEN = b'data: {"choices":[{"delta":{"content":"yar\xc4\xb1m"}}]}\n\n'
+
+
+def servers(monkeypatch, provider_up=True, seen=None, provider_chat="ok"):
+    """Yerel sunucu her zaman cevap verir; sağlayıcı sunucusu provider_up'a göre. seen: istek giden adresler.
+    provider_chat: "ok" tam yanıt, "broken" yanıtın ortasında kopar, "500" ilk tokendan önce hata verir."""
 
     def handler(request: httpx.Request):
         if seen is not None:
@@ -24,6 +29,10 @@ def servers(monkeypatch, provider_up=True, seen=None):
                 raise httpx.ConnectError("refused")
             if request.url.path.endswith("/models"):
                 return httpx.Response(200, json={"data": []})
+            if provider_chat == "broken":
+                return httpx.Response(200, content=BROKEN, headers={"content-type": "text/event-stream"})
+            if provider_chat == "500":
+                return httpx.Response(500, json={"error": "boom"})
             return httpx.Response(
                 200, content=answer_chunks(["sağlayıcıdan"]), headers={"content-type": "text/event-stream"}
             )
@@ -115,3 +124,53 @@ def test_provider_sets_tests_and_removes_its_server(db_client, sql, monkeypatch,
     assert db_client.post("/api/provider/endpoint/test").json() == {"configured": True, "reachable": True}
     cleared = db_client.put("/api/provider/endpoint", json={"endpointUrl": None}).json()
     assert (cleared["endpointUrl"], cleared["hasEndpointKey"]) == (None, False)
+
+
+def records(sql, *request_ids):
+    return [
+        sql(
+            "SELECT status, error_code, served_by, local_model, cost FROM inference_request WHERE request_id = %s",
+            (int(rid),),
+        )[0]
+        for rid in request_ids
+    ]
+
+
+@pytest.mark.parametrize("failure", ["broken", "500"])
+def test_provider_server_failing_mid_answer_falls_back_to_local_with_a_new_record(
+    db_client, sql, monkeypatch, lab, failure
+):
+    # #46: sağlayıcı sunucusu yanıtın ortasında (ya da ilk tokendan önce) koparsa o kayıt ücretsiz kapanır,
+    # yerel yedek yeni bir kayıtla yanıtı baştan üretir ve yalnızca o ücretlenir.
+    servers(monkeypatch, provider_up=True, provider_chat=failure)
+    new_individual(db_client, sql)
+    top_up(db_client, "2.00")
+    got = events(ask(db_client, model_id=lab["model"]))
+    names = [n for n, _ in got]
+    assert names[0] == "start" and "fallback" in names and names[-1] == "done"
+    if failure == "broken":
+        assert names.index("delta") < names.index("fallback")  # yarım metin geldi, sonra yedeğe geçildi
+    fb = dict(got)["fallback"]
+    after = "".join(d["text"] for n, d in got[names.index("fallback") :] if n == "delta")
+    assert (fb["servedBy"], fb["fallback"], fb["restart"], after) == ("local", True, failure == "broken", "yedekten")
+    first, second = records(sql, got[0][1]["requestId"], got[-1][1]["requestId"])
+    assert (first["status"], first["error_code"], first["served_by"], first["cost"]) == (
+        "error",
+        "provider_failed",
+        "provider",
+        0,
+    )
+    assert (second["status"], second["served_by"], second["local_model"]) == ("success", "fallback", llm.served_model())
+    assert second["cost"] > 0 and fb["previousRequestId"] == got[0][1]["requestId"]
+
+
+def test_openai_api_falls_back_before_text_and_reports_the_answering_record(db_client, sql, monkeypatch, lab):
+    from test_openai import complete, signup  # aynı klasör
+
+    servers(monkeypatch, provider_up=True, provider_chat="500")
+    token = signup(db_client, sql, credit="2.00")
+    data = complete(db_client, token, model=str(lab["model"])).json()
+    assert data["choices"][0]["message"]["content"] == "yedekten"
+    assert (data["ukus"]["served_by"], data["ukus"]["fallback"]) == ("local", True)
+    (row,) = records(sql, data["ukus"]["request_id"])
+    assert (row["status"], row["served_by"]) == ("success", "fallback")

@@ -31,6 +31,7 @@
   // Gönderilen bir yanıtı kimin verdiği (start olayından).
   const answeredBy = m => m.by === 'provider'
     ? `SAĞLAYICI SUNUCUSU · ${escape(m.provider || '')}`
+    : m.broke ? `YEREL YEDEK · ${escape(m.served || '')} · sağlayıcı sunucusu yanıt sırasında koptu`
     : m.fallback ? `YEREL YEDEK · ${escape(m.served || '')} · sağlayıcı sunucusu cevap vermedi`
       : m.served ? `YEREL MODEL · ${escape(m.served)}` : ' ';
   const newKey = () => (crypto.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9_-]/g, '');
@@ -212,6 +213,11 @@ print(response.choices[0].message.content)`;
         if (name === 'start') {
           log.id = String(data.requestId); log.served = data.servedModel;
           Object.assign(assistant, { served: data.servedModel, by: data.servedBy, provider: data.provider, fallback: data.fallback });
+        }
+        else if (name === 'fallback') {
+          // Sağlayıcı sunucusu koptu (#46): o kayıt ücretsiz kapandı, yanıt yerel yedekten yeni bir kayıtla baştan gelir.
+          log.id = String(data.requestId); log.served = data.servedModel;
+          Object.assign(assistant, { content: '', served: data.servedModel, by: data.servedBy, provider: null, fallback: true, broke: true });
         }
         else if (name === 'delta') assistant.content += data.text;
         else if (name === 'done') Object.assign(log, { input: data.inputTokens, output: data.outputTokens, cache: data.cacheHitTokens, realCost: Number(data.cost), status: 'success' });

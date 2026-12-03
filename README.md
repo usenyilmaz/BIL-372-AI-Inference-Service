@@ -218,6 +218,8 @@ Yönetici PowerShell'de çalıştır; `YeniParola123` yerine kendi parolanı yaz
 
 - **Sağlayıcı olmak:** Giriş ekranında *Sağlayıcı olarak başvur*. Platform yöneticisi onaylayınca sağlayıcı kendi parolasıyla girer; sunucusunu, kapasitesini ve modellerini panelinden ayarlar.
 - **Model sunucuları:** Sağlayıcının sunucusu kısa bir yoklamaya cevap veriyorsa istek oraya gider. Cevap vermiyorsa ya da sunucu tanımlı değilse yerel llama.cpp yedek olarak yanıtlar. Yanıtlayan sunucu istek kaydına yazılır.
+  - Sağlayıcı sunucusu yanıtın ortasında koparsa o kayıt ücretsiz kapanır; yerel yedek yeni bir kayıtla yanıtı baştan üretir ve yalnızca o ücretlenir. Arayüz yarım metni atar ve "YEREL YEDEK · sağlayıcı sunucusu yanıt sırasında koptu" gösterir.
+  - Akışlı OpenAI API'sinde gönderilmiş metin geri alınamadığı için yedeğe yalnızca ilk metinden önce geçilir.
 - **Maliyet:** `((giriş − cache) × giriş fiyatı + çıkış × çıkış fiyatı + cache × cache fiyatı) / 1.000.000`. Yalnızca başarılı istekler ücretlenir.
   - Tutarları veritabanı hesaplar; arayüz yalnızca gösterir.
   - Fiyat değişikliği ileri tarihli yeni bir dönem açar.
@@ -228,7 +230,6 @@ Yönetici PowerShell'de çalıştır; `YeniParola123` yerine kendi parolanı yaz
 | Eksik | Gerekçe | Takip |
 | --- | --- | --- |
 | Sağlayıcı sunucu anahtarı veritabanında şifrelenmeden saklanır | Beta ve yerel kurulum; anahtar API'den hiç dönmez. Parola gibi özetlenemez, çünkü her istekte sağlayıcıya aynen gönderilir. Şifreleme bir anahtar yönetimi kararı ister. | [#45](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/45) |
-| Sağlayıcı sunucusu yanıtın ortasında koparsa yedeğe geçilmez; istek "Hata" olarak kapanır, ücretlendirilmez | Yanıtlayan sunucu istek kaydında değiştirilemez; karar istek açılmadan önce verilir | [#46](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/46) |
 | Pages için sunucu seçimi ve tünel geçicidir | Kalıcı sunucu henüz yok | [#48](https://github.com/usenyilmaz/BIL-372-AI-Inference-Service/issues/48) |
 | Bazı antivirüs web kalkanları (ör. Avast) yolu `/mcp` ile biten cevapları bozar | MCP listesi bu yüzden `/api/mcp/connections`'tan okunur | — |
 
