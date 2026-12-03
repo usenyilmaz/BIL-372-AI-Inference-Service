@@ -136,6 +136,17 @@ python -m backend                                             # http://127.0.0.1
 - **Durum ve belge:** `/api/health` veritabanı ve model durumunu gösterir; API belgesi `/docs`'tadır.
 - **Örnek veri:** [db/sample/sample_data.sql](db/sample/sample_data.sql), son ~90 güne yayılmış istekler, kapanmış ayların faturaları, ekip, anahtarlar ve MCP bağlantıları ekler. Tarihler kurulum anına göredir.
 
+### MySQL bağlantısını ODBC üzerinden açmak
+
+MySQL Connector/ODBC Unicode sürücüsünü Python ile aynı mimaride kurun.
+Python bağımlılıklarını uygulamanın sanal ortamına yükledikten sonra
+`.env` dosyasında `MYSQL_DRIVER=odbc` ve `MYSQL_ODBC_DRIVER` için kurulu sürücünün
+tam adını girin. Windows'ta adları
+`Get-OdbcDriver -Platform '64-bit'` ile görebilirsiniz. Bağlantı aynı
+`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER` ve `MYSQL_PWD`
+ayarlarını kullanır. Uygulamayı yeniden başlatıp `/api/health` üzerinden
+veritabanı bağlantısını kontrol edin. `MYSQL_DRIVER=pymysql` önceki bağlantıyı seçer.
+
 ### Yerel model (llama-server)
 
 ```bash
