@@ -103,7 +103,7 @@ def check_mysql(values: dict) -> tuple[int, str]:
     return 0, "MySQL bağlantısı tamam."
 
 
-def database_exists(values: dict, name: str) -> bool:
+def _scalar(values: dict, sql: str, args: tuple):
     import pymysql
 
     conn = pymysql.connect(
@@ -114,10 +114,26 @@ def database_exists(values: dict, name: str) -> bool:
     )
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = %s", (name,))
-            return cur.fetchone()[0] == 1
+            cur.execute(sql, args)
+            return cur.fetchone()[0]
     finally:
         conn.close()
+
+
+def database_exists(values: dict, name: str) -> bool:
+    return _scalar(values, "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = %s", (name,)) == 1
+
+
+def schema_is_current(values: dict, name: str) -> bool:
+    """Normalize edilmiş şema mı? account tablosu 3NF düzenlemesiyle geldi (docs/normalizasyon.md); eski kurulumda yoktur."""
+    return (
+        _scalar(
+            values,
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = %s AND table_name = 'account'",
+            (name,),
+        )
+        == 1
+    )
 
 
 SAMPLE_ADMIN = "admin@ukus.local"
@@ -174,6 +190,13 @@ def main(argv=None) -> int:
             return 1
         if args.sample and not values.get("ADMIN_EMAIL"):
             ensure_sample_admin()
+    elif not schema_is_current(values, database):
+        print(
+            f"HATA: '{database}' eski şemayla kurulmuş (normalizasyon öncesi, 19 tablo). Uygulama bu şemayla çalışmaz.\n"
+            "      Yeniden kurmak için: .\\run-local.cmd -Sample   (örnek veriyle)  ya da  .\\run-local.cmd -Reset\n"
+            "      Bu, yerel veritabanındaki verileri siler."
+        )
+        return 5
     else:
         print(f"'{database}' veritabanı hazır.")
     return 0

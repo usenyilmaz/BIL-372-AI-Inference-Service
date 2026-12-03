@@ -170,7 +170,13 @@ def new_individual(client, sql) -> str:
     )
     assert created.status_code == 201, created.text
     sign_in(
-        client, sql, "individual", sql("SELECT customer_id FROM customer WHERE email = %s", (email,))[0]["customer_id"]
+        client,
+        sql,
+        "individual",
+        sql(
+            "SELECT i.customer_id FROM individual_user i JOIN account a ON a.account_id = i.account_id WHERE a.email = %s",
+            (email,),
+        )[0]["customer_id"],
     )
     return email
 
@@ -198,8 +204,8 @@ def test_individual_without_credit_is_refused_before_streaming(db_client, sql, m
     assert response.status_code == 402 and response.json()["error"] == "insufficient_credit"
     rows = sql(
         """SELECT COUNT(*) AS n FROM inference_request r JOIN api_key k ON k.key_id = r.key_id
-                  JOIN project p ON p.project_id = k.project_id JOIN customer c ON c.customer_id = p.customer_id
-                  WHERE c.email = %s""",
+                  JOIN project p ON p.project_id = k.project_id JOIN individual_user iu ON iu.customer_id = p.customer_id
+                  JOIN account a ON a.account_id = iu.account_id WHERE a.email = %s""",
         (email,),
     )
     assert rows[0]["n"] == 0
@@ -219,15 +225,22 @@ def test_streamed_answer_is_recorded_with_real_tokens_and_charged(db_client, sql
     assert (done["status"], done["inputTokens"], done["outputTokens"], done["cacheHitTokens"]) == ("success", 12, 5, 4)
 
     row = sql(
-        """SELECT r.status, r.served_model, r.input_tokens, r.output_tokens, r.cache_hit_tokens, r.cost, r.reserved_amount,
+        """SELECT r.status, r.served_by, r.local_model, r.input_tokens, r.output_tokens, r.cache_hit_tokens, r.cost, r.reserved_amount,
                         fn_inference_cost(12, 5, 4, p.input_price, p.output_price, p.cache_hit_price) AS expected,
                         p.model_id, fn_customer_available_credit(c.customer_id) AS available
                  FROM inference_request r JOIN model_price p ON p.price_id = r.price_id
                  JOIN api_key k ON k.key_id = r.key_id JOIN project pr ON pr.project_id = k.project_id
-                 JOIN customer c ON c.customer_id = pr.customer_id WHERE r.request_id = %s AND c.email = %s""",
+                 JOIN customer c ON c.customer_id = pr.customer_id
+                 JOIN individual_user iu ON iu.customer_id = c.customer_id JOIN account a ON a.account_id = iu.account_id
+                 WHERE r.request_id = %s AND a.email = %s""",
         (int(done["requestId"]), email),
     )[0]
-    assert (row["status"], row["served_model"], row["model_id"]) == ("success", "qwen3-0.6b", 1)
+    assert (row["status"], row["served_by"], row["local_model"], row["model_id"]) == (
+        "success",
+        "local",
+        "qwen3-0.6b",
+        1,
+    )
     assert (row["input_tokens"], row["output_tokens"], row["cache_hit_tokens"]) == (12, 5, 4)
     assert row["cost"] == row["expected"] == Decimal(done["cost"])
     assert row["reserved_amount"] == Decimal("1")
@@ -260,10 +273,17 @@ def test_viewer_cannot_create_a_workspace_key(db_client, sql, monkeypatch):
     fake_llm(monkeypatch, answer_chunks(["x"]))
     email = f"u3-viewer-{uuid.uuid4().hex[:8]}@example.test"
     sql(
-        "INSERT INTO org_user (organization_id, email, full_name, role, password_hash) VALUES (1, %s, 'U3 Viewer', 'viewer', %s)",
+        "INSERT INTO account (account_type, email, password_hash) VALUES ('org_user', %s, %s)",
         (email, PasswordHasher().hash("u3-viewer-password")),
     )
-    user_id = sql("SELECT user_id FROM org_user WHERE email = %s", (email,))[0]["user_id"]
+    sql(
+        "INSERT INTO org_user (organization_id, account_id, full_name, role)"
+        " SELECT 1, account_id, 'U3 Viewer', 'viewer' FROM account WHERE email = %s",
+        (email,),
+    )
+    user_id = sql(
+        "SELECT u.user_id FROM org_user u JOIN account a ON a.account_id = u.account_id WHERE a.email = %s", (email,)
+    )[0]["user_id"]
     sql("INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES (%s, 1, 1)", (user_id,))
     sign_in(db_client, sql, "organization", user_id)
     response = ask(db_client)

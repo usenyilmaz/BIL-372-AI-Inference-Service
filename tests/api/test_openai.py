@@ -24,7 +24,10 @@ def signup(db_client, sql, credit: str | None = "2.00") -> str:
             db_client,
             sql,
             "individual",
-            sql("SELECT customer_id FROM customer WHERE email = %s", (email,))[0]["customer_id"],
+            sql(
+                "SELECT i.customer_id FROM individual_user i JOIN account a ON a.account_id = i.account_id WHERE a.email = %s",
+                (email,),
+            )[0]["customer_id"],
         )
         top_up(db_client, credit)
     db_client.cookies.clear()  # /v1 oturum çerezi kullanmaz
@@ -96,13 +99,13 @@ def test_completion_is_recorded_charged_and_reports_usage(db_client, sql, monkey
     assert (seen[0]["max_tokens"], seen[0]["temperature"]) == (50, 0.1)
 
     row = sql(
-        """SELECT r.status, r.served_model, r.input_tokens, r.cost, k.key_hash, m.name
+        """SELECT r.status, r.local_model, r.input_tokens, r.cost, k.key_hash, m.name
                  FROM inference_request r JOIN api_key k ON k.key_id = r.key_id
                  JOIN model_price p ON p.price_id = r.price_id JOIN ai_model m ON m.model_id = p.model_id
                  WHERE r.request_id = %s""",
         (int(data["ukus"]["request_id"]),),
     )[0]
-    assert (row["status"], row["served_model"], row["input_tokens"], row["name"]) == (
+    assert (row["status"], row["local_model"], row["input_tokens"], row["name"]) == (
         "success",
         "qwen3-0.6b",
         9,

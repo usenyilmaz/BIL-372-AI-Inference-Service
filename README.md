@@ -3,7 +3,7 @@
 Birden fazla model sağlayıcısını tek bir geliştirici konsolunda toplayan AI inference hizmeti. Projeler, API anahtarları, akışlı sohbet, kullanım ve maliyet takibi, kurumsal faturalandırma, bireysel ön ödemeli bakiye ve sağlayıcı paneli içerir. Arayüz Türkçe ve mobil uyumludur; **Studio (açık)** ve **Obsidian (koyu)** tema arasında sağ üstten geçilir.
 
 - **Backend:** FastAPI (`backend/`), arayüzü ve `/api/*`'yi tek süreçten sunar.
-- **Veritabanı:** MySQL 8 (`db/`): 19 tablo, yordamlar, tetikleyiciler, testler.
+- **Veritabanı:** MySQL 8 (`db/`): 22 tablo (3NF), yordamlar, tetikleyiciler, görünümler, testler. Normalizasyon kararları: [docs/normalizasyon.md](docs/normalizasyon.md).
 - **Model:** Yerel llama.cpp (Qwen3-0.6B). Sağlayıcılar kendi OpenAI uyumlu sunucularını bağlayabilir; yerel model yedektir.
 - **Kapsam dışı:** MCP sunucularına bağlanılmaz, gerçek ödeme alınmaz. Fiyatlar ve faturalar örnektir.
 

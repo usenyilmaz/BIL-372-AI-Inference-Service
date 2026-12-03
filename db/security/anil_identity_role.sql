@@ -24,7 +24,7 @@ BEGIN
   END IF;
   SET v_database = CONCAT('`', REPLACE(DATABASE(), '`', '``'), '`');
   SET v_role = CONCAT('''', @identity_role, '''@''%''');
-  SET v_tables = JSON_ARRAY('customer', 'individual_user', 'organization', 'org_user',
+  SET v_tables = JSON_ARRAY('account', 'customer', 'individual_user', 'organization', 'org_user',
     'team', 'project', 'org_user_team', 'team_project');
   WHILE v_index < JSON_LENGTH(v_tables) DO
     SET @identity_grant_sql = CONCAT('GRANT SELECT ON ', v_database, '.`',

@@ -13,6 +13,8 @@
   const INVOICE_STATUS = { paid: ['Ödendi', ''], partial: ['Kısmen ödendi', 'warn'], open: ['Bekliyor', 'warn'] };
   const invoiceStatusView = inv => `<span class="status ${INVOICE_STATUS[inv.status]?.[1] ?? 'warn'}"><span class="dot"></span>${INVOICE_STATUS[inv.status]?.[0] ?? escape(inv.status)}</span>`;
   const PAYMENT_METHODS = { saved: 'Kayıtlı ödeme yöntemi', transfer: 'Havale / EFT', fail: 'Başarısız ödeme (deneme)' };
+  // API'de yöntem (saved | transfer) ile sonuç ayrıdır; listedeki 'Başarısız ödeme' bir simülasyondur: kayıtlı yöntemle başarısız ödeme.
+  const paymentOption = key => key === 'fail' ? { method: 'saved', simulateFailure: true } : { method: key, simulateFailure: false };
   const paymentStatusView = p => `<span class="status ${p.status === 'success' ? '' : 'error'}"><span class="dot"></span>${p.status === 'success' ? 'Başarılı' : 'Başarısız'}</span>`;
   const invoicePayments = inv => state.payments.filter(p => p.invoice === inv.id);
   const reference = () => uid().replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
@@ -210,7 +212,7 @@
       payment: act(async (f, v) => {
         const inv = state.invoices.find(i => i.id === f.dataset.invoiceId), amount = Number(v.amount);
         if (!Number.isFinite(amount) || amount <= 0) { toast('Pozitif bir tutar gir.'); return; }
-        const result = await api(`/api/invoices/${inv.id}/payments`, { method: 'POST', body: { amount: v.amount, method: v.method, reference: v.reference } });
+        const result = await api(`/api/invoices/${inv.id}/payments`, { method: 'POST', body: { amount: v.amount, ...paymentOption(v.method), reference: v.reference } });
         closeModal(); await U.reload();
         toast(result.replayed ? 'Bu ödeme zaten işlenmişti; ikinci kayıt oluşturulmadı.'
           : result.paymentStatus === 'success' ? `${money(amount)} ödeme kaydedildi; fatura ${INVOICE_STATUS[result.invoiceStatus]?.[0].toLocaleLowerCase('tr') || result.invoiceStatus}.`
@@ -222,7 +224,7 @@
         closeModal(); await U.reload(); toast(`${disc.name} aboneliğe atandı.`);
       }),
       topup: act(async (f, v) => {
-        const result = await api('/api/balance/topups', { method: 'POST', body: { amount: Number(v.amount).toFixed(2), method: v.method, reference: v.reference } });
+        const result = await api('/api/balance/topups', { method: 'POST', body: { amount: Number(v.amount).toFixed(2), ...paymentOption(v.method), reference: v.reference } });
         closeModal(); await U.reload();
         toast(result.replayed ? 'Bu yükleme zaten işlenmişti; tekrar tahsil edilmedi.' : result.paymentStatus === 'success' ? `${money(v.amount)} yüklendi.` : 'Ödeme başarısız oldu; bakiye değişmedi.');
       })

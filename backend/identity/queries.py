@@ -6,53 +6,54 @@ Veritabanı hataları (1062, 1452, 45xxx) yutulmaz; ortak işleyici HTTP koduna 
 
 import pymysql
 
+# Oturumdaki hesap türü → giriş hesabına bağlanan alt tablo ve anahtarı. Giriş bilgileri (e-posta, parola özeti,
+# kapalı/son giriş) account tablosundadır; oturum ve API alt tablonun kimliğini (customer_id, user_id, provider_id) taşır.
+SUBTYPES = {
+    "individual": ("individual_user", "customer_id"),
+    "organization": ("org_user", "user_id"),
+    "provider": ("provider", "provider_id"),
+}
+
 
 def find_login(conn, email: str):
-    """Giriş e-postasına ait hesabı bulur: {kind, id, password_hash, disabled_at} ya da None.
+    """Giriş e-postasına ait hesabı bulur: {kind, id} ya da None.
 
-    Bireysel hesabın adresi customer.email, kurum üyesininki org_user.email, sağlayıcınınki provider.email'dir.
+    E-posta bütün hesaplarda tektir (account.email UNIQUE); hesap türü alt tablodan gelir.
     Kapalı hesap da döner; parola ve durum kontrolünü giriş ucu yapar.
     """
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT 'individual' AS kind, c.customer_id AS id, i.password_hash, i.disabled_at
-            FROM customer c
-            JOIN individual_user i ON i.customer_id = c.customer_id
-            WHERE c.email = %s
-            UNION ALL
-            SELECT 'organization', u.user_id, u.password_hash, u.disabled_at
-            FROM org_user u
-            WHERE u.email = %s
-            UNION ALL
-            SELECT 'provider', p.provider_id, p.password_hash, p.disabled_at
-            FROM provider p
-            WHERE p.email = %s
-            LIMIT 1
+            SELECT CASE a.account_type WHEN 'org_user' THEN 'organization' ELSE a.account_type END AS kind,
+                   COALESCE(i.customer_id, u.user_id, p.provider_id) AS id
+            FROM account a
+            LEFT JOIN individual_user i ON i.account_id = a.account_id
+            LEFT JOIN org_user u        ON u.account_id = a.account_id
+            LEFT JOIN provider p        ON p.account_id = a.account_id
+            WHERE a.email = %s
             """,
-            (email, email, email),
+            (email,),
         )
-        return cur.fetchone()
+        row = cur.fetchone()
+        return row if row and row["id"] is not None else None
 
 
 def record_account_event(conn, kind: str, account_id: int, event: str):
     """Hesabın son giriş (event='login') ya da kapatılma (event='disable') zamanını UTC olarak yazar.
 
-    Kapatma transaction'ını çağıran uç yönetir.
+    account_id alt tablonun kimliğidir (oturumdaki id). Kapatma transaction'ını çağıran uç yönetir.
     """
     # Tablo ve sütun adı parametre olamaz: sabit seçeneklerden biri seçilir, kullanıcı değeri SQL metnine girmez.
-    statements = {
-        ("individual", "login"): "UPDATE individual_user SET last_login_at = UTC_TIMESTAMP(6) WHERE customer_id = %s",
-        ("individual", "disable"): "UPDATE individual_user SET disabled_at = UTC_TIMESTAMP(6) WHERE customer_id = %s",
-        ("organization", "login"): "UPDATE org_user SET last_login_at = UTC_TIMESTAMP(6) WHERE user_id = %s",
-        ("organization", "disable"): "UPDATE org_user SET disabled_at = UTC_TIMESTAMP(6) WHERE user_id = %s",
-        ("provider", "login"): "UPDATE provider SET last_login_at = UTC_TIMESTAMP(6) WHERE provider_id = %s",
-        ("provider", "disable"): "UPDATE provider SET disabled_at = UTC_TIMESTAMP(6) WHERE provider_id = %s",
-    }
-    if (kind, event) not in statements:
+    columns = {"login": "last_login_at", "disable": "disabled_at"}
+    if kind not in SUBTYPES or event not in columns:
         raise ValueError(f"unknown account event: {kind}/{event}")
+    table, key = SUBTYPES[kind]
     with conn.cursor() as cur:
-        cur.execute(statements[(kind, event)], (account_id,))
+        cur.execute(
+            f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
+            f" SET a.{columns[event]} = UTC_TIMESTAMP(6) WHERE s.{key} = %s",
+            (account_id,),
+        )
 
 
 def members(conn, organization_id: int, team: int | None):
@@ -60,12 +61,13 @@ def members(conn, organization_id: int, team: int | None):
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT u.user_id, u.full_name, u.email, u.role, t.team_id, t.name AS team_name
+            SELECT u.user_id, u.full_name, a.email, u.role, t.team_id, t.name AS team_name
             FROM org_user u
+            JOIN account a             ON a.account_id = u.account_id
             LEFT JOIN org_user_team ut ON ut.user_id = u.user_id AND ut.organization_id = u.organization_id
             LEFT JOIN team t           ON t.team_id = ut.team_id AND t.organization_id = ut.organization_id
             WHERE u.organization_id = %s
-              AND u.disabled_at IS NULL
+              AND a.disabled_at IS NULL
               AND (%s IS NULL OR EXISTS (SELECT 1 FROM org_user_team f
                                          WHERE f.user_id = u.user_id AND f.organization_id = u.organization_id
                                            AND f.team_id = %s))
@@ -166,14 +168,14 @@ def change_role(conn, organization_id: int, member_id: int, role: str):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                """SELECT COUNT(*) AS n FROM org_user
-                           WHERE organization_id = %s AND role = 'admin' AND disabled_at IS NULL FOR UPDATE""",
+                """SELECT COUNT(*) AS n FROM org_user u JOIN account a ON a.account_id = u.account_id
+                           WHERE u.organization_id = %s AND u.role = 'admin' AND a.disabled_at IS NULL FOR UPDATE""",
                 (organization_id,),
             )
             admins = cur.fetchone()["n"]
             cur.execute(
-                """SELECT role FROM org_user
-                           WHERE user_id = %s AND organization_id = %s AND disabled_at IS NULL FOR UPDATE""",
+                """SELECT u.role FROM org_user u JOIN account a ON a.account_id = u.account_id
+                           WHERE u.user_id = %s AND u.organization_id = %s AND a.disabled_at IS NULL FOR UPDATE""",
                 (member_id, organization_id),
             )
             target = cur.fetchone()

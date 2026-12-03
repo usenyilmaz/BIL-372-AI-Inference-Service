@@ -14,7 +14,7 @@ Sonra <http://127.0.0.1:3000> adresini aç.
 | --- | --- | --- | --- |
 | Bireysel | `user@example.com` | Deniz Kaya | Çalışma alanı, genel bakış, modeller, kayıtlar, anahtarlar, MCP, projeler, bakiye |
 | Kurum yöneticisi | `elif@workspace.example` | Elif Kaya | Müşteri ekranları + organizasyon (üye/takım yönetimi), faturalandırma, harcama raporu |
-| Kurum yöneticisi | `user@example.com` (kurumsal) | Deniz Kaya | Aynı e-posta bireysel hesapta da var; giriş bireysel hesaba gider |
+| Kurum yöneticisi | `deniz@workspace.example` | Deniz Kaya | Seed'deki ilk yönetici. E-posta bütün hesaplarda tek olduğu için bireysel hesaptan (`user@example.com`) ayrı bir adres |
 | Kurum geliştiricisi | `mert@workspace.example` | Mert Demir | Yalnızca kendi takımının projeleri, anahtarları ve kayıtları |
 | Kurum geliştiricisi | `zeynep@workspace.example` | Zeynep Aydın | Yalnızca kendi takımının projeleri |
 | Kurum geliştiricisi | `platform@example.com` | Burak Yılmaz | Platform takımının projeleri |

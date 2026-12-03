@@ -153,8 +153,8 @@ def test_busy_model_server_refuses_without_opening_a_request(db_client, sql, mon
         assert busy.status_code == 503 and "meşgul" in busy.json()["message"]
         count = sql(
             """SELECT COUNT(*) AS n FROM inference_request r JOIN api_key k ON k.key_id = r.key_id
-                       JOIN project p ON p.project_id = k.project_id JOIN customer c ON c.customer_id = p.customer_id
-                       WHERE c.email = %s""",
+                       JOIN project p ON p.project_id = k.project_id JOIN individual_user iu ON iu.customer_id = p.customer_id
+                       JOIN account a ON a.account_id = iu.account_id WHERE a.email = %s""",
             (email,),
         )[0]["n"]
         assert count == 0
@@ -180,15 +180,15 @@ def test_heartbeat_and_reaper_against_the_database(db_client, sql):
     ]
     sql(
         """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request,
-           created_at, started_at, last_heartbeat_at) VALUES (%s, %s, 2, 'running', 4,
-           UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR)""",
+           served_by, local_model, created_at, last_heartbeat_at) VALUES (%s, %s, 2, 'running', 4, 'local', 'qwen3-0.6b',
+           UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR)""",
         (uuid.uuid4().hex, key),
     )
     stale = sql("SELECT MAX(request_id) AS id FROM inference_request")[0]["id"]
     sql(
         """INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request,
-           created_at, started_at, last_heartbeat_at) VALUES (%s, %s, 2, 'running', 4,
-           UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR)""",
+           served_by, local_model, created_at, last_heartbeat_at) VALUES (%s, %s, 2, 'running', 4, 'local', 'qwen3-0.6b',
+           UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6) - INTERVAL 1 HOUR)""",
         (uuid.uuid4().hex, key),
     )
     alive = sql("SELECT MAX(request_id) AS id FROM inference_request")[0]["id"]

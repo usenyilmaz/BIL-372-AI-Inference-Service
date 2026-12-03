@@ -19,13 +19,22 @@ def add_key(sql, project_id, owner=None, label=None):
     return sql("SELECT key_id FROM api_key WHERE label = %s", (label,))[0]["key_id"]
 
 
+def add_member_account(sql, email, password_hash, role, name):
+    """Kurum 1'e üye ekler (giriş hesabı account'ta) ve user_id döner."""
+    sql("INSERT INTO account (account_type, email, password_hash) VALUES ('org_user', %s, %s)", (email, password_hash))
+    sql(
+        "INSERT INTO org_user (organization_id, account_id, full_name, role)"
+        " SELECT 1, account_id, %s, %s FROM account WHERE email = %s",
+        (name, role, email),
+    )
+    return sql(
+        "SELECT u.user_id FROM org_user u JOIN account a ON a.account_id = u.account_id WHERE a.email = %s", (email,)
+    )[0]["user_id"]
+
+
 def add_viewer(sql):
     email = f"u5-viewer-{uuid.uuid4().hex[:8]}@example.test"
-    sql(
-        "INSERT INTO org_user (organization_id, email, full_name, role, password_hash) VALUES (1, %s, 'U5 Viewer', 'viewer', 'x')",
-        (email,),
-    )
-    uid = sql("SELECT user_id FROM org_user WHERE email = %s", (email,))[0]["user_id"]
+    uid = add_member_account(sql, email, "x", "viewer", "U5 Viewer")
     sql("INSERT INTO org_user_team (user_id, team_id, organization_id) VALUES (%s, 1, 1)", (uid,))
     return uid
 
@@ -38,7 +47,8 @@ def as_member(db_client, sql, user_id):
 
     # Oturum parola özeti olan hesap ister; seed üyelerinde yoksa verilir (test sırasından bağımsız olsun diye).
     sql(
-        "UPDATE org_user SET password_hash = %s WHERE user_id = %s AND (password_hash IS NULL OR password_hash = 'x')",
+        "UPDATE account a JOIN org_user u ON u.account_id = a.account_id SET a.password_hash = %s"
+        " WHERE u.user_id = %s AND (a.password_hash IS NULL OR a.password_hash = 'x')",
         (PasswordHasher().hash("member-test-password"), user_id),
     )
     with auth.connect() as conn:

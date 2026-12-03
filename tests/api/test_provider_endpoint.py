@@ -48,20 +48,26 @@ def test_choose_prefers_a_reachable_provider_server_and_falls_back_to_local(monk
 def lab(sql):
     """Kendi sunucusu olan yeni bir sağlayıcı ve onun bir modeli: {"provider", "model", "name"}."""
     name = f"Lab {uuid.uuid4().hex[:6]}"
+    email = f"{uuid.uuid4().hex[:8]}@lab.example"
+    sql("INSERT INTO account (account_type, email) VALUES ('provider', %s)", (email,))
     sql(
-        "INSERT INTO provider (name, email, max_instances, endpoint_url, endpoint_key) VALUES (%s, %s, 4, %s, 'sk-lab')",
-        (name, f"{uuid.uuid4().hex[:8]}@lab.example", PROVIDER_URL),
+        "INSERT INTO provider (account_id, name, max_instances) SELECT account_id, %s, 4 FROM account WHERE email = %s",
+        (name, email),
     )
     provider = sql("SELECT provider_id FROM provider WHERE name = %s", (name,))[0]["provider_id"]
+    sql(
+        "INSERT INTO provider_endpoint (provider_id, endpoint_url, endpoint_key) VALUES (%s, %s, 'sk-lab')",
+        (provider, PROVIDER_URL),
+    )
     sql("CALL sp_ai_model_add(%s, %s, 1, 2, 0.1, @m, @p)", (provider, f"{name} Chat"))
     model = sql("SELECT model_id FROM ai_model WHERE provider_id = %s", (provider,))[0]["model_id"]
     return {"provider": provider, "model": model, "name": name}
 
 
 def served(sql, request_id):
-    return sql("SELECT served_model FROM inference_request WHERE request_id = %s", (int(request_id),))[0][
-        "served_model"
-    ]
+    """Kayıttaki yanıtlayan: (served_by, local_model)."""
+    row = sql("SELECT served_by, local_model FROM inference_request WHERE request_id = %s", (int(request_id),))[0]
+    return row["served_by"], row["local_model"]
 
 
 def test_request_goes_to_the_provider_server_and_is_recorded(db_client, sql, monkeypatch, lab):
@@ -80,7 +86,7 @@ def test_request_goes_to_the_provider_server_and_is_recorded(db_client, sql, mon
     assert any(
         url.endswith("/chat/completions") and auth == "Bearer sk-lab" for _, url, auth in seen if "provider" in url
     )
-    assert served(sql, got[-1][1]["requestId"]) == f"{lab['name']} · {lab['name']} Chat"
+    assert served(sql, got[-1][1]["requestId"]) == ("provider", None)  # model ve sağlayıcı fiyat zincirinden belli
 
 
 def test_unreachable_provider_server_falls_back_to_the_local_model(db_client, sql, monkeypatch, lab):
@@ -90,15 +96,16 @@ def test_unreachable_provider_server_falls_back_to_the_local_model(db_client, sq
     got = events(ask(db_client, model_id=lab["model"]))
     start, text = got[0][1], "".join(d["text"] for n, d in got if n == "delta")
     assert (start["servedBy"], start["fallback"], text, got[-1][0]) == ("local", True, "yedekten", "done")
-    assert served(sql, got[-1][1]["requestId"]) == llm.served_model()
+    assert served(sql, got[-1][1]["requestId"]) == ("fallback", llm.served_model())
 
 
 def test_provider_sets_tests_and_removes_its_server(db_client, sql, monkeypatch, lab):
     servers(monkeypatch, provider_up=True)
     sql(
-        "UPDATE provider SET password_hash = 'x', endpoint_url = NULL, endpoint_key = NULL WHERE provider_id = %s",
+        "UPDATE account a JOIN provider p ON p.account_id = a.account_id SET a.password_hash = 'x' WHERE p.provider_id = %s",
         (lab["provider"],),
     )
+    sql("DELETE FROM provider_endpoint WHERE provider_id = %s", (lab["provider"],))
     sign_in(db_client, sql, "provider", lab["provider"])
     assert db_client.post("/api/provider/endpoint/test").json() == {"configured": False, "reachable": False}
     bad = db_client.put("/api/provider/endpoint", json={"endpointUrl": "https://u:p@x.example/v1"})

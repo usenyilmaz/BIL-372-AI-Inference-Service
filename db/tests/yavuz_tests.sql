@@ -50,7 +50,7 @@ CALL t_eq('yapi: bes tablo InnoDB ve utf8mb4_0900_ai_ci',
 CALL t_eq('yapi: adlandirilmis CHECK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'CHECK'
-     AND table_name IN ('subscription', 'discount', 'subscription_discount', 'invoice', 'payment')), '18');
+     AND table_name IN ('subscription', 'discount', 'subscription_discount', 'invoice', 'payment')), '15');
 CALL t_eq('yapi: adlandirilmis FK sayisi',
   (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.table_constraints
    WHERE table_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'
@@ -74,43 +74,43 @@ CALL t_eq('donem: Aralik -> Ocak', CAST(fn_billing_period_end('2026-12') AS CHAR
 CALL t_err('donem: gecersiz ay', "SELECT fn_billing_period_start('2026-13')", 45301);
 
 -- ---- Seed faturası (Ağustos) ----
-CALL t_eq('seed: Agustos faturasi', (SELECT CONCAT_WS('/', customer_id, period, subtotal, discount_rate, discount_amount, total, status)
-  FROM invoice WHERE invoice_id = 1), '1/2026-08/0.01075248/5.00/0.00053762/0.01021486/paid');
+CALL t_eq('seed: Agustos faturasi', (SELECT CONCAT_WS('/', i.customer_id, i.period, i.subtotal, i.discount_rate, i.discount_amount, i.total, b.status)
+  FROM invoice i JOIN v_invoice_balance b USING (invoice_id) WHERE i.invoice_id = 1), '1/2026-08/0.01075248/5.00/0.00053762/0.01021486/paid');
 CALL t_eq('seed: istek 1 faturaya bagli', (SELECT CAST(invoice_id AS CHAR) FROM inference_request WHERE request_id = 1), '1');
 
 -- ---- Fatura kesme ----
 -- Eylül'ün son mikrosaniyesi, Ekim'in ilk anı, Ekim'in son mikrosaniyesi ve Kasım'ın ilk anı.
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-sep-last', 1, 1, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3.6, 18, 0.36), 4,
-   '2026-09-30 20:59:59.999999', '2026-09-30 20:59:59.999999', '2026-09-30 20:59:59.999999', '2026-09-30 21:00:01.000000');
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-sep-last', 1, 1, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3.6, 18, 0.36), 4, 'local', 'm',
+   '2026-09-30 20:59:59.999999', '2026-09-30 20:59:59.999999', '2026-09-30 21:00:01.000000');
 SET @r_sep_last = LAST_INSERT_ID();
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-oct-first', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4,
-   '2026-09-30 21:00:00.000000', '2026-09-30 21:00:00.000000', '2026-09-30 21:00:00.000000', '2026-09-30 21:00:01.000000');
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-oct-first', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4, 'local', 'm',
+   '2026-09-30 21:00:00.000000', '2026-09-30 21:00:00.000000', '2026-09-30 21:00:01.000000');
 SET @r_oct_first = LAST_INSERT_ID();
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-oct-last', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4,
-   '2026-10-31 20:59:59.999999', '2026-10-31 20:59:59.999999', '2026-10-31 20:59:59.999999', '2026-10-31 21:00:01.000000');
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-oct-last', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4, 'local', 'm',
+   '2026-10-31 20:59:59.999999', '2026-10-31 20:59:59.999999', '2026-10-31 21:00:01.000000');
 SET @r_oct_last = LAST_INSERT_ID();
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-nov-first', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4,
-   '2026-10-31 21:00:00.000000', '2026-10-31 21:00:00.000000', '2026-10-31 21:00:00.000000', '2026-10-31 21:00:01.000000');
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-nov-first', 1, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4, 'local', 'm',
+   '2026-10-31 21:00:00.000000', '2026-10-31 21:00:00.000000', '2026-10-31 21:00:01.000000');
 SET @r_nov_first = LAST_INSERT_ID();
 -- Ekim'de başlamış, hâlâ çalışan istek.
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request,
-  created_at, started_at, last_heartbeat_at) VALUES
-  ('y-oct-running', 1, 2, 'running', 4, '2026-10-15 10:00:00.000000', '2026-10-15 10:00:00.000000', '2026-10-15 10:00:00.000000');
+  served_by, local_model, created_at, last_heartbeat_at) VALUES
+  ('y-oct-running', 1, 2, 'running', 4, 'local', 'm', '2026-10-15 10:00:00.000000', '2026-10-15 10:00:00.000000');
 SET @r_oct_running = LAST_INSERT_ID();
 
 -- Eylül: request 2 (ural_seed) + Eylül'ün son mikrosaniyesi. Dönem başında abonelik 2: öğrenci %10 + lansman %5.
 CALL sp_invoice_generate(1, '2026-09', @inv_sep, @out_sep);
 CALL t_eq('fatura: Eylul kesildi', @out_sep, 'created');
-CALL t_eq('fatura: Eylul tutarlari', (SELECT CONCAT_WS('/', subtotal, discount_rate, discount_amount, total, status)
-  FROM invoice WHERE invoice_id = @inv_sep), '0.01386000/15.00/0.00207900/0.01178100/open');
+CALL t_eq('fatura: Eylul tutarlari', (SELECT CONCAT_WS('/', i.subtotal, i.discount_rate, i.discount_amount, i.total, b.status)
+  FROM invoice i JOIN v_invoice_balance b USING (invoice_id) WHERE i.invoice_id = @inv_sep), '0.01386000/15.00/0.00207900/0.01178100/open');
 CALL t_eq('fatura: Eylul istekleri', (SELECT GROUP_CONCAT(request_id ORDER BY request_id) FROM inference_request WHERE invoice_id = @inv_sep),
   CONCAT('2,', @r_sep_last));
 CALL sp_invoice_generate(1, '2026-09', @inv_sep_again, @out_sep_again);
@@ -143,9 +143,9 @@ CALL t_err('fatura: olmayan musteri', 'CALL sp_invoice_generate(999, ''2026-09''
 INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (3, 'yavuz-test', SHA2('yavuz-test-key', 256), 'yt01');
 SET @k_individual = LAST_INSERT_ID();
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-ind-oct', @k_individual, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4,
-   '2026-10-10 10:00:00.000000', '2026-10-10 10:00:00.000000', '2026-10-10 10:00:00.000000', '2026-10-10 10:00:01.000000');
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-ind-oct', @k_individual, 2, 'success', 1000, 500, 0, fn_inference_cost(1000, 500, 0, 3, 15, 0.3), 4, 'local', 'm',
+   '2026-10-10 10:00:00.000000', '2026-10-10 10:00:00.000000', '2026-10-10 10:00:01.000000');
 SET @r_individual = LAST_INSERT_ID();
 CALL t_err('eslesme: baska musterinin faturasi',
   CONCAT('UPDATE inference_request SET invoice_id = ', @inv_oct, ' WHERE request_id = ', @r_individual), 45313);
@@ -164,32 +164,36 @@ CALL t_err('degismezlik: fatura tutari', CONCAT('UPDATE invoice SET discount_rat
 CALL t_err('degismezlik: fatura silinmez', CONCAT('DELETE FROM invoice WHERE invoice_id = ', @inv_oct), 45312);
 
 -- ---- Ödeme ----
-CALL t_err('odeme: odenmis fatura', 'CALL sp_payment_record(1, 0.00000001, ''saved'', ''ref_y_paid'', @a, @b, @c, @d)', 45310);
-CALL sp_payment_record(@inv_oct, 0.01, 'saved', 'ref_y_1', @p1, @p1s, @p1i, @p1r);
+CALL t_err('odeme: odenmis fatura', 'CALL sp_payment_record(1, 0.00000001, ''saved'', FALSE, ''ref_y_paid'', @a, @b, @c, @d)', 45310);
+CALL sp_payment_record(@inv_oct, 0.01, 'saved', FALSE, 'ref_y_1', @p1, @p1s, @p1i, @p1r);
 CALL t_eq('odeme: kismi odeme', CONCAT_WS('/', @p1s, @p1i, @p1r), 'success/partial/0');
-CALL sp_payment_record(@inv_oct, 0.01, 'saved', 'ref_y_1', @p1b, @p1bs, @p1bi, @p1br);
+CALL sp_payment_record(@inv_oct, 0.01, 'saved', FALSE, 'ref_y_1', @p1b, @p1bs, @p1bi, @p1br);
 CALL t_eq('odeme: ayni referans tekrar islenmez', CONCAT_WS('/', @p1b = @p1, @p1br,
   (SELECT COUNT(*) FROM payment WHERE reference = 'ref_y_1')), '1/1/1');
-CALL t_err('odeme: ayni referans farkli tutar', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.02, ''saved'', ''ref_y_1'', @a, @b, @c, @d)'), 45311);
-CALL t_err('odeme: buyuk/kucuk harf ayri referans', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.02, ''saved'', ''REF_Y_1'', @a, @b, @c, @d)'), 45310);
-CALL t_err('odeme: fazla odeme', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.01, ''saved'', ''ref_y_2'', @a, @b, @c, @d)'), 45310);
-CALL sp_payment_record(@inv_oct, 0.0089, 'fail', 'ref_y_3', @p3, @p3s, @p3i, @p3r);
+CALL t_err('odeme: ayni referans farkli tutar', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.02, ''saved'', FALSE, ''ref_y_1'', @a, @b, @c, @d)'), 45311);
+CALL t_err('odeme: buyuk/kucuk harf ayri referans', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.02, ''saved'', FALSE, ''REF_Y_1'', @a, @b, @c, @d)'), 45310);
+CALL t_err('odeme: fazla odeme', CONCAT('CALL sp_payment_record(', @inv_oct, ', 0.01, ''saved'', FALSE, ''ref_y_2'', @a, @b, @c, @d)'), 45310);
+CALL sp_payment_record(@inv_oct, 0.0089, 'saved', TRUE, 'ref_y_3', @p3, @p3s, @p3i, @p3r);
 CALL t_eq('odeme: basarisiz odeme toplami artirmaz', CONCAT_WS('/', @p3s, @p3i), 'failed/partial');
-CALL sp_payment_record(@inv_oct, 0.0089, 'transfer', 'ref_y_4', @p4, @p4s, @p4i, @p4r);
+CALL sp_payment_record(@inv_oct, 0.0089, 'transfer', FALSE, 'ref_y_4', @p4, @p4s, @p4i, @p4r);
 CALL t_eq('odeme: kalan odenince fatura odendi', CONCAT_WS('/', @p4s, @p4i,
-  (SELECT status FROM invoice WHERE invoice_id = @inv_oct)), 'success/paid/paid');
+  (SELECT status FROM v_invoice_balance WHERE invoice_id = @inv_oct)), 'success/paid/paid');
+CALL t_err('odeme: fail artik bir yontem degil', CONCAT('CALL sp_payment_record(', @inv_sep, ', 0.001, ''fail'', FALSE, ''ref_y_fail'', @a, @b, @c, @d)'), 45301);
+CALL t_err('odeme: dogrudan fail yontemi', CONCAT('INSERT INTO payment (invoice_id, amount, method, reference, status) VALUES (',
+  @inv_sep, ', 0.001, ''fail'', ''ref_y_direct_fail'', ''failed'')'), 3819);
+CALL t_eq('odeme: yontem ve sonuc bagimsiz', (SELECT CONCAT_WS('/', method, status) FROM payment WHERE reference = 'ref_y_3'), 'saved/failed');
 CALL t_eq('odeme: basarili odemeler toplami = fatura', (SELECT CAST(SUM(amount) = (SELECT total FROM invoice WHERE invoice_id = @inv_oct) AS CHAR)
   FROM payment WHERE invoice_id = @inv_oct AND status = 'success'), '1');
-CALL t_err('odeme: gecersiz yontem', CONCAT('CALL sp_payment_record(', @inv_sep, ', 0.001, ''card'', ''ref_y_5'', @a, @b, @c, @d)'), 45301);
-CALL t_err('odeme: sifir tutar', CONCAT('CALL sp_payment_record(', @inv_sep, ', 0, ''saved'', ''ref_y_6'', @a, @b, @c, @d)'), 45301);
-CALL t_err('odeme: olmayan fatura', 'CALL sp_payment_record(999, 1, ''saved'', ''ref_y_7'', @a, @b, @c, @d)', 45308);
+CALL t_err('odeme: gecersiz yontem', CONCAT('CALL sp_payment_record(', @inv_sep, ', 0.001, ''card'', FALSE, ''ref_y_5'', @a, @b, @c, @d)'), 45301);
+CALL t_err('odeme: sifir tutar', CONCAT('CALL sp_payment_record(', @inv_sep, ', 0, ''saved'', FALSE, ''ref_y_6'', @a, @b, @c, @d)'), 45301);
+CALL t_err('odeme: olmayan fatura', 'CALL sp_payment_record(999, 1, ''saved'', FALSE, ''ref_y_7'', @a, @b, @c, @d)', 45308);
 CALL t_err('odeme: dogrudan fazla odeme', CONCAT('INSERT INTO payment (invoice_id, amount, method, reference, status) VALUES (',
   @inv_sep, ', 1, ''saved'', ''ref_y_direct'', ''success'')'), 45310);
 CALL t_err('degismezlik: odeme degismez', CONCAT('UPDATE payment SET amount = 0.001 WHERE payment_id = ', @p1), 45312);
 CALL t_err('degismezlik: odeme silinmez', CONCAT('DELETE FROM payment WHERE payment_id = ', @p1), 45312);
 
 START TRANSACTION;
-CALL t_capture(CONCAT('CALL sp_payment_record(', @inv_sep, ', 0.001, ''saved'', ''ref_y_tx'', @a, @b, @c, @d)'));
+CALL t_capture(CONCAT('CALL sp_payment_record(', @inv_sep, ', 0.001, ''saved'', FALSE, ''ref_y_tx'', @a, @b, @c, @d)'));
 ROLLBACK;
 CALL t_eq('transaction: acik transaction icinden cagri', CAST(@t_errno AS CHAR), '1568');
 CALL t_eq('transaction: odeme kaydedilmedi', (SELECT CAST(COUNT(*) AS CHAR) FROM payment WHERE reference = 'ref_y_tx'), '0');
@@ -247,50 +251,64 @@ SET @b0 = fn_customer_available_credit(2);
 CALL t_eq('bakiye: kurumsal musteride NULL', COALESCE(CAST(fn_customer_available_credit(1) AS CHAR), 'NULL'), 'NULL');
 CALL t_eq('bakiye: olmayan musteride NULL', COALESCE(CAST(fn_customer_available_credit(999) AS CHAR), 'NULL'), 'NULL');
 CALL t_eq('bakiye: faturasiz bireysel istek bakiyeden duser', CAST(@b0 <= -(SELECT cost FROM inference_request WHERE request_id = @r_individual) AS CHAR), '1');
-CALL t_err('yukleme: kurumsal musteri', 'CALL sp_topup(1, 5, ''saved'', ''ref_t_org'', @a, @b, @c)', 45315);
-CALL t_err('yukleme: olmayan musteri', 'CALL sp_topup(999, 5, ''saved'', ''ref_t_none'', @a, @b, @c)', 45302);
-CALL t_err('yukleme: sifir tutar', 'CALL sp_topup(2, 0, ''saved'', ''ref_t_0'', @a, @b, @c)', 45301);
-CALL t_err('yukleme: ust sinir', 'CALL sp_topup(2, 1000.01, ''saved'', ''ref_t_max'', @a, @b, @c)', 45301);
-CALL t_err('yukleme: ucuncu ondalik', 'CALL sp_topup(2, 1.005, ''saved'', ''ref_t_dec'', @a, @b, @c)', 45301);
-CALL t_err('yukleme: gecersiz yontem', 'CALL sp_topup(2, 5, ''card'', ''ref_t_card'', @a, @b, @c)', 45301);
-CALL t_err('yukleme: bos referans', 'CALL sp_topup(2, 5, ''saved'', '''', @a, @b, @c)', 45301);
+CALL t_err('yukleme: kurumsal musteri', 'CALL sp_topup(1, 5, ''saved'', FALSE, ''ref_t_org'', @a, @b, @c)', 45315);
+CALL t_err('yukleme: olmayan musteri', 'CALL sp_topup(999, 5, ''saved'', FALSE, ''ref_t_none'', @a, @b, @c)', 45302);
+CALL t_err('yukleme: sifir tutar', 'CALL sp_topup(2, 0, ''saved'', FALSE, ''ref_t_0'', @a, @b, @c)', 45301);
+CALL t_err('yukleme: ust sinir', 'CALL sp_topup(2, 1000.01, ''saved'', FALSE, ''ref_t_max'', @a, @b, @c)', 45301);
+CALL t_err('yukleme: ucuncu ondalik', 'CALL sp_topup(2, 1.005, ''saved'', FALSE, ''ref_t_dec'', @a, @b, @c)', 45301);
+CALL t_err('yukleme: gecersiz yontem', 'CALL sp_topup(2, 5, ''card'', FALSE, ''ref_t_card'', @a, @b, @c)', 45301);
+CALL t_err('yukleme: bos referans', 'CALL sp_topup(2, 5, ''saved'', FALSE, '''', @a, @b, @c)', 45301);
 
-CALL sp_topup(2, 5, 'saved', 'ref_t_1', @t1, @t1s, @t1r);
-CALL t_eq('yukleme: basarili', CONCAT_WS('/', @t1s, @t1r, (SELECT CONCAT_WS(',', kind, status, total, discount_rate) FROM invoice WHERE invoice_id = @t1)),
+CALL sp_topup(2, 5, 'saved', FALSE, 'ref_t_1', @t1, @t1s, @t1r);
+CALL t_eq('yukleme: basarili', CONCAT_WS('/', @t1s, @t1r, (SELECT CONCAT_WS(',', i.kind, b.status, i.total, i.discount_rate)
+  FROM invoice i JOIN v_invoice_balance b USING (invoice_id) WHERE i.invoice_id = @t1)),
   'success/0/topup,paid,5.00000000,0.00');
 CALL t_eq('yukleme: bakiye artti', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '5.00000000');
-CALL sp_topup(2, 5, 'saved', 'ref_t_1', @t1b, @t1bs, @t1br);
+CALL sp_topup(2, 5, 'saved', FALSE, 'ref_t_1', @t1b, @t1bs, @t1br);
 CALL t_eq('yukleme: ayni referans tek kayit', CONCAT_WS('/', @t1b = @t1, @t1bs, @t1br,
   (SELECT COUNT(*) FROM payment WHERE reference = 'ref_t_1'), CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR)), '1/success/1/1/5.00000000');
-CALL t_err('yukleme: ayni referans farkli tutar', 'CALL sp_topup(2, 6, ''saved'', ''ref_t_1'', @a, @b, @c)', 45311);
-CALL t_err('yukleme: kullanim odemesinin referansi', 'CALL sp_topup(2, 0.01, ''saved'', ''ref_y_1'', @a, @b, @c)', 45311);
-CALL sp_topup(2, 2.5, 'transfer', 'ref_t_2', @t2, @t2s, @t2r);
+CALL t_err('yukleme: ayni referans farkli tutar', 'CALL sp_topup(2, 6, ''saved'', FALSE, ''ref_t_1'', @a, @b, @c)', 45311);
+CALL t_err('yukleme: kullanim odemesinin referansi', 'CALL sp_topup(2, 0.01, ''saved'', FALSE, ''ref_y_1'', @a, @b, @c)', 45311);
+CALL sp_topup(2, 2.5, 'transfer', FALSE, 'ref_t_2', @t2, @t2s, @t2r);
 CALL t_eq('yukleme: ayni ay ikinci yukleme', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '7.50000000');
 
-CALL sp_topup(2, 3, 'fail', 'ref_t_fail', @t3, @t3s, @t3r);
-CALL t_eq('yukleme: basarisiz odeme bakiyeyi artirmaz', CONCAT_WS('/', @t3s, (SELECT status FROM invoice WHERE invoice_id = @t3),
+CALL sp_topup(2, 3, 'saved', TRUE, 'ref_t_fail', @t3, @t3s, @t3r);
+CALL t_eq('yukleme: basarisiz odeme bakiyeyi artirmaz', CONCAT_WS('/', @t3s, (SELECT status FROM v_invoice_balance WHERE invoice_id = @t3),
   CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR)), 'failed/open/7.50000000');
-CALL sp_payment_record(@t3, 3, 'saved', 'ref_t_retry', @p, @ps, @pi, @pr);
+CALL sp_payment_record(@t3, 3, 'saved', FALSE, 'ref_t_retry', @p, @ps, @pi, @pr);
 CALL t_eq('yukleme: acik yuklemeye yeniden odeme', CONCAT_WS('/', @ps, @pi, CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR)), 'success/paid/10.50000000');
 
 INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cache_hit_tokens, cost,
-  max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at) VALUES
-  ('y-ind-now', @k_individual, 2, 'success', 1000000, 0, 0, fn_inference_cost(1000000, 0, 0, 3, 15, 0.3), 4,
-   UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+  max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at) VALUES
+  ('y-ind-now', @k_individual, 2, 'success', 1000000, 0, 0, fn_inference_cost(1000000, 0, 0, 3, 15, 0.3), 4, 'local', 'm',
+   UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
 SET @r_ind_now = LAST_INSERT_ID();
 CALL t_eq('bakiye: basarili istek maliyeti duser', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '7.50000000');
 CALL t_err('yukleme: istek yukleme faturasina baglanamaz',
   CONCAT('UPDATE inference_request SET invoice_id = ', @t1, ' WHERE request_id = ', @r_ind_now), 45313);
 CALL t_err('degismezlik: fatura turu', CONCAT('UPDATE invoice SET kind = ''usage'' WHERE invoice_id = ', @t1), 45312);
-CALL t_err('yukleme: dogrudan indirimli yukleme', CONCAT('INSERT INTO invoice (customer_id, kind, period, period_start, period_end, ',
-  'subtotal, discount_rate, discount_amount, total) VALUES (2, ''topup'', ''2026-11'', fn_billing_period_start(''2026-11''), ',
-  'fn_billing_period_end(''2026-11''), 1, 10, 0.1, 0.9)'), 3819);
-CALL t_err('fatura: ayni donem ikinci kullanim faturasi', CONCAT('INSERT INTO invoice (customer_id, period, period_start, period_end, ',
-  'subtotal, total) VALUES (1, ''2026-10'', fn_billing_period_start(''2026-10''), fn_billing_period_end(''2026-10''), 1, 1)'), 1062);
+CALL t_err('yukleme: dogrudan indirimli yukleme',
+  'INSERT INTO invoice (customer_id, kind, period, subtotal, discount_rate) VALUES (2, ''topup'', ''2026-11'', 1, 10)', 3819);
+CALL t_err('fatura: ayni donem ikinci kullanim faturasi',
+  'INSERT INTO invoice (customer_id, period, subtotal) VALUES (1, ''2026-10'', 1)', 1062);
+-- İndirim tutarı ve toplam üretilmiş sütunlardır: elle yazılamaz, subtotal ve orandan hesaplanır.
+CALL t_err('uretilmis: toplam elle yazilamaz',
+  'INSERT INTO invoice (customer_id, period, subtotal, total) VALUES (1, ''2026-05'', 1, 5)', 3105);
+CALL t_err('uretilmis: indirim tutari elle yazilamaz',
+  'INSERT INTO invoice (customer_id, period, subtotal, discount_amount) VALUES (1, ''2026-05'', 1, 0)', 3105);
+CALL t_eq('uretilmis: indirim ve toplam tutarli', (SELECT CAST(COUNT(*) AS CHAR) FROM invoice
+  WHERE discount_amount <> ROUND(subtotal * discount_rate * 0.01, 8) OR total <> subtotal - discount_amount), '0');
+-- Durum saklanmaz: görünüm ödemelerden türetir.
+CALL t_eq('durum: faturada durum sutunu yok', (SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'invoice' AND column_name IN ('status', 'period_start', 'period_end')), '0');
+CALL t_eq('durum: gorunum her faturayi kapsar', (SELECT CAST(COUNT(*) AS CHAR) FROM invoice i
+  LEFT JOIN v_invoice_balance b USING (invoice_id) WHERE b.invoice_id IS NULL), '0');
+CALL t_eq('durum: kalan = toplam - odenen', (SELECT CAST(COUNT(*) AS CHAR) FROM v_invoice_balance
+  WHERE remaining_amount <> total - paid_amount), '0');
 
 -- Çalışan isteklerin ayrılmış tutarı (U2, inference_request.reserved_amount) da bakiyeden düşer.
-INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request, reserved_amount)
-  VALUES ('y-ind-running', @k_individual, 2, 'running', 4, 1);
+INSERT INTO inference_request (idempotency_key, key_id, price_id, status, max_instances_at_request, served_by, local_model,
+  reserved_amount) VALUES ('y-ind-running', @k_individual, 2, 'running', 4, 'local', 'm', 1);
 SET @r_ind_running = LAST_INSERT_ID();
 CALL t_eq('bakiye: calisan istegin ayrilmis tutari duser', CAST(CAST(fn_customer_available_credit(2) - @b0 AS DECIMAL(20,8)) AS CHAR), '6.50000000');
 CALL sp_inference_finish(@r_ind_running, 'cancelled', 0, 0, 0, NULL, @fin_o, @fin_s, @fin_c);

@@ -3,7 +3,7 @@
 POST /api/inference  → text/event-stream
 
     sağlayıcının kendi sunucusu yoklamaya cevap veriyorsa o, yoksa yerel llama-server (yedek)  (llm.choose)
-    sp_inference_reserve  (kapasite, bakiye, fiyat; yanıtlayan sunucu served_model'e yazılır; kilit tutmaz)
+    sp_inference_reserve  (kapasite, bakiye, fiyat; yanıtlayan sunucu served_by / local_model'e yazılır; kilit tutmaz)
       → seçilen sunucudan akış (backend.inference.llm)
       → sp_inference_finish (success | error | cancelled, gerçek token sayılarıyla)
 
@@ -102,8 +102,9 @@ def model_endpoint(conn, model_id: int) -> dict | None:
     """The provider server for a catalog model: {"url", "key", "model", "provider"}, or None (local server)."""
     row = scope.one(
         conn,
-        "SELECT p.name AS provider, p.endpoint_url AS url, p.endpoint_key AS `key`, m.name AS model"
-        " FROM ai_model m JOIN provider p ON p.provider_id = m.provider_id WHERE m.model_id = %s",
+        "SELECT p.name AS provider, e.endpoint_url AS url, e.endpoint_key AS `key`, m.name AS model"
+        " FROM ai_model m JOIN provider p ON p.provider_id = m.provider_id"
+        " LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id WHERE m.model_id = %s",
         (model_id,),
     )
     return row if row and row["url"] else None
@@ -129,7 +130,10 @@ def reserve(pool, user, body: InferenceBody, idempotency_key: str, target: llm.T
     with pool.connection() as conn:
         key_id = workspace_key(conn, user, body.projectId)
         request_id, status, replayed = call(
-            conn, "sp_inference_reserve", (key_id, body.modelId, idempotency_key, target.served), out=3
+            conn,
+            "sp_inference_reserve",
+            (key_id, body.modelId, idempotency_key, target.served_by, target.local_model),
+            out=3,
         )
     if replayed:
         raise HTTPException(409, "Bu istek zaten gönderildi.")

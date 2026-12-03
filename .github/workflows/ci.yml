@@ -93,7 +93,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -r requirements.txt
-      - name: Kurulum komutu (19 tablo)
+      - name: Kurulum komutu (22 tablo)
         run: python -m tools.db_setup --database ukus_ci --reset
       - name: Backend testleri (pytest, MySQL dahil)
         run: python -m pytest -q

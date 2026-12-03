@@ -2,7 +2,7 @@
 -- Tablolar (5): subscription, discount, subscription_discount, invoice, payment.
 -- Sıra: subscription, discount → subscription_discount → invoice → payment.
 -- Bağımlılık: 10_identity.sql (customer). 40_inference.sql bu dosyadaki invoice tablosuna FK verir.
--- Arayüz karşılığı: src/billing.js, src/data/billing.js.
+-- Arayüz karşılığı: src/billing.js.
 -- Tablolar arası kurallar (tek etkin abonelik değişimi, %100 indirim sınırı, faturalama, ödeme)
 -- 51_rules_billing.sql içindedir.
 -- Tutarlar USD, DECIMAL(20,8); oranlar yüzde, DECIMAL(5,2). Zamanlar UTC, DATETIME(6).
@@ -56,23 +56,25 @@ CREATE TABLE subscription_discount (
 -- kind = 'usage': kurumsal (sonradan ödemeli) müşterinin aylık kullanım faturası; müşteri + dönem başına bir tane.
 -- kind = 'topup': bireysel (ön ödemeli) müşterinin bakiye yüklemesi; indirim yok, ayda istenen sayıda olabilir.
 --   Başarılı ödemesi bakiyeye eklenir (fn_customer_available_credit, 51_rules_billing.sql).
--- period: Europe/Istanbul takvim ayı ('2026-10'); period_start/period_end bu ayın UTC sınırlarıdır, [start, end).
--- discount_rate / discount_amount kesim anındaki anlık görüntüdür; Discount sonradan değişse de yeniden hesaplanmaz.
--- status ödemelerden türetilir ve yalnızca sp_payment_record / sp_topup tarafından güncellenir.
+-- period: Europe/Istanbul takvim ayı ('2026-10'). Ayın UTC sınırları period'dan hesaplanır
+--   (fn_billing_period_start / fn_billing_period_end); saklanmaz, çünkü period → sınırlar bir fonksiyonel bağımlılıktır
+--   ve iki sütun period'un geçişli kopyası olurdu (3NF).
+-- subtotal ve discount_rate kesim anındaki anlık görüntüdür: indirim ya da istek sonradan değişse de fatura değişmez.
+-- discount_amount ve total aynı satırın bu iki değerinden hesaplanan üretilmiş (GENERATED) sütunlardır: elle
+--   yazılamaz, bu yüzden subtotal ve oranla çelişemez. Yuvarlama yalnızca indirim tutarında, 8 ondalığa yapılır.
+-- Durum (open / partial / paid) saklanmaz: ödemelerden türetilir, v_invoice_balance (60_views_usage.sql) gösterir.
+-- Kesilmiş fatura hiç değişmez ve silinmez (trg_invoice_no_update, trg_invoice_no_delete).
 -- inference_request.invoice_id bu tablonun invoice_id alanına FK verir (40_inference.sql).
 CREATE TABLE invoice (
   invoice_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   customer_id     BIGINT UNSIGNED NOT NULL,
   kind            VARCHAR(16) NOT NULL DEFAULT 'usage',
   period          CHAR(7) NOT NULL,
-  period_start    DATETIME(6) NOT NULL,
-  period_end      DATETIME(6) NOT NULL,
   subtotal        DECIMAL(20,8) NOT NULL,
   discount_rate   DECIMAL(5,2) NOT NULL DEFAULT 0,
-  discount_amount DECIMAL(20,8) NOT NULL DEFAULT 0,
-  total           DECIMAL(20,8) NOT NULL,
+  discount_amount DECIMAL(20,8) AS (ROUND(subtotal * discount_rate * 0.01, 8)) STORED,
+  total           DECIMAL(20,8) AS (subtotal - discount_amount) STORED,
   currency        CHAR(3) NOT NULL DEFAULT 'USD',
-  status          VARCHAR(16) NOT NULL DEFAULT 'open',
   issued_at       DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
   -- MySQL'de kısmi UNIQUE yok: usage_period yalnızca kullanım faturasında dolu, UNIQUE NULL'ları tekrar saymaz.
   usage_period    CHAR(7) AS (IF(kind = 'usage', period, NULL)) STORED,
@@ -81,19 +83,18 @@ CREATE TABLE invoice (
   CONSTRAINT fk_invoice_customer FOREIGN KEY (customer_id)
     REFERENCES customer (customer_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_invoice_kind CHECK (CAST(kind AS BINARY) IN (_binary'usage', _binary'topup')),
-  CONSTRAINT chk_invoice_topup_shape CHECK (kind = 'usage' OR (subtotal > 0 AND discount_rate = 0 AND discount_amount = 0)),
+  CONSTRAINT chk_invoice_topup_shape CHECK (kind = 'usage' OR (subtotal > 0 AND discount_rate = 0)),
   CONSTRAINT chk_invoice_period_format CHECK (REGEXP_LIKE(period, '^[0-9]{4}-(0[1-9]|1[0-2])$')),
-  CONSTRAINT chk_invoice_period_range CHECK (period_end > period_start),
-  CONSTRAINT chk_invoice_amounts CHECK (subtotal >= 0 AND discount_amount >= 0 AND discount_amount <= subtotal),
-  CONSTRAINT chk_invoice_total CHECK (total = subtotal - discount_amount),
+  CONSTRAINT chk_invoice_subtotal CHECK (subtotal >= 0),
   CONSTRAINT chk_invoice_discount_rate CHECK (discount_rate >= 0 AND discount_rate <= 100),
-  CONSTRAINT chk_invoice_currency CHECK (CAST(currency AS BINARY) = _binary'USD'),
-  CONSTRAINT chk_invoice_status CHECK (CAST(status AS BINARY) IN (_binary'open', _binary'partial', _binary'paid'))
+  CONSTRAINT chk_invoice_currency CHECK (CAST(currency AS BINARY) = _binary'USD')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- reference ödeme bildiriminin idempotency anahtarıdır: aynı bildirim ikinci tahsilat kaydı oluşturmaz.
 -- Müşteri/sağlayıcı üretimi olduğundan ikili karşılaştırılır ('abc' ve 'ABC' ayrı referanstır).
--- method: arayüzdeki PAYMENT_METHODS anahtarları; 'fail' başarısız ödeme simülasyonudur.
+-- method nasıl ödendiğini (kayıtlı kart, havale), status sonucunu (başarılı, başarısız) söyler; ikisi bağımsızdır.
+--   (Önceden 'fail' bir yöntemdi ve sonuç yöntemden türüyordu: method → status geçişli bağımlılığı, 3NF.)
+--   Başarısız ödeme gerçek para alınmadığı için simülasyondur (sp_payment_record / sp_topup, p_simulate_failure).
 -- Finansal kayıt silinmez veya değiştirilmez (trg_payment_* tetikleyicileri).
 CREATE TABLE payment (
   payment_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -109,7 +110,7 @@ CREATE TABLE payment (
     REFERENCES invoice (invoice_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_payment_amount CHECK (amount > 0),
   CONSTRAINT chk_payment_reference CHECK (CHAR_LENGTH(reference) > 0),
-  CONSTRAINT chk_payment_method CHECK (CAST(method AS BINARY) IN (_binary'saved', _binary'transfer', _binary'fail')),
+  CONSTRAINT chk_payment_method CHECK (CAST(method AS BINARY) IN (_binary'saved', _binary'transfer')),
   CONSTRAINT chk_payment_status CHECK (CAST(status AS BINARY) IN (_binary'success', _binary'failed')),
   INDEX ix_payment_invoice_status (invoice_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

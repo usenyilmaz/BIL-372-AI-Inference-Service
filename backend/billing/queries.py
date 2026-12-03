@@ -18,16 +18,17 @@ def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) ->
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT ou.user_id AS userId, ou.full_name AS fullName, ou.email,
+            SELECT ou.user_id AS userId, ou.full_name AS fullName, a.email,
                    COUNT(*) AS requests, SUM(r.cost) AS spent
             FROM org_user ou
+            JOIN account a           ON a.account_id = ou.account_id
             JOIN api_key k           ON k.owner_user_id = ou.user_id
             JOIN inference_request r ON r.key_id = k.key_id
             WHERE ou.organization_id = %s
               AND r.status = 'success'
               AND r.created_at >= fn_billing_period_start(%s)
               AND r.created_at <  fn_billing_period_end(%s)
-            GROUP BY ou.user_id, ou.full_name, ou.email
+            GROUP BY ou.user_id, ou.full_name, a.email
             HAVING SUM(r.cost) > %s
             ORDER BY spent DESC, ou.user_id
             """,
@@ -39,20 +40,18 @@ def top_spenders(conn, organization_id: int, period: str, min_spent: Decimal) ->
 def invoices(conn, customer_id: int) -> list[dict]:
     # Kurumsal müşterinin kullanım faturaları (kind='usage'), en yeni dönem önce.
     # Çıktı: [{"id", "period", "subtotal", "discountRate", "discountAmount", "total", "paid", "remaining", "status", "issuedAt"}]
-    # paid = sadece başarılı ödemeler; ödemesi olmayan fatura da listelenir (LEFT JOIN + koşullu toplam).
+    # paid = sadece başarılı ödemeler. Durum saklanmaz; ödemelerden türetilir (v_invoice_balance, 60_views_usage.sql).
     with conn.cursor() as cur:
         cur.execute(
             """
             SELECT i.invoice_id AS id, i.period, i.subtotal,
                    i.discount_rate AS discountRate, i.discount_amount AS discountAmount, i.total,
-                   COALESCE(SUM(CASE WHEN pay.status = 'success' THEN pay.amount END), 0) AS paid,
-                   i.total - COALESCE(SUM(CASE WHEN pay.status = 'success' THEN pay.amount END), 0) AS remaining,
-                   i.status, i.issued_at AS issuedAt
+                   b.paid_amount AS paid, b.remaining_amount AS remaining,
+                   b.status, i.issued_at AS issuedAt
             FROM invoice i
-            LEFT JOIN payment pay ON pay.invoice_id = i.invoice_id
+            JOIN v_invoice_balance b ON b.invoice_id = i.invoice_id
             WHERE i.customer_id = %s
               AND i.kind = 'usage'
-            GROUP BY i.invoice_id
             ORDER BY i.period DESC, i.invoice_id DESC
             """,
             (customer_id,),

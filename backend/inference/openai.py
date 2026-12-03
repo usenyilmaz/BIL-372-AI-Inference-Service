@@ -127,7 +127,7 @@ def resolve(pool, plain_key: str, model: str, idempotency_key: str) -> tuple[int
             request_id, _status, replayed = call(
                 conn,
                 "sp_inference_reserve",
-                (key["key_id"], found[0]["model_id"], idempotency_key, target.served),
+                (key["key_id"], found[0]["model_id"], idempotency_key, target.served_by, target.local_model),
                 out=3,
             )
         except pymysql.MySQLError as exc:

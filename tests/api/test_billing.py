@@ -40,7 +40,9 @@ def test_individual_tops_up_and_balance_grows_once_per_reference(as_user):
 def test_failed_top_up_does_not_add_credit(as_user):
     client = as_user("individual", 2)
     before = Decimal(client.get("/api/balance").json()["available"])
-    failed = client.post("/api/balance/topups", json={"amount": "3.00", "method": "fail", "reference": ref()})
+    failed = client.post(
+        "/api/balance/topups", json={"amount": "3.00", "method": "saved", "simulateFailure": True, "reference": ref()}
+    )
     assert failed.status_code == 200 and failed.json()["paymentStatus"] == "failed"
     assert Decimal(failed.json()["available"]) == before
 
@@ -92,9 +94,9 @@ def test_plan_change_is_idempotent(as_user):
 def test_platform_admin_generates_invoices_and_organization_pays(as_user, sql):
     # Eylül'de kurumsal müşteriye bir başarılı istek (seed'de yok).
     sql("""INSERT INTO inference_request (idempotency_key, key_id, price_id, status, input_tokens, output_tokens, cost,
-             max_instances_at_request, created_at, started_at, last_heartbeat_at, finished_at)
-           VALUES ('api-test-sep', 1, 2, 'success', 1000, 0, 0.00300000, 4, '2026-09-10 10:00:00', '2026-09-10 10:00:00',
-                   '2026-09-10 10:00:00', '2026-09-10 10:00:01')""")
+             max_instances_at_request, served_by, local_model, created_at, last_heartbeat_at, finished_at)
+           VALUES ('api-test-sep', 1, 2, 'success', 1000, 0, 0.00300000, 4, 'local', 'qwen3-0.6b',
+                   '2026-09-10 10:00:00', '2026-09-10 10:00:00', '2026-09-10 10:00:01')""")
     admin = as_user("admin", 0)
     assert (
         as_user("organization", 1).post("/api/admin/invoices/generate", json={"period": "2026-09"}).status_code == 403

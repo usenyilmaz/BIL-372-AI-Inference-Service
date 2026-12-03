@@ -5,9 +5,9 @@ GET  /api/admin/provider-applications               bekleyen ve onaylanmış ba�
 POST /api/admin/provider-applications/{id}/approve  sağlayıcı hesabını açar
 POST /api/admin/provider-applications/{id}/reject   başvuruyu siler; e-posta yeniden kullanılabilir
 
-Başvuru ayrı bir tabloda değil, kapalı ve bekleyen bir provider satırıdır (db/25_provider_application.sql); şema ara
-rapordaki 19 tabloda kalır. Başvuruda seçilen parola Argon2id özeti olarak saklanır; onaylanınca sağlayıcı kendi
-parolasıyla girer, yönetici parolayı hiç görmez. Başvuru kimliği, açılacak sağlayıcının kimliğidir.
+Başvuru, kapalı bir sağlayıcı hesabı ve provider_application tablosundaki 1:1 satırıdır (db/25_provider_application.sql);
+durum karar zamanından türetilir. Başvuruda seçilen parola Argon2id özeti olarak hesapta saklanır; onaylanınca sağlayıcı
+kendi parolasıyla girer, yönetici parolayı hiç görmez. Başvuru kimliği, açılacak sağlayıcının kimliğidir.
 """
 
 import re
@@ -65,10 +65,15 @@ def apply(body: Application, request: Request, conn=Depends(db)):
 def list_applications(user=Depends(platform_admin), conn=Depends(db)):
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT provider_id AS id, name, email, max_instances AS maxInstances, endpoint_url AS endpointUrl,"
-            " application_note AS note, application_status AS status, applied_at AS createdAt"
-            " FROM provider WHERE application_status IS NOT NULL"
-            " ORDER BY application_status <> 'pending', applied_at DESC"
+            # Durum saklanmaz: karar zamanı boşsa başvuru bekliyor, doluysa onaylanmış (ret satırı siler).
+            "SELECT p.provider_id AS id, p.name, a.email, p.max_instances AS maxInstances,"
+            " e.endpoint_url AS endpointUrl, ap.note,"
+            " IF(ap.decided_at IS NULL, 'pending', 'approved') AS status, ap.applied_at AS createdAt"
+            " FROM provider_application ap"
+            " JOIN provider p ON p.provider_id = ap.provider_id"
+            " JOIN account a ON a.account_id = p.account_id"
+            " LEFT JOIN provider_endpoint e ON e.provider_id = p.provider_id"
+            " ORDER BY ap.decided_at IS NOT NULL, ap.applied_at DESC"
         )
         return list(cur.fetchall())
 

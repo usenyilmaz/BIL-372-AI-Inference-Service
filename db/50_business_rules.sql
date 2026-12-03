@@ -65,13 +65,15 @@ BEGIN
           ORDER BY valid_from DESC LIMIT 1);
 END$$
 
--- p_served_model: gerçekte çalışan yerel model (beta: hepsi tek modele gider, C3). Ücret seçilen katalog modelinin fiyatıdır.
+-- p_served_by: yanıtı kim verir (provider | local | fallback); p_local_model: yerel model yanıtlıyorsa adı, sağlayıcıda NULL.
+-- İkisi de istek açılmadan seçilir (backend.inference.llm.choose) ve kayıtta sonradan değişmez. Ücret seçilen katalog modelinin fiyatıdır.
 -- Ön ödemeli (bireysel) hesapta müşteri satırı kilitlenir ve bakiyeden en çok 1 USD ayrılır; bakiye yoksa 45113 (D2).
 CREATE PROCEDURE sp_inference_reserve(
   IN  p_key_id BIGINT UNSIGNED,
   IN  p_model_id BIGINT UNSIGNED,
   IN  p_idempotency_key VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
-  IN  p_served_model VARCHAR(64),
+  IN  p_served_by VARCHAR(16),
+  IN  p_local_model VARCHAR(64),
   OUT p_request_id BIGINT UNSIGNED,
   OUT p_status VARCHAR(16),
   OUT p_replayed BOOLEAN
@@ -79,9 +81,10 @@ CREATE PROCEDURE sp_inference_reserve(
 BEGIN
   SET p_request_id = NULL, p_status = NULL, p_replayed = FALSE;
   IF p_key_id IS NULL OR p_model_id IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key = ''
-     OR p_served_model IS NULL OR TRIM(p_served_model) = '' THEN
+     OR p_served_by IS NULL OR CAST(p_served_by AS BINARY) NOT IN (_binary'provider', _binary'local', _binary'fallback')
+     OR ((p_served_by = 'provider') <> (NULLIF(TRIM(p_local_model), '') IS NULL)) THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45108,
-      MESSAGE_TEXT = 'INVALID_ARGUMENT: key, model, idempotency key and served model are required';
+      MESSAGE_TEXT = 'INVALID_ARGUMENT: key, model, idempotency key and who serves (local model unless provider) are required';
   END IF;
 
   SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
@@ -167,10 +170,10 @@ BEGIN
     END IF;
 
     INSERT INTO inference_request
-      (idempotency_key, key_id, price_id, status, max_instances_at_request, served_model, reserved_amount,
-       created_at, started_at, last_heartbeat_at)
-      VALUES (p_idempotency_key, p_key_id, v_price_id, 'running', v_max_instances, TRIM(p_served_model), v_reserved,
-              v_now, v_now, v_now);
+      (idempotency_key, key_id, price_id, status, max_instances_at_request, served_by, local_model, reserved_amount,
+       created_at, last_heartbeat_at)
+      VALUES (p_idempotency_key, p_key_id, v_price_id, 'running', v_max_instances, p_served_by,
+              NULLIF(TRIM(p_local_model), ''), v_reserved, v_now, v_now);
     SET p_request_id = LAST_INSERT_ID(), p_status = 'running';
     COMMIT;
   END;
@@ -448,13 +451,14 @@ BEGIN
   END IF;
 END$$
 
--- Bitmiş istekte yalnızca invoice_id değişebilir; anahtar, fiyat, kapasite anlık görüntüsü, çalışan model ve
+-- Bitmiş istekte yalnızca invoice_id değişebilir; anahtar, fiyat, kapasite anlık görüntüsü, yanıtlayan sunucu ve
 -- ayrılan tutar hiç değişmez (ayrım istek bitince kendiliğinden düşer: bakiye yalnızca running istekleri sayar).
 CREATE TRIGGER trg_inference_request_guard BEFORE UPDATE ON inference_request FOR EACH ROW
 BEGIN
   IF NEW.key_id <> OLD.key_id OR NEW.price_id <> OLD.price_id OR NEW.idempotency_key <> OLD.idempotency_key
      OR NEW.max_instances_at_request <> OLD.max_instances_at_request
-     OR NEW.reserved_amount <> OLD.reserved_amount OR NOT (NEW.served_model <=> OLD.served_model)
+     OR NEW.reserved_amount <> OLD.reserved_amount OR NEW.served_by <> OLD.served_by
+     OR NOT (NEW.local_model <=> OLD.local_model) OR NEW.created_at <> OLD.created_at
      OR (OLD.status <> 'running' AND (
           NEW.status <> OLD.status OR NEW.cost <> OLD.cost
           OR NEW.input_tokens <> OLD.input_tokens OR NEW.output_tokens <> OLD.output_tokens

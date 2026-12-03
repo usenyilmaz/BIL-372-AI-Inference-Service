@@ -1,10 +1,10 @@
 """Client for the model servers, all OpenAI compatible (`POST {base}/chat/completions`).
 
 Where a request goes (`choose`):
-  * the provider's own server, when the provider has set one (provider.endpoint_url) and it answers a short probe;
+  * the provider's own server, when the provider has set one (provider_endpoint) and it answers a short probe;
   * otherwise the platform's local llama.cpp `llama-server` (LLM_BASE_URL, LLM_MODEL), as the fallback.
-The chosen `Target` is decided before the request is reserved, so inference_request.served_model always records
-who really answered. This module only talks to model servers; reserving capacity and charging the request happen
+The chosen `Target` is decided before the request is reserved, so inference_request.served_by (and local_model) always
+record who really answered. This module only talks to model servers; reserving capacity and charging the request happen
 in backend.inference.routes.
 
     async for event in stream_chat(messages, max_tokens=512, temperature=0.7):
@@ -63,7 +63,8 @@ def served_model() -> str:
 
 @dataclass(frozen=True)
 class Target:
-    """One model server. `served` is what inference_request.served_model records (VARCHAR(64))."""
+    """One model server. `served` is the display label ("Provider · model" or the local model name); the request record
+    stores `served_by` and `local_model` instead (db/40_inference.sql)."""
 
     base_url: str
     model: str  # model name sent to the server
@@ -75,6 +76,16 @@ class Target:
     @property
     def by(self) -> str:
         return "provider" if self.provider else "local"
+
+    @property
+    def served_by(self) -> str:
+        """inference_request.served_by: provider | local | fallback (local model because the provider's server is down)."""
+        return "provider" if self.provider else ("fallback" if self.fallback else "local")
+
+    @property
+    def local_model(self) -> str | None:
+        """inference_request.local_model: the local model's name; None when the provider's own server answers."""
+        return None if self.provider else self.model[:64]
 
 
 def local_target(fallback: bool = False) -> Target:

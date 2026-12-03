@@ -23,13 +23,13 @@ BEGIN
 END$$
 DELIMITER ;
 
-CALL anil_eq('schema: eight identity tables, InnoDB, shared collation',
+CALL anil_eq('schema: nine identity tables, InnoDB, shared collation',
   (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()
-   AND table_name IN ('customer','individual_user','organization','org_user','team','project','org_user_team','team_project')
-   AND engine = 'InnoDB' AND table_collation = 'utf8mb4_0900_ai_ci'), 8);
+   AND table_name IN ('account','customer','individual_user','organization','org_user','team','project','org_user_team','team_project')
+   AND engine = 'InnoDB' AND table_collation = 'utf8mb4_0900_ai_ci'), 9);
 CALL anil_eq('schema: every identity key is non-null BIGINT UNSIGNED',
   (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
-   AND table_name IN ('customer','individual_user','organization','org_user','team','project','org_user_team','team_project')
+   AND table_name IN ('account','customer','individual_user','organization','org_user','team','project','org_user_team','team_project')
    AND column_name LIKE '%\_id' AND (column_type <> 'bigint unsigned' OR is_nullable <> 'NO')), 0);
 CALL anil_eq('schema: subtypes reuse customer primary key without AUTO_INCREMENT',
   (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
@@ -38,11 +38,14 @@ CALL anil_eq('schema: subtypes reuse customer primary key without AUTO_INCREMENT
 CALL anil_eq('schema: explicit standard composite parent keys',
   (SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema = DATABASE()
    AND constraint_type = 'UNIQUE' AND constraint_name IN
-     ('uq_customer_id_type','uq_org_user_id_organization','uq_team_id_organization','uq_project_id_customer')), 4);
-CALL anil_eq('schema: nine named foreign keys restrict updates and deletes',
+     ('uq_account_id_type','uq_customer_id_type','uq_org_user_id_organization','uq_team_id_organization','uq_project_id_customer')), 5);
+CALL anil_eq('schema: eleven named foreign keys restrict updates and deletes',
   (SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE()
    AND table_name IN ('individual_user','organization','org_user','team','project','org_user_team','team_project')
-   AND delete_rule = 'RESTRICT' AND update_rule = 'RESTRICT'), 9);
+   AND delete_rule = 'RESTRICT' AND update_rule = 'RESTRICT'), 11);
+CALL anil_eq('schema: login email lives only in account',
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
+   AND column_name = 'email' AND table_name IN ('customer','individual_user','org_user')), 0);
 CALL anil_eq('schema: timestamps have microsecond precision',
   (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
    AND table_name IN ('customer','project') AND column_name = 'created_at'
@@ -66,14 +69,20 @@ CALL anil_eq('seed: one member can join two teams', (SELECT COUNT(*) FROM org_us
 CALL anil_eq('seed: one project can have two teams', (SELECT COUNT(*) FROM team_project WHERE project_id = 2), 2);
 
 -- Another organization makes every cross-tenant case a real, existing FK target.
-CALL sp_customer_create('other-org@example.com', 'organization', 'Diğer Organizasyon', @other_org);
+CALL sp_customer_create(NULL, 'organization', 'Diğer Organizasyon', @other_org);
 INSERT INTO team (team_id, organization_id, name) VALUES (10, @other_org, 'Platform');
-INSERT INTO org_user (user_id, organization_id, email, full_name, role)
-  VALUES (10, @other_org, 'user@example.com', 'Diğer Üye', 'viewer');
+INSERT INTO account (account_type, email) VALUES ('org_user', 'other-member@example.com');
+INSERT INTO org_user (user_id, organization_id, account_id, full_name, role)
+  VALUES (10, @other_org, LAST_INSERT_ID(), 'Diğer Üye', 'viewer');
+-- Spare, unlinked accounts: subtype tests below fail only on the constraint they name.
+INSERT INTO account (account_type, email) VALUES ('individual', 'spare-individual@example.com');
+SET @spare_individual = LAST_INSERT_ID();
+INSERT INTO account (account_type, email) VALUES ('org_user', 'spare-member@example.com');
+SET @spare_member = LAST_INSERT_ID();
 INSERT INTO project (project_id, customer_id, name) VALUES (10, @other_org, 'other-project');
 CALL anil_eq('valid: team name can repeat in a different organization', (SELECT COUNT(*) FROM team WHERE name = 'Platform'), 2);
-CALL anil_eq('valid: member email can repeat in a different organization',
-  (SELECT COUNT(*) FROM org_user WHERE email = 'user@example.com'), 2);
+CALL anil_error('login email is unique across organizations',
+  "INSERT INTO account (account_type, email) VALUES ('org_user', 'deniz@workspace.example')", 1062);
 
 CALL anil_error('duplicate membership', 'INSERT INTO org_user_team VALUES (1, 1, 1)', 1062);
 CALL anil_error('cross-org member, organization of user', 'INSERT INTO org_user_team VALUES (1, 10, 1)', 1452);
@@ -98,23 +107,27 @@ UPDATE project SET name = 'renamed-personal-sandbox' WHERE project_id = 3;
 CALL anil_eq('project name can still change', (SELECT name FROM project WHERE project_id = 3), 'renamed-personal-sandbox');
 
 CALL anil_error('customer cannot have two subtypes (organization)',
-  "INSERT INTO individual_user (customer_id, full_name) VALUES (1, 'Wrong type')", 1452);
+  "INSERT INTO individual_user (customer_id, account_id, full_name) VALUES (1, @spare_individual, 'Wrong type')", 1452);
 CALL anil_error('customer cannot have two subtypes (individual)',
   "INSERT INTO organization (customer_id, org_name) VALUES (2, 'Wrong type')", 1452);
 CALL anil_error('cannot forge individual discriminator',
-  "INSERT INTO individual_user (customer_id, customer_type, full_name) VALUES (1, 'organization', 'Wrong type')", 3819);
+  "INSERT INTO individual_user (customer_id, customer_type, account_id, full_name) VALUES (1, 'organization', @spare_individual, 'Wrong type')", 3819);
+CALL anil_error('account type must match its subtype',
+  "INSERT INTO org_user (organization_id, account_id, full_name) VALUES (1, @spare_individual, 'Wrong type')", 1452);
+CALL anil_error('account cannot change type under a subtype',
+  "UPDATE account SET account_type = 'provider' WHERE email = 'user@example.com'", 1451);
 CALL anil_error('cannot forge organization discriminator',
   "INSERT INTO organization (customer_id, customer_type, org_name) VALUES (2, 'individual', 'Wrong type')", 3819);
 CALL anil_error('cannot change customer type with a subtype', "UPDATE customer SET customer_type = 'individual' WHERE customer_id = 1", 1451);
-CALL anil_error('orphan individual rejected', "INSERT INTO individual_user (customer_id, full_name) VALUES (999, 'Orphan')", 1452);
+CALL anil_error('orphan individual rejected', "INSERT INTO individual_user (customer_id, account_id, full_name) VALUES (999, @spare_individual, 'Orphan')", 1452);
 CALL anil_error('orphan organization rejected', "INSERT INTO organization (customer_id, org_name) VALUES (999, 'Orphan')", 1452);
-CALL anil_error('duplicate customer email is case-insensitive',
-  "CALL sp_customer_create('BILLING@example.com', 'individual', 'Duplicate', @ignored_id)", 1062);
-CALL anil_error('duplicate member email within organization',
-  "INSERT INTO org_user (organization_id, email, full_name) VALUES (1, 'USER@example.com', 'Duplicate')", 1062);
+CALL anil_error('duplicate login email is case-insensitive (procedure)',
+  "CALL sp_customer_create('USER@example.com', 'individual', 'Duplicate', @ignored_id)", 45204);
+CALL anil_error('duplicate login email is case-insensitive (direct)',
+  "INSERT INTO account (account_type, email) VALUES ('org_user', 'DENIZ@workspace.example')", 1062);
 CALL anil_error('duplicate team name within organization', "INSERT INTO team (organization_id, name) VALUES (1, 'Platform')", 1062);
 CALL anil_error('individual cannot have organization members',
-  "INSERT INTO org_user (organization_id, email, full_name) VALUES (2, 'x@example.com', 'Wrong')", 1452);
+  "INSERT INTO org_user (organization_id, account_id, full_name) VALUES (2, @spare_member, 'Wrong')", 1452);
 CALL anil_error('individual cannot own team', "INSERT INTO team (organization_id, name) VALUES (2, 'Wrong')", 1452);
 CALL anil_error('project requires customer', "INSERT INTO project (customer_id, name) VALUES (NULL, 'Wrong')", 1048);
 CALL anil_error('project requires existing customer', "INSERT INTO project (customer_id, name) VALUES (999, 'Wrong')", 1452);
@@ -131,11 +144,13 @@ CALL anil_error('null customer email', "CALL sp_customer_create(NULL, 'individua
 CALL anil_error('blank customer email', "CALL sp_customer_create('  ', 'individual', 'Invalid', @ignored_id)", 45201);
 CALL anil_error('null customer name', "CALL sp_customer_create('invalid@example.com', 'individual', NULL, @ignored_id)", 45201);
 CALL anil_error('blank customer name', "CALL sp_customer_create('invalid@example.com', 'individual', '  ', @ignored_id)", 45201);
-CALL anil_eq('failed calls leave no customer', (SELECT COUNT(*) FROM customer WHERE email = 'invalid@example.com'), 0);
+CALL anil_error('organization has no email of its own', "CALL sp_customer_create('invalid@example.com', 'organization', 'Invalid', @ignored_id)", 45201);
+CALL anil_eq('failed calls leave no account', (SELECT COUNT(*) FROM account WHERE email = 'invalid@example.com'), 0);
 
 CALL sp_customer_create('  trim@example.com  ', 'individual', '  İpek Ünal  ', @trimmed_id);
 CALL anil_eq('procedure returns customer identity', @trimmed_id IS NOT NULL, 1);
-CALL anil_eq('procedure trims email', (SELECT email FROM customer WHERE customer_id = @trimmed_id), 'trim@example.com');
+CALL anil_eq('procedure trims email', (SELECT a.email FROM individual_user i JOIN account a USING (account_id)
+  WHERE i.customer_id = @trimmed_id), 'trim@example.com');
 CALL anil_eq('procedure preserves Turkish text and trims name',
   (SELECT full_name FROM individual_user WHERE customer_id = @trimmed_id), 'İpek Ünal');
 
@@ -150,7 +165,9 @@ END$$
 DELIMITER ;
 CALL anil_error('subtype failure rolls back parent',
   "CALL sp_customer_create('rollback@example.com', 'individual', 'ANIL_TEST_ROLLBACK', @ignored_id)", 45999);
-CALL anil_eq('parent removed by rollback', (SELECT COUNT(*) FROM customer WHERE email = 'rollback@example.com'), 0);
+CALL anil_eq('account removed by rollback', (SELECT COUNT(*) FROM account WHERE email = 'rollback@example.com'), 0);
+CALL anil_eq('parent removed by rollback', (SELECT COUNT(*) FROM customer c LEFT JOIN individual_user i USING (customer_id)
+  LEFT JOIN organization o USING (customer_id) WHERE i.customer_id IS NULL AND o.customer_id IS NULL), 0);
 DROP TRIGGER anil_fail_subtype;
 
 -- Nested calls must neither implicitly commit nor roll back the caller's pending work.
@@ -160,7 +177,7 @@ CALL anil_error('reject nested transaction', "CALL sp_customer_create('nested@ex
 CALL anil_eq('caller write survives rejected call', (SELECT COUNT(*) FROM project WHERE project_id = 900), 1);
 ROLLBACK;
 CALL anil_eq('caller can still roll back', (SELECT COUNT(*) FROM project WHERE project_id = 900), 0);
-CALL anil_eq('nested call created nothing', (SELECT COUNT(*) FROM customer WHERE email = 'nested@example.com'), 0);
+CALL anil_eq('nested call created nothing', (SELECT COUNT(*) FROM account WHERE email = 'nested@example.com'), 0);
 
 CALL anil_error('customer deletion is restricted', 'DELETE FROM customer WHERE customer_id = 1', 1451);
 CALL anil_error('team with links cannot be deleted', 'DELETE FROM team WHERE team_id = 1', 1451);

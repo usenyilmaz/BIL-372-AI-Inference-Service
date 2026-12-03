@@ -95,7 +95,7 @@ def as_user(db_client):
     from backend import session
 
     accounts = {
-        ("organization", 1): dict(customerId="1", role="admin", name="Deniz Kaya", email="user@example.com"),
+        ("organization", 1): dict(customerId="1", role="admin", name="Deniz Kaya", email="deniz@workspace.example"),
         ("organization", 2): dict(customerId="1", role="developer", name="Burak Yılmaz", email="platform@example.com"),
         ("individual", 2): dict(customerId="2", role=None, name="Deniz Kaya", email="user@example.com"),
         ("admin", 0): dict(customerId=None, role=None, name="Platform yöneticisi", email="admin@example.test"),
@@ -117,7 +117,8 @@ def as_user(db_client):
                     }[kind]
                     auth.run(
                         conn,
-                        f"UPDATE {table} SET password_hash=%s WHERE {key}=%s",
+                        f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
+                        f" SET a.password_hash=%s WHERE s.{key}=%s",
                         (auth.hashes.hash("test-password-123"), ident),
                     )
                 row = auth.row_by_id(conn, kind, ident)

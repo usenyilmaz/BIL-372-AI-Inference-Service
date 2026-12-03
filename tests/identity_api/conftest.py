@@ -43,6 +43,8 @@ def database():
             "22_org_management.sql",
             "30_billing.sql",
             "23_provider_account.sql",
+            "24_provider_endpoint.sql",
+            "25_provider_application.sql",
             "40_inference.sql",
             "50_business_rules.sql",
             "51_rules_billing.sql",
@@ -79,7 +81,9 @@ def as_user(client):
                     "provider": ("provider", "provider_id"),
                 }[kind]
                 auth.run(
-                    conn, f"UPDATE {table} SET password_hash=%s WHERE {key}=%s", (auth.hashes.hash(password), ident)
+                    conn,
+                    f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id SET a.password_hash=%s WHERE s.{key}=%s",
+                    (auth.hashes.hash(password), ident),
                 )
             row = auth.row_by_id(conn, kind, int(ident))
         response = Response()
