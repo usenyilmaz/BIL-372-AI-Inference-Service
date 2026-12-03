@@ -5,6 +5,7 @@
 //   MYSQL_BIN=... MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PWD=... node db/tests/run_ural.mjs
 //
 // Dikkat: UKUS_TEST_DB (varsayılan ukus_ural_test) silinip yeniden oluşturulur.
+// Test bitince (geçse de kalsa da) bu veritabanı silinir; incelemek için UKUS_TEST_KEEP=1 ile bırakılabilir.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -223,6 +224,8 @@ async function main() {
   await applyFile('40_inference.sql');
   await applyFile('50_business_rules.sql');
   if (!billingStub) await applyFile('51_rules_billing.sql');
+  // Sohbet geçmişi tabloları yalnızca account tablosuna bağlıdır; temiz kurulum tools/db_setup.py ile aynı şemayı kurar.
+  await applyFile('52_chat_storage.sql');
   await applyFile('60_views_usage.sql');
   // Testler zaman aşımı sayılarını kendi tetikler; arka plan olayı yalnızca ayrıca doğrulanır.
   await applyFile('seed/ural_seed.sql');
@@ -238,7 +241,16 @@ async function main() {
   }
   await concurrency();
   console.log(`\n${passed} geçti, ${failed} kaldı`);
-  process.exit(failed ? 1 : 0);
+  return failed ? 1 : 0;
 }
 
-main().catch(e => { console.error(e.message || e); process.exit(2); });
+// Test veritabanı her durumda silinir; UKUS_TEST_KEEP=1 ise inceleme için bırakılır.
+async function cleanup() {
+  if (process.env.UKUS_TEST_KEEP === '1') { console.log(`UKUS_TEST_KEEP=1: ${DB} bırakıldı`); return; }
+  const r = await run(`DROP DATABASE IF EXISTS \`${DB}\`;`, '');
+  if (r.code !== 0) console.error(`${DB} silinemedi: ${r.err}`);
+}
+
+main()
+  .catch(e => { console.error(e.message || e); return 2; })
+  .then(async code => { await cleanup(); process.exit(code); });
