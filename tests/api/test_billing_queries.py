@@ -47,10 +47,11 @@ def individual_key(sql):
 def test_top_spenders(as_user, sql):
     for user in (1, 2):
         sql(
-            "INSERT INTO api_key (project_id, label, key_hash, key_hint, owner_user_id) VALUES (1, %s, SHA2(%s, 256), 'hs01', %s)",
-            (f"spender-{user}-{uuid.uuid4().hex[:6]}", ref(), user),
+            "INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (1, %s, SHA2(%s, 256), 'hs01')",
+            (f"spender-{user}-{uuid.uuid4().hex[:6]}", ref()),
         )
         key = sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+        sql("INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (%s, %s)", (key, user))
         for _ in range(user):  # üye 1: 1 istek, üye 2: 2 istek
             add_request(sql, key, "2025-01-10 10:00:00", Decimal("1.5"))
         add_request(sql, key, "2025-01-11 10:00:00", Decimal("9"), status="error")  # sayılmaz

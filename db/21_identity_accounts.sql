@@ -1,5 +1,5 @@
 -- 21_identity_accounts.sql — sahibi: Anıl Serdar Ünal. 10_identity.sql ve 20_models_access.sql'den sonra çalışır.
--- Kayıt yordamları. Giriş bilgileri account tablosundadır (10_identity.sql); e-postanın bütün hesaplarda tek olması
+-- Kayıt yordamları. E-posta account, parola özeti account_credential tablosundadır; e-postanın bütün hesaplarda tek olması
 -- uq_account_email kısıtıdır, sp_account_create bunun ihlalini 45204 EMAIL_IN_USE olarak verir.
 DELIMITER $$
 
@@ -30,7 +30,10 @@ BEGIN
     END IF;
     INSERT INTO project (customer_id, name) VALUES (cid, 'default');
     SET pid=LAST_INSERT_ID();
-    INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (pid, uid, 'default', key_digest, hint);
+    INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (pid, 'default', key_digest, hint);
+    IF uid IS NOT NULL THEN
+      INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (LAST_INSERT_ID(), uid);
+    END IF;
     COMMIT;
     SELECT cid AS customerId, pid AS projectId;
   END;

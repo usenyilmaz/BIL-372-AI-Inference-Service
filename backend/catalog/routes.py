@@ -13,7 +13,6 @@ bireysel hesap kendi müşterisinin bütün anahtarlarını. Başka müşterinin
 """
 
 import asyncio
-
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -22,8 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
 from .. import secretbox, session
-from ..inference import llm
 from ..db import call, connection
+from ..inference import llm
 from . import keys, queries, scope
 
 router = APIRouter(prefix="/api", tags=["catalog"])
@@ -134,7 +133,9 @@ async def models(user=Depends(session.current_user), conn=Depends(connection)):
     servers = {}
     for row in endpoints:
         pid = row["provider_id"]
-        servers[pid] = llm.provider_target(row["endpoint_url"], secretbox.open_endpoint_key(pid, row["endpoint_key_encrypted"]), "", "")
+        servers[pid] = llm.provider_target(
+            row["endpoint_url"], secretbox.open_endpoint_key(pid, row["endpoint_key_encrypted"]), "", ""
+        )
     await asyncio.gather(*(llm.probe(target) for target in servers.values()))
     for model in catalog:
         target = servers.get(model["providerId"])
@@ -167,7 +168,8 @@ def key_row(conn, user, key_id: int) -> dict:
     """The key, if the account may see it; 404 otherwise."""
     customer = session.customer_id(user)
     sql = (
-        "SELECT k.key_id, k.owner_user_id, k.revoked_at FROM api_key k JOIN project p ON p.project_id = k.project_id"
+        "SELECT k.key_id, o.owner_user_id, k.revoked_at FROM api_key k JOIN project p ON p.project_id = k.project_id"
+        " LEFT JOIN api_key_owner o ON o.key_id = k.key_id"
         " WHERE k.key_id = %s AND p.customer_id = %s"
     )
     args: tuple = (key_id, customer)
@@ -190,9 +192,10 @@ def list_keys(
     customer = session.customer_id(user)
     sql = (
         "SELECT k.key_id AS id, k.label, k.key_hint AS hint, k.project_id AS projectId, p.name AS projectName,"
-        " k.owner_user_id AS ownerUserId, u.full_name AS ownerName, k.created_at AS createdAt, k.revoked_at AS revokedAt"
+        " o.owner_user_id AS ownerUserId, u.full_name AS ownerName, k.created_at AS createdAt, k.revoked_at AS revokedAt"
         " FROM api_key k JOIN project p ON p.project_id = k.project_id"
-        " LEFT JOIN org_user u ON u.user_id = k.owner_user_id"
+        " LEFT JOIN api_key_owner o ON o.key_id = k.key_id"
+        " LEFT JOIN org_user u ON u.user_id = o.owner_user_id"
         " WHERE p.customer_id = %s"
     )
     args: tuple = (customer,)

@@ -112,7 +112,7 @@ def test_unreachable_provider_server_falls_back_to_the_local_model(db_client, sq
 def test_provider_sets_tests_and_removes_its_server(db_client, sql, monkeypatch, lab):
     servers(monkeypatch, provider_up=True)
     sql(
-        "UPDATE account a JOIN provider p ON p.account_id = a.account_id SET a.password_hash = 'x' WHERE p.provider_id = %s",
+        "REPLACE INTO account_credential (account_id, password_hash) SELECT account_id, 'x' FROM provider WHERE provider_id = %s",
         (lab["provider"],),
     )
     sql("DELETE FROM provider_endpoint WHERE provider_id = %s", (lab["provider"],))

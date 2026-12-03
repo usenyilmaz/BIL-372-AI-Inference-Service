@@ -117,8 +117,8 @@ def as_user(db_client):
                     }[kind]
                     auth.run(
                         conn,
-                        f"UPDATE account a JOIN {table} s ON s.account_id = a.account_id"
-                        f" SET a.password_hash=%s WHERE s.{key}=%s",
+                        f"REPLACE INTO account_credential (account_id, password_hash)"
+                        f" SELECT account_id, %s FROM {table} WHERE {key}=%s",
                         (auth.hashes.hash("test-password-123"), ident),
                     )
                 row = auth.row_by_id(conn, kind, ident)

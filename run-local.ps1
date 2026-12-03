@@ -56,7 +56,7 @@ switch ($LASTEXITCODE) {
     2 { Fail "MySQL parolası yanlış. .env'deki MYSQL_PWD / MYSQL_SETUP_PWD'yi düzelt ya da README'deki 'MySQL root parolasını sıfırlama' adımlarını uygula." }
     3 { Fail 'MySQL servisi çalışmıyor. Yönetici PowerShell: Start-Service MySQL80' }
     4 { Fail "MySQL parolası girilmedi. .env'deki MYSQL_PWD ve MYSQL_SETUP_PWD satırlarını doldur." }
-    5 { Fail 'Veritabanı eski şemada (normalizasyon öncesi). Yeniden kur: .\run-local.cmd -Sample  (ya da -Reset). Yerel veriler silinir.' }
+    5 { Fail 'Veritabanı eski veya eksik şemada. Yeniden kur: .\run-local.cmd -Sample  (ya da -Reset). Yerel veriler silinir.' }
     default { Fail 'Veritabanı kurulumu başarısız (yukarıdaki çıktıya bak).' }
 }
 

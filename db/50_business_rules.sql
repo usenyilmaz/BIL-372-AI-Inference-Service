@@ -23,6 +23,8 @@ DROP TRIGGER IF EXISTS trg_ai_model_provider_fixed;
 DROP TRIGGER IF EXISTS trg_model_price_used_fixed;
 DROP TRIGGER IF EXISTS trg_api_key_revocation_fixed;
 DROP TRIGGER IF EXISTS trg_api_key_owner_insert;
+DROP TRIGGER IF EXISTS trg_api_key_owner_update;
+DROP TRIGGER IF EXISTS trg_api_key_owner_delete;
 DROP TRIGGER IF EXISTS trg_inference_request_guard;
 DROP EVENT IF EXISTS ev_inference_reap_stale;
 DROP FUNCTION IF EXISTS fn_inference_cost;
@@ -434,30 +436,38 @@ BEGIN
   END IF;
 END$$
 
--- Sahip bir kez atanır: NULL'dan üyeye geçebilir (kayıt yordamı anahtarı önce ekleyip sonra bağlar), sonra değişmez.
 CREATE TRIGGER trg_api_key_revocation_fixed BEFORE UPDATE ON api_key FOR EACH ROW
 BEGIN
   IF OLD.revoked_at IS NOT NULL AND NOT (NEW.revoked_at <=> OLD.revoked_at) THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: revocation cannot be undone';
   END IF;
-  IF OLD.owner_user_id IS NOT NULL AND NOT (NEW.owner_user_id <=> OLD.owner_user_id) THEN
-    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: key owner cannot change';
+  IF NEW.project_id <> OLD.project_id AND EXISTS (
+       SELECT 1 FROM api_key_owner WHERE key_id = OLD.key_id) THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: owned key project cannot change';
   END IF;
-  IF NEW.owner_user_id IS NOT NULL AND NOT (NEW.owner_user_id <=> OLD.owner_user_id) AND NOT EXISTS (
-       SELECT 1 FROM org_user u JOIN project p ON p.customer_id = u.organization_id
-       WHERE u.user_id = NEW.owner_user_id AND p.project_id = NEW.project_id) THEN
+END$$
+
+-- Bir kurum üyesi yalnızca kendi kurumunun projesine ait bir anahtara atanabilir.
+CREATE TRIGGER trg_api_key_owner_insert BEFORE INSERT ON api_key_owner FOR EACH ROW
+BEGIN
+  IF NOT EXISTS (
+       SELECT 1 FROM api_key k JOIN project p USING (project_id)
+       JOIN org_user u ON u.organization_id = p.customer_id
+       WHERE k.key_id = NEW.key_id AND u.user_id = NEW.owner_user_id) THEN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45114, MESSAGE_TEXT = 'KEY_OWNER_MISMATCH: owner is not a member of the project organization';
   END IF;
 END$$
 
--- Anahtarın sahibi, projenin ait olduğu organizasyonun üyesi olmalıdır (bireysel projede sahip olamaz).
-CREATE TRIGGER trg_api_key_owner_insert BEFORE INSERT ON api_key FOR EACH ROW
+CREATE TRIGGER trg_api_key_owner_update BEFORE UPDATE ON api_key_owner FOR EACH ROW
 BEGIN
-  IF NEW.owner_user_id IS NOT NULL AND NOT EXISTS (
-       SELECT 1 FROM org_user u JOIN project p ON p.customer_id = u.organization_id
-       WHERE u.user_id = NEW.owner_user_id AND p.project_id = NEW.project_id) THEN
-    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45114, MESSAGE_TEXT = 'KEY_OWNER_MISMATCH: owner is not a member of the project organization';
+  IF NEW.key_id <> OLD.key_id OR NEW.owner_user_id <> OLD.owner_user_id THEN
+    SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: key owner cannot change';
   END IF;
+END$$
+
+CREATE TRIGGER trg_api_key_owner_delete BEFORE DELETE ON api_key_owner FOR EACH ROW
+BEGIN
+  SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 45112, MESSAGE_TEXT = 'IMMUTABLE_RECORD: key owner cannot be removed';
 END$$
 
 -- Bitmiş istekte yalnızca invoice_id değişebilir; anahtar, fiyat, kapasite anlık görüntüsü, yanıtlayan sunucu ve

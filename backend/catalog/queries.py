@@ -45,12 +45,24 @@ def insert_api_key(conn, project_id: int, owner_user_id: int | None, label: str,
     owner_user_id kurumsal üyedir, bireysel hesapta None. Aynı özet 1062, sahip projenin organizasyonundan
     değilse 45114, olmayan proje 1452 verir.
     """
-    with conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO api_key (project_id, owner_user_id, label, key_hash, key_hint) VALUES (%s, %s, %s, %s, %s)",
-            (project_id, owner_user_id, label, key_hash, key_hint),
-        )
-        return cur.lastrowid
+    conn.begin()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO api_key (project_id, label, key_hash, key_hint) VALUES (%s, %s, %s, %s)",
+                (project_id, label, key_hash, key_hint),
+            )
+            key_id = cur.lastrowid
+            if owner_user_id is not None:
+                cur.execute(
+                    "INSERT INTO api_key_owner (key_id, owner_user_id) VALUES (%s, %s)",
+                    (key_id, owner_user_id),
+                )
+        conn.commit()
+        return key_id
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def list_requests(

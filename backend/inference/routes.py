@@ -19,7 +19,7 @@ HTTP koduyla döner. Akış başladıktan sonra olaylar:
 
 Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
 Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurumsal üyede üyenin kendi anahtarı
-(api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur. Görüntüleyici anahtar
+(api_key_owner.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur. Görüntüleyici anahtar
 oluşturamaz. Açık hesap onayı varsa başarılı mesaj çifti şifrelenerek kaydedilir.
 """
 
@@ -90,8 +90,9 @@ def workspace_key(conn, user, project_id: int | None) -> int:
     project = scope.project(conn, user, project_id)
     row = scope.one(
         conn,
-        "SELECT key_id FROM api_key WHERE project_id = %s AND owner_user_id = %s AND revoked_at IS NULL"
-        " ORDER BY key_id LIMIT 1",
+        "SELECT k.key_id FROM api_key k JOIN api_key_owner o ON o.key_id = k.key_id"
+        " WHERE k.project_id = %s AND o.owner_user_id = %s AND k.revoked_at IS NULL"
+        " ORDER BY k.key_id LIMIT 1",
         (project, int(user.id)),
     )
     if row:

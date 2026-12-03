@@ -52,6 +52,13 @@ Bulunan sorunların yedisi düzeltildi. Bazı tekrarlar bilinçli olarak kaldı;
 
 Görünümler: `v_usage_daily`, `v_invoice_balance`.
 
+## Parola ve anahtar sahipliği
+
+Şema, sohbet tablolarıyla 24'e ve bu iki ilişki tablosuyla 26'ya çıktı.
+Parola tanımlanmışsa özeti `account_credential` tablosunda tutulur. `account_id` hem birincil anahtar hem `account` tablosuna yabancı anahtardır. `password_hash` boş bırakılamaz. Sadece katalogda bulunan bir sağlayıcının bu tabloda kaydı yoktur.
+
+Kurum üyesi atanmış anahtarın sahipliği `api_key_owner` tablosunda tutulur. `key_id` birincil anahtardır ve `api_key` tablosuna işaret eder. `owner_user_id` zorunludur ve `org_user` tablosuna işaret eder. Tetikleyici, üyenin anahtarın projesiyle aynı kuruma ait olduğunu denetler. Bireysel anahtarlar ve üyesi bilinmeyen eski anahtarlar için sahiplik satırı oluşturulmaz.
+
 ## Mevcut kurulumlar
 
 Eski şemayla kurulmuş yerel veritabanı yeniden kurulmalıdır. Bu işlem yerel verileri siler.
@@ -60,7 +67,7 @@ Eski şemayla kurulmuş yerel veritabanı yeniden kurulmalıdır. Bu işlem yere
 .\run-local.cmd -Sample   # ya da -Reset
 ```
 
-`run-local` eski şemayı tanır, ne yapılacağını söyler ve durur. Kendi başına veri silmez.
+`run-local` eski şemayı tanır, ne yapılacağını söyler ve durur. Kendi başına veri silmez. Ayrı bir uygulama hesabı kullanılıyorsa şema yeniden kurulduktan sonra kurulum yöneticisi db/security/ukus_app.sql dosyasını tekrar uygular.
 
 ## API ve arayüz
 

@@ -1,10 +1,11 @@
 -- After 00..60 (all numbered files). Select the target database first.
--- Bootstrap once with the deployment account. A fresh, local-only application user
--- is required; MySQL returns its generated password to the installer exactly once.
+-- Apply with the deployment account. Reapply after rebuilding the schema to restore grants. A local application user
+-- is created if missing. MySQL returns its generated password only when the user is created.
 -- Keep this password in MYSQL_PWD and set MYSQL_USER=ukus_app in the API environment.
-CREATE ROLE 'ukus_runtime'@'%';
--- Giriş bilgileri yalnızca account'ta değişir; e-posta ve tür değişmez, hesap yalnızca yordamlarla açılır.
-GRANT SELECT, UPDATE (password_hash,must_change_password,disabled_at,last_login_at,chat_enabled,chat_retention_days,chat_revision) ON account TO 'ukus_runtime'@'%';
+CREATE ROLE IF NOT EXISTS 'ukus_runtime'@'%';
+-- E-posta ve hesap türü salt okunur. Parola özetleri account_credential tablosunda güncellenir.
+GRANT SELECT, UPDATE (must_change_password,disabled_at,last_login_at,chat_enabled,chat_retention_days,chat_revision) ON account TO 'ukus_runtime'@'%';
+GRANT SELECT, UPDATE (password_hash) ON account_credential TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT, DELETE ON chat_session TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT, DELETE ON chat_message TO 'ukus_runtime'@'%';
 GRANT SELECT ON customer TO 'ukus_runtime'@'%';
@@ -21,6 +22,7 @@ GRANT SELECT ON provider_application TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (is_active) ON ai_model TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON model_price TO 'ukus_runtime'@'%';
 GRANT SELECT, INSERT ON api_key TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT ON api_key_owner TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (name,server_url,is_enabled) ON mcp_connection TO 'ukus_runtime'@'%';
 GRANT SELECT ON inference_request TO 'ukus_runtime'@'%';
 GRANT SELECT ON subscription TO 'ukus_runtime'@'%';
@@ -64,6 +66,6 @@ GRANT EXECUTE ON FUNCTION fn_billing_period_end TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_customer_available_credit TO 'ukus_runtime'@'%';
 GRANT EXECUTE ON FUNCTION fn_invoice_status TO 'ukus_runtime'@'%';
 
-CREATE USER 'ukus_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+CREATE USER IF NOT EXISTS 'ukus_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
 GRANT 'ukus_runtime'@'%' TO 'ukus_app'@'localhost';
 SET DEFAULT ROLE 'ukus_runtime'@'%' TO 'ukus_app'@'localhost';

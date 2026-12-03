@@ -4,7 +4,7 @@ CREATE TABLE customer (
   customer_id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   customer_type VARCHAR(16) NOT NULL DEFAULT 'organization'
 ) ENGINE=InnoDB;
--- api_key.owner_user_id (B11) için asgari üye tablosu.
+-- api_key_owner.owner_user_id (B11) için asgari üye tablosu.
 CREATE TABLE org_user (
   user_id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   organization_id BIGINT UNSIGNED NOT NULL
