@@ -60,6 +60,7 @@ class Completion(BaseModel):
     model_config = ConfigDict(extra="ignore")
     model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     messages: list[Message] = Field(min_length=1, max_length=50)
+    store: bool = True  # The account must also explicitly enable storage.
     stream: bool = False
     stream_options: StreamOptions | None = None
     max_tokens: int | None = Field(default=None, ge=1, le=4096)
@@ -161,6 +162,7 @@ def usage(done: dict) -> dict:
 
 def extra(done: dict | None, request_id: int, target: llm.Target) -> dict:
     return {
+        **({"session_id": done["storedSessionId"]} if done and done.get("storedSessionId") else {}),
         "request_id": str(request_id),
         "served_model": target.served,
         "served_by": target.by,
@@ -239,6 +241,7 @@ async def chat_completions(
         target,
         refallback,
         restart_after_text=not body.stream,
+        allow_storage=body.store,
     )
 
     if not body.stream:

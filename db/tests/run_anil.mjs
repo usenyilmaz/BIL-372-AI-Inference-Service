@@ -170,6 +170,7 @@ async function uralIntegration() {
   await apply('40_inference.sql');
   await apply('50_business_rules.sql');
   await apply('51_rules_billing.sql');
+  await apply('52_chat_storage.sql');
   await apply('60_views_usage.sql');
   // The test suite drives cleanup explicitly; do not race the scheduled reaper.
   await must('ALTER EVENT ev_inference_reap_stale DISABLE;', 'isolate scheduled reaper');
@@ -201,7 +202,7 @@ async function uralIntegration() {
   check('signup: rollback left no account', await scalar("SELECT COUNT(*) FROM account WHERE email='failed@example.test'"), 0);
   const race = await Promise.all(['individual','organization'].map(type => run(signup(type,'race-beta@example.test',type))));
   check('signup: simultaneous registrations produce one identity', race.map(errno).sort().join(','), '0,45204');
-  check('signup: schema has twenty-two tables', await scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'"), 22);
+  check('signup: schema has twenty-four tables', await scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'"), 24);
 }
 
 async function main() {

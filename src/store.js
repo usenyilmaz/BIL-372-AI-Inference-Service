@@ -135,7 +135,7 @@
 
   async function load() {
     const user = U.user;
-    if (user.customerId) await customer(user);
+    if (user.customerId) { await customer(user); await U.historyLoad(); }
     else if (user.kind === 'provider') await provider();
     else await admin();
     U.emit('load');

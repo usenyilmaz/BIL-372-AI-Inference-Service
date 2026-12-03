@@ -20,7 +20,7 @@ HTTP koduyla döner. Akış başladıktan sonra olaylar:
 Kullanıcı durdurursa (bağlantıyı keserse) model sunucusuna giden istek de kesilir ve kayıt 'cancelled' olur.
 Hangi anahtar kullanılır: bireysel hesapta müşterinin etkin anahtarı; kurumsal üyede üyenin kendi anahtarı
 (api_key.owner_user_id), yoksa erişebildiği projede ilk kullanımda oluşturulur. Görüntüleyici anahtar
-oluşturamaz. Sohbet içeriği veritabanına yazılmaz (C4); yalnızca istek kaydı tutulur.
+oluşturamaz. Açık hesap onayı varsa başarılı mesaj çifti şifrelenerek kaydedilir.
 """
 
 import asyncio
@@ -36,7 +36,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import secretbox, session
+from .. import chat, secretbox, session
 from ..catalog import keys, scope
 from ..catalog import queries as catalog_queries
 from ..db import call
@@ -53,6 +53,7 @@ class Message(BaseModel):
 
 class InferenceBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    sessionId: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")] | None = None
     modelId: int = Field(gt=0)
     messages: list[Message] = Field(min_length=1, max_length=50)
     projectId: int | None = Field(default=None, gt=0)
@@ -192,6 +193,8 @@ async def stream_events(
     target: llm.Target | None = None,
     refallback=None,
     restart_after_text: bool = True,
+    allow_storage: bool = False,
+    session_id: str | None = None,
 ):
     """The request after reservation: yields ("start" | "delta" | "fallback" | "done" | "error", data) and always closes
     the request record and gives the slot back, also when the consumer stops early (close it with aclosing).
@@ -212,9 +215,11 @@ async def stream_events(
 
     beat = heartbeat(request_id)
     try:
+        recording = await run_in_threadpool(chat.intent, pool, request_id, session_id) if allow_storage else None
         target = target or llm.local_target()
         yield "start", started(request_id, target)
         while True:
+            reply_parts = []
             begun = False
             try:
                 async for item in llm.stream_chat(messages, max_tokens, temperature, target):
@@ -224,15 +229,27 @@ async def stream_events(
                         text = item.text if begun else item.text.lstrip()  # boş düşünme bloğundan kalan satır başları
                         if text:
                             begun = True
+                            if recording:
+                                reply_parts.append(text)
                             yield "delta", {"text": text}
                     else:
                         status, cost = await run_in_threadpool(finish, pool, request_id, "success", item)
                         finished = True
+                        stored = False
+                        if recording:
+                            try:
+                                stored = await run_in_threadpool(chat.save, pool, recording, request_id,
+                                                                 messages[-1]["content"], "".join(reply_parts))
+                            except (pymysql.MySQLError, RuntimeError, ValueError):
+                                # Avoid logging SQL errors: they may include query parameters.
+                                import logging
+                                logging.getLogger("ukus").warning("Sohbet kaydı tamamlanamadı: %s", request_id)
                         yield (
                             "done",
                             {
                                 "requestId": str(request_id),
                                 "status": status,
+                                "storedSessionId": recording.session if stored else None,
                                 "inputTokens": item.input_tokens,
                                 "outputTokens": item.output_tokens,
                                 "cacheHitTokens": item.cache_hit_tokens,
@@ -299,11 +316,13 @@ async def answer(
     slots: runtime.Slots | None = None,
     target: llm.Target | None = None,
     refallback=None,
+    allow_storage=False,
 ):
     """Çalışma alanı biçimi: event: start|delta|fallback|done|error. Arayüz "fallback" gelince yarım metni atar."""
     messages = [m.model_dump() for m in body.messages]
     stream = stream_events(
-        pool, request_id, messages, body.maxTokens, body.temperature, slots, target, refallback, restart_after_text=True
+        pool, request_id, messages, body.maxTokens, body.temperature, slots, target, refallback, restart_after_text=True,
+        allow_storage=allow_storage, session_id=body.sessionId,
     )
     async with aclosing(stream) as events:
         async for name, data in events:
@@ -342,7 +361,7 @@ async def inference(body: InferenceBody, request: Request, user=Depends(session.
         return reserve(pool, user, body, fallback_key(key), local)
 
     return StreamingResponse(
-        answer(pool, request_id, body, slots, target, refallback),
+        answer(pool, request_id, body, slots, target, refallback, allow_storage=True),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

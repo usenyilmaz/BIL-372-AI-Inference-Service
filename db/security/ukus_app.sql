@@ -4,7 +4,9 @@
 -- Keep this password in MYSQL_PWD and set MYSQL_USER=ukus_app in the API environment.
 CREATE ROLE 'ukus_runtime'@'%';
 -- Giriş bilgileri yalnızca account'ta değişir; e-posta ve tür değişmez, hesap yalnızca yordamlarla açılır.
-GRANT SELECT, UPDATE (password_hash,must_change_password,disabled_at,last_login_at) ON account TO 'ukus_runtime'@'%';
+GRANT SELECT, UPDATE (password_hash,must_change_password,disabled_at,last_login_at,chat_enabled,chat_retention_days,chat_revision) ON account TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, DELETE ON chat_session TO 'ukus_runtime'@'%';
+GRANT SELECT, INSERT, DELETE ON chat_message TO 'ukus_runtime'@'%';
 GRANT SELECT ON customer TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (full_name) ON individual_user TO 'ukus_runtime'@'%';
 GRANT SELECT, UPDATE (org_name) ON organization TO 'ukus_runtime'@'%';

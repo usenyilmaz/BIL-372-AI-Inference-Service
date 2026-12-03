@@ -106,6 +106,7 @@
   const showError = message => { const el = $('.auth-error'); if (el) el.textContent = message; };
 
   function login(error = '') {
+    U.clearChatState?.();
     U.user = null;
     card('Giriş yap', 'Hesabınla devam et.', [
       '<form data-form="login">',
